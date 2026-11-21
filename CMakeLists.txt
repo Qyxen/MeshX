@@ -123,10 +123,20 @@ add_library(cad2dagmc_api STATIC
   src/api/recipe.cpp
 )
 add_library(cad2dagmc::api ALIAS cad2dagmc_api)
+set_target_properties(cad2dagmc_api PROPERTIES POSITION_INDEPENDENT_CODE ON)
+set_target_properties(cad2dagmc_core cad2dagmc_geom cad2dagmc_facet cad2dagmc_dagmc cad2dagmc_verify
+  PROPERTIES POSITION_INDEPENDENT_CODE ON
+)
 target_link_libraries(cad2dagmc_api
   PUBLIC cad2dagmc::core
   PRIVATE cad2dagmc::verify cad2dagmc_warnings
 )
+
+# ABI-stable C shared library for Python (and any FFI)
+add_library(cad2dagmc_c SHARED
+  src/api/c_api.cpp
+)
+target_link_libraries(cad2dagmc_c PRIVATE cad2dagmc::api cad2dagmc_warnings)
 
 # CLI executable (calls only cad2dagmc::api)
 add_executable(cad2dagmc src/cli/main.cpp)

@@ -81,3 +81,13 @@ add_test(NAME h5m_io_tests COMMAND test_h5m_io)
 add_test(NAME verify_tests COMMAND test_verify)
 add_test(NAME api_pipeline_tests COMMAND test_api_pipeline)
 add_test(NAME phase1_spike_tests COMMAND test_phase1_spike)
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+  add_test(NAME python_api_tests
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/python/test_python_api.py
+  )
+  set_tests_properties(python_api_tests PROPERTIES
+    ENVIRONMENT "CAD2DAGMC_LIB=$<TARGET_FILE:cad2dagmc_c>"
+  )
+endif()

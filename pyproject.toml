@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: BSD-3-Clause
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cad2dagmc"
+version = "0.1.0"
+description = "Convert CAD geometry into watertight DAGMC .h5m models for Monte Carlo transport"
+readme = "README.md"
+license = { text = "BSD-3-Clause" }
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+where = ["python"]
