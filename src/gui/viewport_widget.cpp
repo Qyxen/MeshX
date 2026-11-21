@@ -389,13 +389,28 @@ void ViewportWidget::paintGL() {
       }
       if (render_mode_ == RenderMode::ShadedEdges) {
         glEnable(GL_POLYGON_OFFSET_FILL);
-        glPolygonOffset(1.0f, 1.0f);
+        glPolygonOffset(1.5f, 1.5f);
       }
       glPolygonMode(GL_FRONT_AND_BACK, wire ? GL_LINE : GL_FILL);
       shader_->setUniformValue("u_alpha", xray ? 0.32f : 1.0f);
       shader_->setUniformValue("u_unlit", 0);
       glDrawArrays(GL_TRIANGLES, 0, tri_verts);
       glDisable(GL_POLYGON_OFFSET_FILL);
+      if (render_mode_ == RenderMode::ShadedEdges) {
+        // Draw triangle facet mesh edges cleanly on top of shaded geometry (Shaded+Edges)
+        glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        glLineWidth(1.0f);
+        shader_->setUniformValue("u_use_override", 1);
+        shader_->setUniformValue("u_override_col", QVector3D(tok.mesh_edge_overlay.r, tok.mesh_edge_overlay.g, tok.mesh_edge_overlay.b));
+        shader_->setUniformValue("u_alpha", 0.35f);
+        glDrawArrays(GL_TRIANGLES, 0, tri_verts);
+        shader_->setUniformValue("u_use_override", 0);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+      }
       glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
       if (xray) { glDepthMask(GL_TRUE); glDisable(GL_BLEND); }
       glBindVertexArray(0);
@@ -403,10 +418,10 @@ void ViewportWidget::paintGL() {
       // Draw crisp CAD feature edges (surface boundaries + >=30 deg dihedral) in Shaded+Edges mode (GUI-4.3)
       if (render_mode_ == RenderMode::ShadedEdges && !feat_edge_vertex_data_.empty()) {
         glBindVertexArray(feat_edge_vao_);
-        glLineWidth(1.2f);
+        glLineWidth(1.4f);
         shader_->setUniformValue("u_use_override", 1);
         shader_->setUniformValue("u_override_col", QVector3D(tok.mesh_edge_overlay.r, tok.mesh_edge_overlay.g, tok.mesh_edge_overlay.b));
-        shader_->setUniformValue("u_alpha", 0.85f);
+        shader_->setUniformValue("u_alpha", 0.90f);
         glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(feat_edge_vertex_data_.size() / 9));
         shader_->setUniformValue("u_use_override", 0);
         glBindVertexArray(0);
