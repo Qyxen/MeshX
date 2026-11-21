@@ -17,10 +17,10 @@ namespace {
 
 Rgb palette_color(std::size_t idx) {
   static constexpr std::array<Rgb, 10> kPalette = {{
-      {0.27f, 0.54f, 0.82f}, {0.86f, 0.52f, 0.24f}, {0.31f, 0.70f, 0.46f},
-      {0.78f, 0.36f, 0.42f}, {0.58f, 0.45f, 0.80f}, {0.82f, 0.72f, 0.28f},
-      {0.24f, 0.71f, 0.73f}, {0.74f, 0.48f, 0.66f}, {0.46f, 0.65f, 0.34f},
-      {0.42f, 0.53f, 0.76f},
+      {0.34f, 0.65f, 0.94f}, {0.95f, 0.60f, 0.28f}, {0.36f, 0.80f, 0.55f},
+      {0.91f, 0.43f, 0.49f}, {0.68f, 0.54f, 0.92f}, {0.93f, 0.80f, 0.34f},
+      {0.28f, 0.82f, 0.84f}, {0.86f, 0.55f, 0.78f}, {0.56f, 0.78f, 0.38f},
+      {0.48f, 0.62f, 0.90f},
   }};
   return kPalette[idx % kPalette.size()];
 }
@@ -165,15 +165,17 @@ void main() {
   vec3 n = normalize(v_norm);
   vec3 v = normalize(u_eye - v_pos);
   if (dot(n, v) < 0.0) n = -n;
-  vec3 key_dir  = normalize(vec3(0.55, 0.45, 0.70));
-  vec3 fill_dir = normalize(vec3(-0.65, -0.35, 0.40));
-  vec3 rim_dir  = normalize(vec3(-0.20, 0.80, -0.45));
-  float hemi = 0.24 + 0.08 * (0.5 + 0.5 * n.z);
-  float key  = 0.52 * max(dot(n, key_dir), 0.0);
+  vec3 up_ref = (abs(v.z) < 0.98) ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+  vec3 r_cam = normalize(cross(up_ref, v)), u_cam = cross(v, r_cam);
+  vec3 key_dir  = normalize(v * 0.78 + r_cam * 0.42 + u_cam * 0.46);
+  vec3 fill_dir = normalize(v * 0.35 - r_cam * 0.72 - u_cam * 0.30);
+  float hemi = 0.32 + 0.08 * (0.5 + 0.5 * n.z);
+  float key  = 0.58 * max(dot(n, key_dir), 0.0);
   float fill = 0.22 * max(dot(n, fill_dir), 0.0);
-  float rim  = 0.14 * pow(1.0 - max(dot(n, v), 0.0), 2.5) * max(dot(n, rim_dir) * 0.5 + 0.5, 0.0);
+  float rim  = 0.16 * pow(1.0 - max(dot(n, v), 0.0), 2.6);
   vec3 h = normalize(key_dir + v);
-  float spec = 0.12 * pow(max(dot(n, h), 0.0), 28.0);
+  float nh = max(dot(n, h), 0.0);
+  float spec = 0.34 * pow(nh, 48.0) + 0.12 * pow(nh, 14.0);
   vec3 lit = v_col * (hemi + key + fill) + vec3(rim + spec);
   frag_color = vec4(clamp(lit, 0.0, 1.0), u_alpha);
 }

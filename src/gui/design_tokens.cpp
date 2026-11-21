@@ -125,16 +125,16 @@ void set_active_theme_mode(ThemeMode mode) {
 
 QColor material_swatch_color(std::size_t index) {
   static const std::array<QColor, 10> kSwatches = {{
-      QColor(69, 138, 209),
-      QColor(219, 133, 61),
-      QColor(79, 179, 117),
-      QColor(199, 92, 107),
-      QColor(148, 115, 204),
-      QColor(209, 184, 71),
-      QColor(61, 181, 186),
-      QColor(189, 122, 168),
-      QColor(117, 166, 87),
-      QColor(107, 135, 194),
+      QColor(87, 166, 240),
+      QColor(242, 153, 71),
+      QColor(92, 204, 140),
+      QColor(232, 110, 125),
+      QColor(173, 138, 235),
+      QColor(237, 204, 87),
+      QColor(71, 209, 214),
+      QColor(219, 140, 199),
+      QColor(143, 199, 97),
+      QColor(122, 158, 230),
   }};
   return kSwatches[index % kSwatches.size()];
 }
