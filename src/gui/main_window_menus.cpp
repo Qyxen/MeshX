@@ -252,7 +252,6 @@ void MainWindow::add_recent_file(const QString& path) {
   while (list.size() > 8) list.removeLast();
   settings.setValue("recentFiles", list);
   rebuild_recent_menu();
-  if (viewport_ && viewport_->welcome_overlay()) viewport_->welcome_overlay()->refresh_recent_files();
 }
 
 void MainWindow::rebuild_recent_menu() {

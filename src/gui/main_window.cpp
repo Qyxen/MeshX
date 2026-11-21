@@ -91,9 +91,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     }
     update_status_badges();
   });
-  connect(viewport_, &ViewportWidget::import_requested, this, &MainWindow::on_import);
-  connect(viewport_, &ViewportWidget::open_project_requested, this, &MainWindow::on_open_project);
-  connect(viewport_, &ViewportWidget::recent_file_requested, this, &MainWindow::open_cad_file);
 
   QSettings settings("cad2dagmc", "cad2dagmc-gui");
   apply_theme(settings.value("theme", "light").toString() == "dark" ? ThemeMode::Dark : ThemeMode::Light);

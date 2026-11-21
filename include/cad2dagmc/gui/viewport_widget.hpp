@@ -24,7 +24,6 @@ namespace cad2dagmc::gui {
 
 class ViewportHud;
 class ViewportLeftToolbar;
-class WelcomeOverlay;
 
 enum class RenderMode {
   ShadedEdges = 0,
@@ -64,7 +63,6 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   float camera_distance() const { return camera_.distance(); }
   std::size_t geometry_rebuild_count() const { return geometry_rebuild_count_; }
   std::size_t color_update_count() const { return color_update_count_; }
-  WelcomeOverlay* welcome_overlay() const { return welcome_overlay_; }
 
   void fit_view();
   void focus_point(const Vec3& pt);
@@ -102,9 +100,6 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void assign_material_requested(const std::set<std::uint32_t>& volume_ids);
   void cursor_world_moved(bool valid, Vec3 pos);
   void pick_mode_changed(int mode);
-  void import_requested();
-  void open_project_requested();
-  void recent_file_requested(const QString& path);
 
  protected:
   void initializeGL() override;
@@ -189,7 +184,6 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
 
   ViewportHud* hud_ = nullptr;
   ViewportLeftToolbar* left_tb_ = nullptr;
-  WelcomeOverlay* welcome_overlay_ = nullptr;
 
   GLuint bg_vao_ = 0;
   GLuint tri_vao_ = 0;

@@ -42,14 +42,6 @@ ViewportWidget::ViewportWidget(QWidget* parent) : QOpenGLWidget(parent) {
   connect(hud_, &ViewportHud::clip_flipped, this, &ViewportWidget::flip_clip_plane);
   connect(hud_, &ViewportHud::grid_toggled, this, &ViewportWidget::set_show_grid);
   connect(hud_, &ViewportHud::ortho_toggled, this, &ViewportWidget::set_orthographic);
-
-  welcome_overlay_ = new WelcomeOverlay(this);
-  connect(welcome_overlay_, &WelcomeOverlay::import_clicked, this,
-          &ViewportWidget::import_requested);
-  connect(welcome_overlay_, &WelcomeOverlay::open_project_clicked, this,
-          &ViewportWidget::open_project_requested);
-  connect(welcome_overlay_, &WelcomeOverlay::recent_file_clicked, this,
-          &ViewportWidget::recent_file_requested);
 }
 
 ViewportWidget::~ViewportWidget() {
@@ -70,12 +62,6 @@ void ViewportWidget::layout_hud() {
   if (hud_) {
     hud_->adjustSize();
     hud_->move(std::max(10, (width() - hud_->width()) / 2), 10);
-  }
-  if (welcome_overlay_) {
-    welcome_overlay_->adjustSize();
-    welcome_overlay_->move((width() - welcome_overlay_->width()) / 2,
-                           (height() - welcome_overlay_->height()) / 2);
-    welcome_overlay_->setVisible(cached_mesh_.triangles.empty());
   }
 }
 
@@ -219,7 +205,6 @@ void ViewportWidget::set_dark_theme(bool dark) {
   dark_theme_ = dark; grid_dirty_ = true;
   if (hud_) hud_->set_dark_theme(dark);
   if (left_tb_) left_tb_->set_dark_theme(dark);
-  if (welcome_overlay_) welcome_overlay_->set_dark_theme(dark);
   update();
 }
 

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/gui/viewport_hud.hpp"
 
-#include <QFileInfo>
 #include <QHBoxLayout>
-#include <QSettings>
 #include <QVBoxLayout>
 
 #include "cad2dagmc/gui/design_tokens.hpp"
@@ -210,79 +208,6 @@ void ViewportLeftToolbar::set_pick_mode(int mode) {
     b->setChecked(true);
     pick_grp_->blockSignals(false);
   }
-}
-
-WelcomeOverlay::WelcomeOverlay(QWidget* parent) : QFrame(parent) {
-  setObjectName("ViewportHud");
-  setMinimumWidth(340);
-  auto* lay = new QVBoxLayout(this);
-  lay->setContentsMargins(20, 16, 20, 16);
-  lay->setSpacing(10);
-
-  auto* title = new QLabel("cad2dagmc — 3D Workspace", this);
-  title->setStyleSheet("font-size: 9.5pt; font-weight: normal;");
-  title->setAlignment(Qt::AlignCenter);
-
-  auto* sub = new QLabel(
-      "Drop a STEP, IGES, BREP, H5M, VTK, or STL file here — or click Import", this);
-  sub->setProperty("role", "muted");
-  sub->setAlignment(Qt::AlignCenter);
-  sub->setWordWrap(true);
-
-  auto* btn_row = new QHBoxLayout();
-  btn_row->setSpacing(8);
-  auto* btn_imp = new QPushButton("Import CAD / Mesh...", this);
-  btn_imp->setProperty("primary", true);
-  btn_imp->setMinimumWidth(145);
-  auto* btn_open = new QPushButton("Open Project...", this);
-  btn_open->setMinimumWidth(130);
-  connect(btn_imp, &QPushButton::clicked, this, &WelcomeOverlay::import_clicked);
-  connect(btn_open, &QPushButton::clicked, this, &WelcomeOverlay::open_project_clicked);
-  btn_row->addStretch();
-  btn_row->addWidget(btn_imp);
-  btn_row->addWidget(btn_open);
-  btn_row->addStretch();
-
-  auto* rec_box = new QWidget(this);
-  recent_lay_ = new QVBoxLayout(rec_box);
-  recent_lay_->setContentsMargins(0, 4, 0, 0);
-  recent_lay_->setSpacing(3);
-
-  lay->addWidget(title);
-  lay->addWidget(sub);
-  lay->addLayout(btn_row);
-  lay->addWidget(rec_box);
-
-  set_dark_theme(false);
-  refresh_recent_files();
-}
-
-void WelcomeOverlay::set_dark_theme(bool dark) {
-  const Tokens& t = tokens_for(dark ? ThemeMode::Dark : ThemeMode::Light);
-  setStyleSheet(QString("QFrame#ViewportHud { background-color: %1;"
-                        " border: 1px solid %2; border-radius: 6px; }")
-                    .arg(t.bg_surface, t.border_strong));
-}
-
-void WelcomeOverlay::refresh_recent_files() {
-  if (!recent_lay_) return;
-  while (QLayoutItem* item = recent_lay_->takeAt(0)) {
-    if (QWidget* w = item->widget()) w->deleteLater();
-    delete item;
-  }
-  QSettings settings("cad2dagmc", "cad2dagmc-gui");
-  const QStringList list = settings.value("recentFiles").toStringList();
-  for (int i = 0; i < std::min<int>(3, list.size()); ++i) {
-    const QString path = list[i];
-    auto* b = new QToolButton(this);
-    b->setText("Recent: " + QFileInfo(path).fileName());
-    b->setToolTip(path);
-    b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    connect(b, &QToolButton::clicked, this,
-            [this, path] { emit recent_file_clicked(path); });
-    recent_lay_->addWidget(b);
-  }
-  adjustSize();
 }
 
 }  // namespace cad2dagmc::gui

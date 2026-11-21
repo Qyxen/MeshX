@@ -70,22 +70,4 @@ class ViewportLeftToolbar : public QFrame {
   QList<QToolButton*> buttons_;
 };
 
-// Interactive Welcome Overlay shown in the center of the viewport when no model is loaded (GUI-4.8).
-class WelcomeOverlay : public QFrame {
-  Q_OBJECT
- public:
-  explicit WelcomeOverlay(QWidget* parent = nullptr);
-
-  void set_dark_theme(bool dark);
-  void refresh_recent_files();
-
- signals:
-  void import_clicked();
-  void open_project_clicked();
-  void recent_file_clicked(const QString& path);
-
- private:
-  QVBoxLayout* recent_lay_ = nullptr;
-};
-
 }  // namespace cad2dagmc::gui
