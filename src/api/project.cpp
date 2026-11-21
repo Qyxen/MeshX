@@ -278,17 +278,14 @@ void Project::set_volume_mesh_size(std::uint32_t volume_id, double min_size, dou
   if (min_size <= 0.0 && max_size <= 0.0) impl_->vol_mesh_sizes.erase(volume_id);
   else impl_->vol_mesh_sizes[volume_id] = MeshSizeOverride{min_size, max_size};
 }
-
 void Project::set_surface_mesh_size(std::uint32_t surface_id, double min_size, double max_size) {
   if (min_size <= 0.0 && max_size <= 0.0) impl_->surf_mesh_sizes.erase(surface_id);
   else impl_->surf_mesh_sizes[surface_id] = MeshSizeOverride{min_size, max_size};
 }
-
 void Project::clear_mesh_size_overrides() {
   impl_->vol_mesh_sizes.clear();
   impl_->surf_mesh_sizes.clear();
 }
-
 std::map<std::uint32_t, MeshSizeOverride> Project::volume_mesh_sizes() const { return impl_->vol_mesh_sizes; }
 std::map<std::uint32_t, MeshSizeOverride> Project::surface_mesh_sizes() const { return impl_->surf_mesh_sizes; }
 
@@ -297,8 +294,10 @@ Status Project::facet(double deflection,
                       ProgressSink progress,
                       CancelToken cancel,
                       double min_mesh_size,
-                      double max_mesh_size) {
+                      double max_mesh_size,
+                      std::string_view mesher) {
   FacetingSpec spec;
+  spec.backend = (mesher == "gmsh") ? MesherBackend::Gmsh : MesherBackend::Occt;
   spec.deflection = deflection;
   spec.angular_deg = angular_deg;
   spec.min_mesh_size = min_mesh_size;

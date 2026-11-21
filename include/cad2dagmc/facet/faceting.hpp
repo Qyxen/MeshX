@@ -19,6 +19,11 @@ enum class FacetPreset {
   Fine,
 };
 
+enum class MesherBackend {
+  Occt,
+  Gmsh,
+};
+
 struct FacetingOverride {
   double deflection = 0.0;       // <= 0 inherits global
   double angular_deg = 0.0;      // <= 0 inherits global
@@ -27,6 +32,7 @@ struct FacetingOverride {
 };
 
 struct FacetingSpec {
+  MesherBackend backend = MesherBackend::Occt;
   double deflection = 0.0;       // <= 0 uses model.tolerances().deflection
   double angular_deg = 15.0;
   double min_mesh_size = 0.0;    // <= 0 no minimum edge clamp

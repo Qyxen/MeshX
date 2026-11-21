@@ -21,6 +21,7 @@ struct PipelineSettings {
   double angular_deg = 15.0;
   double min_size = 0.0;
   double max_size = 0.0;
+  std::string mesher = "occt";
   std::size_t ray_samples = 1000;
   bool graveyard = false;
   double gy_margin = 0.20;

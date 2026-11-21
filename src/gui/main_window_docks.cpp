@@ -288,6 +288,18 @@ void MainWindow::setup_docks() {
   step_cards_[4]->body_layout()->addWidget(facet_preset_seg_);
   auto* fac_form = new QFormLayout();
   auto mark_fac_dirty = [this] { on_settings_changed(pipeline_state_, StepId::Facet); refresh_pipeline_cards(); mark_dirty(); };
+  mesher_combo_ = new QComboBox(step_cards_[4]);
+  mesher_combo_->addItem("OCCT TKMesh (Fast)", "occt");
+  const bool gmsh_ok = api::is_gmsh_backend_available();
+  mesher_combo_->addItem(gmsh_ok ? "Gmsh (Conformal 2D)" : "Gmsh (install gmsh)", "gmsh");
+  mesher_combo_->setToolTip(
+      "Choose surface mesher backend: OpenCASCADE TKMesh (built-in) or Gmsh Frontal-Delaunay.");
+  connect(mesher_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
+          [this, mark_fac_dirty](int) {
+            settings_.mesher = mesher_combo_->currentData().toString().toStdString();
+            mark_fac_dirty();
+          });
+  fac_form->addRow("Mesher:", mesher_combo_);
   deflection_ = new QDoubleSpinBox(step_cards_[4]);
   deflection_->setDecimals(6); deflection_->setRange(0.0, 10.0); deflection_->setValue(settings_.deflection);
   connect(deflection_, &QDoubleSpinBox::valueChanged, this, [this, mark_fac_dirty](double v) { settings_.deflection = v; mark_fac_dirty(); });

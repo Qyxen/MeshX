@@ -78,10 +78,11 @@ target_link_libraries(cad2dagmc_geom
     cad2dagmc_warnings
 )
 
-# Shared-edge watertight OCCT faceting + faceted file import
+# Shared-edge watertight OCCT faceting + Gmsh backend + faceted file import
 add_library(cad2dagmc_facet STATIC
   src/facet/faceted_model.cpp
   src/facet/shared_edge_facet.cpp
+  src/facet/gmsh_facet.cpp
   src/facet/facet_import.cpp
   src/facet/faceting.cpp
 )
@@ -252,5 +253,6 @@ set(CPACK_PACKAGE_CONTACT "approx-infinity")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Convert CAD geometry into watertight DAGMC .h5m models")
 set(CPACK_GENERATOR "DEB")
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "gmsh")
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 include(CPack)

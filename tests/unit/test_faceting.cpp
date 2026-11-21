@@ -7,8 +7,12 @@
 #include <gp_Pnt.hxx>
 
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 
 #include "cad2dagmc/facet/faceting.hpp"
+#include "cad2dagmc/facet/gmsh_facet.hpp"
 #include "cad2dagmc/geom/model.hpp"
 
 using namespace cad2dagmc;
@@ -115,4 +119,81 @@ C2D_TEST("Global and local per-surface/per-volume mesh sizes stay 100% watertigh
   C2D_CHECK(count_volume_open_edges(r_loc.value().model, 0) == 0);
   C2D_CHECK(r_loc.value().quality.total_triangles > 40);
   C2D_APPROX(volume_signed_volume(r_loc.value().model, 0), 1000.0, 1e-6);
+}
+
+C2D_TEST("Gmsh backend: .geo script generation, .msh v4.1 parser, and topology mapping") {
+  geom::Model m;
+  C2D_REQUIRE(m.set_shape(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape()).is_ok());
+  m.volumes_mut()[0].name = "steel_block";
+  m.volumes_mut()[0].material = "steel";
+
+  FacetingSpec spec;
+  spec.backend = MesherBackend::Gmsh;
+  spec.min_mesh_size = 0.5;
+  spec.max_mesh_size = 2.0;
+  spec.angular_deg = 12.0;
+  spec.per_surface[m.surfaces()[0].id] = FacetingOverride{0.0, 0.0, 0.0, 0.8};
+
+  const std::string geo = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec);
+  C2D_CHECK(geo.find("SetFactory(\"OpenCASCADE\");") != std::string::npos);
+  C2D_CHECK(geo.find("Mesh.Algorithm = 6;") != std::string::npos);
+  C2D_CHECK(geo.find("Mesh.MeshSizeFromCurvature = 30;") != std::string::npos);
+  C2D_CHECK(geo.find("Field[1] = Box;") != std::string::npos);
+  C2D_CHECK(geo.find("Mesh 2;") != std::string::npos);
+
+  // Synthetic ASCII .msh v4.1 for [0,10]^3 box matching the 6 B-Rep faces.
+  const auto msh_path = std::filesystem::temp_directory_path() / "cad2dagmc_test_box.msh";
+  {
+    std::ofstream f(msh_path);
+    f << "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n";
+    f << "$Entities\n0 0 6 1\n";
+    f << "1 0 0 0 0 10 10 0 0\n";
+    f << "2 10 0 0 10 10 10 0 0\n";
+    f << "3 0 0 0 10 0 10 0 0\n";
+    f << "4 0 10 0 10 10 10 0 0\n";
+    f << "5 0 0 0 10 10 0 0 0\n";
+    f << "6 0 0 10 10 10 10 0 0\n";
+    f << "1 0 0 0 10 10 10 0 6 1 2 3 4 5 6\n";
+    f << "$EndEntities\n";
+    f << "$Nodes\n1 8 1 8\n3 1 0 8\n1 2 3 4 5 6 7 8\n";
+    f << "0 0 0\n10 0 0\n10 10 0\n0 10 0\n0 0 10\n10 0 10\n10 10 10\n0 10 10\n";
+    f << "$EndNodes\n";
+    f << "$Elements\n6 12 1 12\n";
+    f << "2 1 2 2\n1 1 5 8\n2 1 8 4\n";
+    f << "2 2 2 2\n3 2 3 7\n4 2 7 6\n";
+    f << "2 3 2 2\n5 1 2 6\n6 1 6 5\n";
+    f << "2 4 2 2\n7 4 8 7\n8 4 7 3\n";
+    f << "2 5 2 2\n9 1 4 3\n10 1 3 2\n";
+    f << "2 6 2 2\n11 5 6 7\n12 5 7 8\n";
+    f << "$EndElements\n";
+  }
+
+  auto parsed = parse_gmsh_msh4(msh_path.string());
+  std::filesystem::remove(msh_path);
+  C2D_REQUIRE(parsed.is_ok());
+  C2D_CHECK(parsed.value().surfaces.size() == 6);
+  C2D_CHECK(parsed.value().volumes.size() == 1);
+
+  auto built = build_facet_model_from_gmsh_msh(m, parsed.value());
+  C2D_REQUIRE(built.is_ok());
+  FacetModel fm = std::move(built.value());
+  orient_volumes_outward(fm);
+  C2D_CHECK(fm.nodes.size() == 8);
+  C2D_CHECK(fm.volumes.size() == 1);
+  C2D_CHECK(fm.volumes[0].name == "steel_block");
+  C2D_CHECK(fm.volumes[0].material == "steel");
+  C2D_CHECK(count_volume_open_edges(fm, 0) == 0);
+  C2D_APPROX(volume_signed_volume(fm, 0), 1000.0, 1e-6);
+
+  if (is_gmsh_available()) {
+    auto live = facet_geom_model(m, spec);
+    C2D_REQUIRE(live.is_ok());
+    C2D_CHECK(count_volume_open_edges(live.value().model, 0) == 0);
+    C2D_APPROX(volume_signed_volume(live.value().model, 0), 1000.0, 1e-3);
+  } else {
+    setenv("CAD2DAGMC_GMSH_BIN", "/nonexistent/gmsh_binary", 1);
+    auto missing = facet_geom_model(m, spec);
+    unsetenv("CAD2DAGMC_GMSH_BIN");
+    C2D_CHECK(missing.is_err());
+  }
 }

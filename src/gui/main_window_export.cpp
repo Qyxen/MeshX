@@ -40,6 +40,8 @@ void MainWindow::open_project_dir(const QString& dir_path) {
   settings_.angular_deg = sidecar.value("angular_deg", settings_.angular_deg).toDouble();
   settings_.min_size = sidecar.value("min_size", settings_.min_size).toDouble();
   settings_.max_size = sidecar.value("max_size", settings_.max_size).toDouble();
+  settings_.mesher =
+      sidecar.value("mesher", QString::fromStdString(settings_.mesher)).toString().toStdString();
   settings_.ray_samples =
       static_cast<std::size_t>(sidecar.value("ray_samples", QVariant::fromValue(settings_.ray_samples)).toULongLong());
   settings_.graveyard = sidecar.value("graveyard", settings_.graveyard).toBool();
@@ -83,6 +85,7 @@ void MainWindow::save_project_dir(const QString& dir_path) {
   sidecar.setValue("angular_deg", settings_.angular_deg);
   sidecar.setValue("min_size", settings_.min_size);
   sidecar.setValue("max_size", settings_.max_size);
+  sidecar.setValue("mesher", QString::fromStdString(settings_.mesher));
   sidecar.setValue("ray_samples", QVariant::fromValue<qulonglong>(settings_.ray_samples));
   sidecar.setValue("graveyard", settings_.graveyard);
   sidecar.setValue("gy_margin", settings_.gy_margin);
@@ -140,6 +143,9 @@ void MainWindow::on_export_h5m() {
   form->addRow("Preflight — Facets:",
                new Badge(facet_ok ? "Final Facets Ready" : "Preview / Stale Facets",
                          facet_ok ? "pass" : "warn", &dlg));
+  form->addRow("Preflight — Mesher:",
+               new Badge(settings_.mesher == "gmsh" ? "Gmsh (Conformal 2D)" : "OCCT TKMesh",
+                         "info", &dlg));
 
   auto* min_sb = new QDoubleSpinBox(&dlg);
   min_sb->setDecimals(5); min_sb->setRange(0.0, 1e5); min_sb->setValue(settings_.min_size);
@@ -171,7 +177,7 @@ void MainWindow::on_export_h5m() {
   connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
   form->addRow(buttons);
-  center_compact_dialog(dlg, this, 390, 310);
+  center_compact_dialog(dlg, this, 390, 330);
 
   if (dlg.exec() != QDialog::Accepted) return;
   settings_.min_size = min_sb->value();
@@ -189,9 +195,10 @@ void MainWindow::on_export_h5m() {
     if (settings_.graveyard) {
       cmds.append(QString("graveyard %1 %2").arg(settings_.gy_margin).arg(settings_.gy_thickness));
     }
-    cmds.append(QString("facet %1 %2 %3 %4")
+    cmds.append(QString("facet %1 %2 %3 %4 %5")
                     .arg(settings_.deflection, 0, 'g', 6).arg(settings_.angular_deg, 0, 'g', 4)
-                    .arg(settings_.min_size, 0, 'g', 6).arg(settings_.max_size, 0, 'g', 6));
+                    .arg(settings_.min_size, 0, 'g', 6).arg(settings_.max_size, 0, 'g', 6)
+                    .arg(QString::fromStdString(settings_.mesher)));
     cmds.append("export " + quote_command_arg(path));
     enqueue_commands(cmds);
   } else {
@@ -219,6 +226,7 @@ void MainWindow::on_save_recipe() {
   r.graveyard_thickness = settings_.gy_thickness;
   r.deflection = settings_.deflection;
   r.angular_deg = settings_.angular_deg;
+  r.mesher = settings_.mesher;
   r.ray_samples = settings_.ray_samples;
   r.output_h5m = "model.h5m";
   const Status st = api::save_recipe_file(r, path.toStdString());
@@ -247,6 +255,7 @@ void MainWindow::on_open_recipe() {
   settings_.gy_thickness = r.graveyard_thickness;
   settings_.deflection = r.deflection;
   settings_.angular_deg = r.angular_deg;
+  settings_.mesher = r.mesher;
   settings_.ray_samples = r.ray_samples;
   sync_widgets_from_settings();
   command_dock_->log_info("Loaded recipe settings from: " + path);
@@ -347,7 +356,8 @@ void MainWindow::on_export_python() {
         << ", thickness=" << settings_.gy_thickness << ")\n";
   }
   out << "proj.facet(deflection=" << settings_.deflection
-      << ", angular_deg=" << settings_.angular_deg << ")\n";
+      << ", angular_deg=" << settings_.angular_deg
+      << ", mesher=\"" << QString::fromStdString(settings_.mesher) << "\")\n";
   out << "report = proj.verify(ray_samples=" << settings_.ray_samples << ")\n";
   out << "print(report.text_report)\n";
   out << "proj.export_dagmc(\"model.h5m\")\n";
@@ -365,6 +375,10 @@ void MainWindow::sync_widgets_from_settings() {
   if (angular_deg_) angular_deg_->setValue(settings_.angular_deg);
   if (min_mesh_size_) min_mesh_size_->setValue(settings_.min_size);
   if (max_mesh_size_) max_mesh_size_->setValue(settings_.max_size);
+  if (mesher_combo_) {
+    const int idx = mesher_combo_->findData(QString::fromStdString(settings_.mesher));
+    if (idx >= 0) { mesher_combo_->blockSignals(true); mesher_combo_->setCurrentIndex(idx); mesher_combo_->blockSignals(false); }
+  }
   if (ray_samples_) ray_samples_->setValue(static_cast<int>(settings_.ray_samples));
 }
 

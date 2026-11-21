@@ -127,6 +127,22 @@ int c2d_facet(c2d_project* p, double deflection, double angular_deg) {
   return record_status(p, p->proj.facet(deflection, angular_deg));
 }
 
+int c2d_facet_with_mesher(c2d_project* p,
+                          double deflection,
+                          double angular_deg,
+                          double min_size,
+                          double max_size,
+                          const char* mesher) {
+  if (!p) return 1;
+  return record_status(
+      p, p->proj.facet(deflection, angular_deg, {}, {}, min_size, max_size,
+                       mesher ? mesher : "occt"));
+}
+
+int c2d_is_gmsh_available(void) {
+  return cad2dagmc::api::is_gmsh_backend_available() ? 1 : 0;
+}
+
 int c2d_verify(c2d_project* p,
                size_t ray_samples,
                size_t overlap_samples,

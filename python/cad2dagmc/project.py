@@ -120,6 +120,12 @@ def _lib() -> ctypes.CDLL:
 
     lib.c2d_facet.argtypes = [c_vp, c_double, c_double]
     lib.c2d_facet.restype = c_int
+    lib.c2d_facet_with_mesher.argtypes = [
+        c_vp, c_double, c_double, c_double, c_double, c_char_p
+    ]
+    lib.c2d_facet_with_mesher.restype = c_int
+    lib.c2d_is_gmsh_available.argtypes = []
+    lib.c2d_is_gmsh_available.restype = c_int
     lib.c2d_verify.argtypes = [
         c_vp, c_size, c_size, c_int, ctypes.POINTER(_CVerifyResult)
     ]
@@ -237,8 +243,20 @@ class Project:
         )
         return self
 
-    def facet(self, deflection: float = 0.0, angular_deg: float = 15.0) -> "Project":
-        self._check(self._lib.c2d_facet(self._ptr, deflection, angular_deg))
+    def facet(
+        self,
+        deflection: float = 0.0,
+        angular_deg: float = 15.0,
+        min_mesh_size: float = 0.0,
+        max_mesh_size: float = 0.0,
+        mesher: str = "occt",
+    ) -> "Project":
+        self._check(
+            self._lib.c2d_facet_with_mesher(
+                self._ptr, deflection, angular_deg, min_mesh_size, max_mesh_size,
+                mesher.encode(),
+            )
+        )
         return self
 
     def verify(
@@ -375,3 +393,7 @@ def run_recipe(recipe_path: str | Path) -> VerifyReport:
     if rc != 0:
         raise RuntimeError(f"Failed to run recipe {recipe_path}")
     return VerifyReport._from_c(res)
+
+
+def is_gmsh_available() -> bool:
+    return bool(_lib().c2d_is_gmsh_available())

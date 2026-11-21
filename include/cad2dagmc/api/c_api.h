@@ -41,6 +41,13 @@ void c2d_enable_graveyard(c2d_project* p,
                           double thickness);
 
 int c2d_facet(c2d_project* p, double deflection, double angular_deg);
+int c2d_facet_with_mesher(c2d_project* p,
+                          double deflection,
+                          double angular_deg,
+                          double min_size,
+                          double max_size,
+                          const char* mesher);
+int c2d_is_gmsh_available(void);
 
 typedef struct c2d_verify_result {
   int passed;

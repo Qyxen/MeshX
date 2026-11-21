@@ -24,7 +24,8 @@ constexpr CommandEntry kCommands[] = {
     {"bc", "bc plane <px> <py> <pz> <nx> <ny> <nz> <kind>", "Assign BC to surfaces on a plane", true},
     {"graveyard", "graveyard [margin] [thickness]", "Enable graveyard bounding shell", true},
     {"meshsize", "meshsize <min> <max> | vol|surf <id> <min> <max> | clear", "Set global or local mesh size", true},
-    {"facet", "facet [defl] [ang] [min] [max]", "Run shared-edge watertight faceting", true},
+    {"mesher", "mesher <occt|gmsh>", "Select mesher backend (OCCT TKMesh or Gmsh)", true},
+    {"facet", "facet [defl] [ang] [min] [max] [mesher]", "Run shared-edge watertight faceting", true},
     {"verify", "verify [ray_samples]", "Run watertight/overlap/ray verification", true},
     {"export", "export <path.h5m>", "Export watertight DAGMC .h5m file", true},
     {"run_all", "run_all", "Run heal -> imprint -> facet -> verify", true},
@@ -178,9 +179,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   if (cmd == "select") {
     std::set<std::uint32_t> sel;
     for (int i = 1; i < toks.size(); ++i) sel.insert(toks[i].toUInt());
-    app_state_.select_volumes(sel);
-    finish_sync(true);
-    return;
+    app_state_.select_volumes(sel); finish_sync(true); return;
   }
   if (cmd == "hide") {
     if (toks.size() >= 2) {
@@ -188,14 +187,11 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       for (int i = 1; i < toks.size(); ++i) hidden.insert(toks[i].toUInt());
       app_state_.set_hidden(hidden);
     } else viewport_->hide_selected();
-    finish_sync(true);
-    return;
+    finish_sync(true); return;
   }
   if (cmd == "isolate") {
     if (toks.size() >= 2) app_state_.select_volumes({toks[1].toUInt()});
-    viewport_->isolate_selected();
-    finish_sync(true);
-    return;
+    viewport_->isolate_selected(); finish_sync(true); return;
   }
   if (cmd == "show") { app_state_.set_hidden({}); finish_sync(true); return; }
   if (cmd == "volumes") {
@@ -371,22 +367,31 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     finish_sync(false, "Usage: meshsize <min> <max> | meshsize vol|surf <id> <min> <max> | meshsize clear");
     return;
   }
+  if (cmd == "mesher") {
+    const QString m = (toks.size() >= 2) ? toks[1].toLower() : "";
+    if (m != "occt" && m != "gmsh") { finish_sync(false, "Usage: mesher <occt|gmsh>"); return; }
+    settings_.mesher = m.toStdString(); sync_widgets_from_settings();
+    on_settings_changed(pipeline_state_, StepId::Facet); refresh_pipeline_cards(); mark_dirty();
+    finish_sync(true, "Mesher backend set to '" + m + "'."); return;
+  }
   if (cmd == "facet") {
-    const bool is_prev = next_facet_is_preview_;
-    next_facet_is_preview_ = false;
+    const bool is_prev = next_facet_is_preview_; next_facet_is_preview_ = false;
     if (toks.size() >= 2) settings_.deflection = toks[1].toDouble();
     if (toks.size() >= 3) settings_.angular_deg = toks[2].toDouble();
     if (toks.size() >= 4) settings_.min_size = toks[3].toDouble();
     if (toks.size() >= 5) settings_.max_size = toks[4].toDouble();
+    if (toks.size() >= 6) settings_.mesher = (toks[5].toLower() == "gmsh") ? "gmsh" : "occt";
     sync_widgets_from_settings();
     const double defl = settings_.deflection, ang = settings_.angular_deg;
     const double mn = settings_.min_size, mx = settings_.max_size;
+    const std::string backend = is_prev ? "occt" : settings_.mesher;
     on_step_started(pipeline_state_, StepId::Facet); refresh_pipeline_cards();
     auto timer = std::make_shared<QElapsedTimer>(); timer->start();
     run_async_task(
-        is_prev ? "Generating 3D preview mesh..." : "Faceting geometry...",
-        [this, defl, ang, mn, mx](ProgressSink sink, CancelToken cancel) -> Status {
-          return project_.facet(defl, ang, sink, cancel, mn, mx);
+        is_prev ? "Generating 3D preview mesh..."
+                : QString("Faceting (%1)...").arg(QString::fromStdString(backend)),
+        [this, defl, ang, mn, mx, backend](ProgressSink sink, CancelToken cancel) -> Status {
+          return project_.facet(defl, ang, sink, cancel, mn, mx, backend);
         },
         [this, trimmed, from_console, is_prev, timer](bool ok, const QString& err) {
           const double secs = static_cast<double>(timer->elapsed()) / 1000.0;

@@ -7,6 +7,7 @@
 #include <string>
 
 #include "cad2dagmc/dagmc/h5m_reader.hpp"
+#include "cad2dagmc/facet/gmsh_facet.hpp"
 #include "cad2dagmc/verify/verify.hpp"
 
 namespace cad2dagmc::api {
@@ -64,6 +65,7 @@ Result<Recipe> load_recipe_file(std::string_view filepath) {
     else if (key == "graveyard_thickness") r.graveyard_thickness = std::stod(val);
     else if (key == "deflection") r.deflection = std::stod(val);
     else if (key == "angular_deg") r.angular_deg = std::stod(val);
+    else if (key == "mesher") r.mesher = (val == "gmsh") ? "gmsh" : "occt";
     else if (key == "ray_samples") r.ray_samples = static_cast<std::size_t>(std::stoull(val));
     else if (key == "output") r.output_h5m = val;
     else if (key == "output_vtk") r.output_vtk = val;
@@ -98,6 +100,7 @@ Status save_recipe_file(const Recipe& r, std::string_view filepath) {
   out << "graveyard_thickness: " << r.graveyard_thickness << "\n";
   out << "deflection: " << r.deflection << "\n";
   out << "angular_deg: " << r.angular_deg << "\n";
+  out << "mesher: " << (r.mesher == "gmsh" ? "gmsh" : "occt") << "\n";
   out << "ray_samples: " << r.ray_samples << "\n";
   out << "output: " << (r.output_h5m.empty() ? "model.h5m" : r.output_h5m) << "\n";
   if (!r.output_vtk.empty()) out << "output_vtk: " << r.output_vtk << "\n";
@@ -132,7 +135,7 @@ Result<VerifySummary> run_recipe(const Recipe& r,
   }
 
   if (proj.has_geometry()) {
-    st = proj.facet(r.deflection, r.angular_deg, progress, cancel);
+    st = proj.facet(r.deflection, r.angular_deg, progress, cancel, 0.0, 0.0, r.mesher);
     if (st.is_err()) return Result<VerifySummary>::err(st.error().code, st.error().message);
   }
 
@@ -182,5 +185,7 @@ Status retag_h5m_file(std::string_view in_path,
   opts.volume_materials = volume_materials;
   return retag_h5m(in_path, out_path, opts);
 }
+
+bool is_gmsh_backend_available() { return is_gmsh_available(); }
 
 }  // namespace cad2dagmc::api

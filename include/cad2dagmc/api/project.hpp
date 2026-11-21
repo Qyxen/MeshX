@@ -125,7 +125,8 @@ class Project {
                ProgressSink progress = {},
                CancelToken cancel = {},
                double min_mesh_size = 0.0,
-               double max_mesh_size = 0.0);
+               double max_mesh_size = 0.0,
+               std::string_view mesher = "occt");
   Result<VerifySummary> verify(std::size_t ray_samples = 1000,
                                std::size_t overlap_samples = 500,
                                bool require_materials = true);
@@ -164,11 +165,14 @@ struct Recipe {
   double graveyard_thickness = 5.0;
   double deflection = 0.0;
   double angular_deg = 15.0;
+  std::string mesher = "occt";
   std::size_t ray_samples = 1000;
   std::string output_h5m;
   std::string output_vtk;
   std::string output_report_json;
 };
+
+bool is_gmsh_backend_available();
 
 Result<Recipe> load_recipe_file(std::string_view filepath);
 Status save_recipe_file(const Recipe& recipe, std::string_view filepath);

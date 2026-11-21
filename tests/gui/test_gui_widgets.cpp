@@ -346,6 +346,10 @@ void test_main_window_smoke() {
   win.execute_command("meshsize 0.125 2.5", false);
   GUI_REQUIRE(std::abs(win.pipeline_settings().min_size - 0.125) < 1e-9);
   GUI_REQUIRE(std::abs(win.pipeline_settings().max_size - 2.5) < 1e-9);
+  win.execute_command("mesher gmsh", false);
+  GUI_REQUIRE(win.pipeline_settings().mesher == "gmsh");
+  win.execute_command("mesher occt", false);
+  GUI_REQUIRE(win.pipeline_settings().mesher == "occt");
 
   // Verify dynamic clipping (high-res slider, Clip: View mode, and live readout)
   win.execute_command("clip x 0.425", false);
