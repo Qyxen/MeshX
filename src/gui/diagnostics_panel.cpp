@@ -7,6 +7,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSplitter>
 #include <QStyle>
 #include <QTextStream>
@@ -63,6 +64,7 @@ QString suggested_fix_for_code(const QString& code, std::uint32_t entity_id, QSt
 }  // namespace
 
 DiagnosticsPanel::DiagnosticsPanel(QWidget* parent) : QWidget(parent) {
+  setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   auto* lay = new QVBoxLayout(this);
   lay->setContentsMargins(4, 4, 4, 4);
   lay->setSpacing(4);
@@ -157,25 +159,35 @@ void DiagnosticsPanel::rebuild_table() {
 }
 
 ReportPanel::ReportPanel(QWidget* parent) : QWidget(parent) {
+  setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   auto* lay = new QVBoxLayout(this);
   lay->setContentsMargins(4, 4, 4, 4);
   lay->setSpacing(6);
 
-  auto* kpi_row = new QHBoxLayout();
+  auto* kpi_scroll = new QScrollArea(this);
+  kpi_scroll->setFrameShape(QFrame::NoFrame);
+  kpi_scroll->setWidgetResizable(true);
+  kpi_scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  kpi_scroll->setFixedHeight(56);
+  auto* kpi_host = new QWidget(kpi_scroll);
+  auto* kpi_row = new QHBoxLayout(kpi_host);
+  kpi_row->setContentsMargins(0, 0, 0, 0);
   kpi_row->setSpacing(6);
-  kpi_watertight_ = make_kpi_card("Watertight", this, kpi_row);
-  kpi_vols_ = make_kpi_card("Volumes", this, kpi_row);
-  kpi_surfs_ = make_kpi_card("Surfaces", this, kpi_row);
-  kpi_tris_ = make_kpi_card("Triangles", this, kpi_row);
-  kpi_open_ = make_kpi_card("Open Edges", this, kpi_row);
-  kpi_leaks_ = make_kpi_card("Ray Leaks", this, kpi_row);
-  kpi_overlaps_ = make_kpi_card("Overlaps", this, kpi_row);
+  kpi_watertight_ = make_kpi_card("Watertight", kpi_host, kpi_row);
+  kpi_vols_ = make_kpi_card("Volumes", kpi_host, kpi_row);
+  kpi_surfs_ = make_kpi_card("Surfaces", kpi_host, kpi_row);
+  kpi_tris_ = make_kpi_card("Triangles", kpi_host, kpi_row);
+  kpi_open_ = make_kpi_card("Open Edges", kpi_host, kpi_row);
+  kpi_leaks_ = make_kpi_card("Ray Leaks", kpi_host, kpi_row);
+  kpi_overlaps_ = make_kpi_card("Overlaps", kpi_host, kpi_row);
 
-  auto* btn_export = new QPushButton("Export Report (JSON / HTML / TXT)...", this);
+  auto* btn_export = new QPushButton("Export Report...", kpi_host);
+  btn_export->setToolTip("Export verification report (JSON, HTML, or TXT)");
   connect(btn_export, &QPushButton::clicked, this, &ReportPanel::export_json_or_html);
   kpi_row->addStretch();
   kpi_row->addWidget(btn_export);
-  lay->addLayout(kpi_row);
+  kpi_scroll->setWidget(kpi_host);
+  lay->addWidget(kpi_scroll);
 
   auto* split = new QSplitter(Qt::Horizontal, this);
   vol_table_ = new QTableWidget(0, 5, split);

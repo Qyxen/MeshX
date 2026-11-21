@@ -214,9 +214,9 @@ void ViewportLeftToolbar::set_pick_mode(int mode) {
 
 WelcomeOverlay::WelcomeOverlay(QWidget* parent) : QFrame(parent) {
   setObjectName("ViewportHud");
-  setMinimumWidth(460);
+  setMinimumWidth(340);
   auto* lay = new QVBoxLayout(this);
-  lay->setContentsMargins(24, 18, 24, 18);
+  lay->setContentsMargins(20, 16, 20, 16);
   lay->setSpacing(10);
 
   auto* title = new QLabel("cad2dagmc — 3D Workspace", this);
@@ -230,12 +230,12 @@ WelcomeOverlay::WelcomeOverlay(QWidget* parent) : QFrame(parent) {
   sub->setWordWrap(true);
 
   auto* btn_row = new QHBoxLayout();
-  btn_row->setSpacing(10);
+  btn_row->setSpacing(8);
   auto* btn_imp = new QPushButton("Import CAD / Mesh...", this);
   btn_imp->setProperty("primary", true);
-  btn_imp->setMinimumWidth(180);
+  btn_imp->setMinimumWidth(145);
   auto* btn_open = new QPushButton("Open Project...", this);
-  btn_open->setMinimumWidth(160);
+  btn_open->setMinimumWidth(130);
   connect(btn_imp, &QPushButton::clicked, this, &WelcomeOverlay::import_clicked);
   connect(btn_open, &QPushButton::clicked, this, &WelcomeOverlay::open_project_clicked);
   btn_row->addStretch();

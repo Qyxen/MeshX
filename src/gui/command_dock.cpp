@@ -12,6 +12,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPushButton>
+#include <QTabBar>
 #include <QTextCursor>
 #include <QTextStream>
 #include <QToolButton>
@@ -150,6 +151,8 @@ void CommandReplEdit::keyPressEvent(QKeyEvent* event) {
 }
 
 CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
+  setMinimumWidth(180);
+  setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
   auto* main_lay = new QVBoxLayout(this);
   main_lay->setContentsMargins(0, 0, 0, 0);
   main_lay->setSpacing(0);
@@ -157,6 +160,10 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   tabs_ = new QTabWidget(this);
   tabs_->setTabPosition(QTabWidget::South);
   tabs_->setProperty("south", true);
+  tabs_->setUsesScrollButtons(true);
+  tabs_->setMinimumWidth(0);
+  tabs_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+  tabs_->tabBar()->setExpanding(false);
 
   // 1. Console tab (clean terminal REPL; actions live on the tab corner bar)
   repl_ = new CommandReplEdit(tabs_);

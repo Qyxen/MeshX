@@ -22,7 +22,7 @@
 namespace cad2dagmc::gui {
 
 ViewportWidget::ViewportWidget(QWidget* parent) : QOpenGLWidget(parent) {
-  setMinimumSize(400, 300);
+  setMinimumSize(260, 200);
   setFocusPolicy(Qt::StrongFocus);
   setMouseTracking(true);
   setAutoFillBackground(false);

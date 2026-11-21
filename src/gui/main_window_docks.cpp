@@ -406,6 +406,8 @@ void MainWindow::setup_docks() {
   // Bottom Dock: COMMAND LINE & DIAGNOSTICS (compact, no bulky top chrome)
   cmd_dock_ = new QDockWidget("COMMAND LINE & DIAGNOSTICS", this);
   cmd_dock_->setObjectName("CommandLineDock");
+  cmd_dock_->setMinimumWidth(180);
+  cmd_dock_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   auto* empty_cmd_hdr = new QWidget(cmd_dock_);
   empty_cmd_hdr->setFixedHeight(0);
   cmd_dock_->setTitleBarWidget(empty_cmd_hdr);

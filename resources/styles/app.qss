@@ -264,10 +264,14 @@ QTabBar::tab:selected {
   border-bottom-color: @bg_surface@;
 }
 QTabWidget[south="true"] QTabBar::tab {
+  padding: 4px 8px;
   border-top-left-radius: 0px;
   border-top-right-radius: 0px;
   border-bottom-left-radius: 5px;
   border-bottom-right-radius: 5px;
+}
+QTabWidget[south="true"] QToolButton {
+  padding: 1px 6px;
 }
 QTabWidget[south="true"] QTabBar::tab:selected {
   border-top: 1px solid @bg_surface@;
