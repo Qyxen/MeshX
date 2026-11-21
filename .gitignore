@@ -1,0 +1,36 @@
+# Build outputs
+build/
+out/
+dist/
+*.egg-info/
+_skbuild/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.venv/
+
+# C/C++
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dll
+compile_commands.json
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*~
+
+# Generated test/benchmark artifacts
+*.h5m
+*.vtk
+*.vtu
+*.stl
+!data/models/**

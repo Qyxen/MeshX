@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+"""Repository hygiene checker for cad2dagmc.
+
+Checks:
+1. Every .hpp and .cpp file is <= 500 lines.
+2. Every source file starts with an SPDX-License-Identifier header.
+3. Library include layering follows the one-way DAG in AGENT.md.
+"""
+
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+MAX_LINES = 500
+SPDX_MARKER = "SPDX-License-Identifier:"
+
+# Allowed include targets per module (one-way DAG)
+LAYER_DEPS = {
+    "core": {"core"},
+    "geom": {"core", "geom"},
+    "facet": {"core", "geom", "facet"},
+    "dagmc": {"core", "geom", "facet", "dagmc"},
+    "verify": {"core", "geom", "facet", "dagmc", "verify"},
+    "api": {"core", "geom", "facet", "dagmc", "verify", "api"},
+    "render": {"core", "geom", "facet", "render"},
+    "gui": {"core", "api", "render", "gui"},
+    "cli": {"core", "api", "cli"},
+    "python": {"core", "api", "python"},
+}
+
+INCLUDE_RE = re.compile(r'^\s*#include\s+[<"]cad2dagmc/([a-z]+)/')
+SKIP_DIRS = {".git", "build", "out", "__pycache__", ".pytest_cache"}
+
+
+def iter_files(exts: set[str]):
+    for path in sorted(ROOT.rglob("*")):
+        if any(part in SKIP_DIRS for part in path.parts):
+            continue
+        if path.is_file() and path.suffix in exts:
+            yield path
+
+
+def module_of(path: Path) -> str | None:
+    rel = path.relative_to(ROOT).parts
+    if len(rel) >= 3 and rel[0] == "include" and rel[1] == "cad2dagmc":
+        return rel[2]
+    if len(rel) >= 2 and rel[0] == "src":
+        return rel[1]
+    return None
+
+
+def main() -> int:
+    errors: list[str] = []
+
+    for path in iter_files({".hpp", ".cpp", ".py"}):
+        rel = path.relative_to(ROOT)
+        lines = path.read_text(encoding="utf-8").splitlines()
+
+        if path.suffix in {".hpp", ".cpp"} and len(lines) > MAX_LINES:
+            errors.append(f"{rel}: {len(lines)} lines (limit {MAX_LINES})")
+
+        head = "\n".join(lines[:5])
+        if SPDX_MARKER not in head:
+            errors.append(f"{rel}: missing {SPDX_MARKER} header")
+
+        mod = module_of(path)
+        if mod in LAYER_DEPS and path.suffix in {".hpp", ".cpp"}:
+            allowed = LAYER_DEPS[mod]
+            for lineno, line in enumerate(lines, 1):
+                m = INCLUDE_RE.match(line)
+                if m and m.group(1) not in allowed:
+                    errors.append(
+                        f"{rel}:{lineno}: module '{mod}' must not include "
+                        f"'cad2dagmc/{m.group(1)}/...'"
+                    )
+
+    if errors:
+        print("Hygiene check FAILED:", file=sys.stderr)
+        for err in errors:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+
+    print("Hygiene check passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

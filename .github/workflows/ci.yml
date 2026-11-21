@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: BSD-3-Clause
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check repository hygiene
+        run: python3 tools/check_repo_hygiene.py
+
+  build-linux:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [dev, release, asan, tsan]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake ninja-build g++ \
+            libocct-foundation-dev libocct-modeling-data-dev \
+            libocct-modeling-algorithms-dev libocct-data-exchange-dev \
+            libocct-ocaf-dev libhdf5-dev catch2 nlohmann-json3-dev
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }} -j
+      - name: Test
+        run: |
+          if [ "${{ matrix.preset }}" = "tsan" ]; then
+            setarch x86_64 -R ctest --preset tsan --output-on-failure
+          else
+            ctest --preset ${{ matrix.preset }} --output-on-failure
+          fi
+
+  conda-dagmc:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          auto-update-conda: true
+          environment-file: environment.yml
+          activate-environment: cad2dagmc
+      - name: Configure & build (conda)
+        shell: bash -el {0}
+        run: |
+          cmake --preset dev
+          cmake --build --preset dev -j
+          ctest --preset dev --output-on-failure

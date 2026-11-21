@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: BSD-3-Clause
+name: cad2dagmc
+channels:
+  - conda-forge
+dependencies:
+  - python>=3.10,<3.13
+  - cmake>=3.22
+  - ninja
+  - cxx-compiler
+  - occt
+  - hdf5
+  - catch2>=3
+  - nlohmann_json
+  - nanobind
+  - qt6-main
+  - moab
+  - dagmc
+  - openmc
+  - cadquery
+  - cad_to_dagmc
+  - pytest
+  - numpy
