@@ -262,7 +262,6 @@ void test_main_window_smoke() {
   };
 
   MainWindow win;
-  win.resize(1360, 860);
   // GUI-1.7: verify offscreen Light and Dark theme rendering via QWidget::grab()
   win.execute_command("theme light", false);
   const QPixmap grab_light = win.grab();
@@ -274,9 +273,17 @@ void test_main_window_smoke() {
 
   win.open_cad_file(QString::fromStdString(stl_path.string()));
   wait_idle(win);
-  win.grab().save("/tmp/polished_loaded_v2.png");
   GUI_REQUIRE(win.snapshot().has_facets);
   GUI_REQUIRE(win.snapshot().volumes.size() == 1);
+
+  // Verify Explorer Material / BC column expands dynamically with material length
+  if (auto* tv = win.findChild<QTreeView*>()) {
+    const int w_short = tv->columnWidth(2);
+    win.execute_command("material * divertor_lower_tungsten", false);
+    QCoreApplication::processEvents();
+    const int w_long = tv->columnWidth(2);
+    GUI_REQUIRE(w_long > w_short);
+  }
 
   // Move camera, assign material, verify camera does NOT reset (GUI-0.5) + Undo/Redo (GUI-6.1)
   win.viewport()->focus_point(Vec3{5.0, 5.0, 5.0});

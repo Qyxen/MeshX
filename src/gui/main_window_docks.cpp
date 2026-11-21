@@ -21,7 +21,7 @@ void MainWindow::setup_docks() {
   // Left Dock: Clean EXPLORER (Volumes | Materials & BCs)
   tree_dock_ = new QDockWidget("EXPLORER", this);
   tree_dock_->setObjectName("ModelTreeDock");
-  tree_dock_->setMinimumWidth(250);
+  tree_dock_->setMinimumWidth(260);
   tree_dock_->setTitleBarWidget(new DockTitleBar("EXPLORER", tree_dock_));
   explorer_tabs_ = new QTabWidget(tree_dock_);
   auto* tree_panel = new QWidget(explorer_tabs_);
@@ -57,6 +57,7 @@ void MainWindow::setup_docks() {
 
   volume_tree_ = new QTreeView(tree_panel);
   volume_tree_->setModel(tree_proxy_);
+  volume_tree_->setUniformRowHeights(true);
   volume_tree_->setAlternatingRowColors(true);
   volume_tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
   volume_tree_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -64,12 +65,11 @@ void MainWindow::setup_docks() {
   volume_tree_->setContextMenuPolicy(Qt::CustomContextMenu);
   auto* hdr = volume_tree_->header();
   hdr->setStretchLastSection(false);
-  hdr->setSectionResizeMode(0, QHeaderView::Fixed);
+  hdr->setMinimumSectionSize(44);
+  hdr->setSectionResizeMode(0, QHeaderView::ResizeToContents);
   hdr->setSectionResizeMode(1, QHeaderView::Stretch);
-  hdr->setSectionResizeMode(2, QHeaderView::Interactive);
+  hdr->setSectionResizeMode(2, QHeaderView::ResizeToContents);
   hdr->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-  volume_tree_->setColumnWidth(0, 44);
-  volume_tree_->setColumnWidth(2, 92);
 
   connect(volume_tree_->selectionModel(), &QItemSelectionModel::selectionChanged,
           this, [this](const QItemSelection&, const QItemSelection&) {
@@ -418,6 +418,7 @@ void MainWindow::setup_docks() {
           [this](std::uint32_t, Vec3 location) { viewport_->focus_point(location); });
   cmd_dock_->setWidget(command_dock_);
   addDockWidget(Qt::BottomDockWidgetArea, cmd_dock_);
+  resizeDocks({tree_dock_, pipe_dock_}, {330, 310}, Qt::Horizontal);
 }
 
 }  // namespace cad2dagmc::gui
