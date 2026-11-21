@@ -443,7 +443,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
           update_status_badges();
           refresh_volume_tree();
           refresh_viewport(/*fit_camera=*/false);
-          command_dock_->set_verify_summary(*summary_holder);
+          command_dock_->set_verify_summary(*summary_holder, snapshot_.volumes);
           command_dock_->log_info(QString::fromStdString(summary_holder->text_report));
           if (cmd_dock_) cmd_dock_->show();
           if (toast_) {

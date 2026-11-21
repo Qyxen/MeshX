@@ -110,7 +110,9 @@ class MainWindow : public QMainWindow {
   void on_verify();
   void on_export_h5m();
   void on_save_recipe();
+  void on_open_recipe();
   void on_export_python();
+  void on_preferences();
   void on_run_all();
   void on_toggle_theme();
 

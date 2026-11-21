@@ -77,6 +77,34 @@ Result<Recipe> load_recipe_file(std::string_view filepath) {
   return Result<Recipe>::ok(std::move(r));
 }
 
+Status save_recipe_file(const Recipe& r, std::string_view filepath) {
+  std::ofstream out{std::string(filepath)};
+  if (!out) {
+    return Status::err(ErrorCode::IoError,
+                       "Cannot write recipe file: " + std::string(filepath));
+  }
+  out << "units: " << (r.units.empty() ? "cm" : r.units) << "\n";
+  out << "input: " << (r.input_file.empty() ? "model.step" : r.input_file) << "\n";
+  out << "heal: " << (r.do_heal ? "true" : "false") << "\n";
+  out << "heal_tolerance: " << r.heal_tol << "\n";
+  out << "imprint: " << (r.do_imprint ? "true" : "false") << "\n";
+  out << "fuzzy: " << r.imprint_fuzzy << "\n";
+  out << "overlaps: " << (r.overlaps.empty() ? "error" : r.overlaps) << "\n";
+  for (const auto& [glob, mat] : r.material_globs) {
+    out << "material: " << glob << "=" << mat << "\n";
+  }
+  out << "graveyard: " << (r.add_graveyard ? "true" : "false") << "\n";
+  out << "graveyard_margin: " << r.graveyard_margin << "\n";
+  out << "graveyard_thickness: " << r.graveyard_thickness << "\n";
+  out << "deflection: " << r.deflection << "\n";
+  out << "angular_deg: " << r.angular_deg << "\n";
+  out << "ray_samples: " << r.ray_samples << "\n";
+  out << "output: " << (r.output_h5m.empty() ? "model.h5m" : r.output_h5m) << "\n";
+  if (!r.output_vtk.empty()) out << "output_vtk: " << r.output_vtk << "\n";
+  if (!r.output_report_json.empty()) out << "output_report: " << r.output_report_json << "\n";
+  return Status::ok();
+}
+
 Result<VerifySummary> run_recipe(const Recipe& r,
                                  ProgressSink progress,
                                  CancelToken cancel) {

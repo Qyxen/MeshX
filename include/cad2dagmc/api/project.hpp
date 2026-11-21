@@ -171,6 +171,7 @@ struct Recipe {
 };
 
 Result<Recipe> load_recipe_file(std::string_view filepath);
+Status save_recipe_file(const Recipe& recipe, std::string_view filepath);
 Result<VerifySummary> run_recipe(const Recipe& recipe,
                                  ProgressSink progress = {},
                                  CancelToken cancel = {});

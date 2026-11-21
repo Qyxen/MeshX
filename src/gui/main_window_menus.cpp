@@ -137,6 +137,7 @@ void MainWindow::setup_menus_and_toolbar() {
   QMenu* exp_menu = file_menu->addMenu("&Export");
   exp_menu->addAction(act_export_);
   exp_menu->addAction("Save Recipe (.yaml)...", this, &MainWindow::on_save_recipe);
+  exp_menu->addAction("Open / Run Recipe (.yaml)...", this, &MainWindow::on_open_recipe);
   exp_menu->addAction("Export Python Script (.py)...", this, &MainWindow::on_export_python);
   file_menu->addSeparator();
   file_menu->addAction("Quit", QKeySequence::Quit, this, &QWidget::close);
@@ -151,6 +152,9 @@ void MainWindow::setup_menus_and_toolbar() {
     app_state_.clear_selection();
     viewport_->clear_measurement();
   });
+  edit_menu->addSeparator();
+  edit_menu->addAction("Preferences...", QKeySequence("Ctrl+,"), this,
+                       &MainWindow::on_preferences);
 
   QMenu* view_menu = menuBar()->addMenu("&View");
   view_menu->addAction(act_fit_);

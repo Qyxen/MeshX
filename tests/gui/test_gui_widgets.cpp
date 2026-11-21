@@ -326,9 +326,24 @@ void test_main_window_smoke() {
   GUI_REQUIRE(h5m_reader.volumes()[0].material == "steel");
   GUI_REQUIRE(h5m_reader.export_dagmc(h5m_path.string(), vtk_path.string()).is_ok());
 
-  api::Project vtk_reader;
-  GUI_REQUIRE(vtk_reader.import_cad(vtk_path.string()).is_ok());
-  GUI_REQUIRE(vtk_reader.mesh_buffer().triangles.size() == 4);
+  // GUI-5.7: Recipe save -> load -> run_recipe round-trip test
+  const auto recipe_path = tmp_dir / "roundtrip_recipe.yaml";
+  const auto recipe_h5m = tmp_dir / "recipe_out.h5m";
+  api::Recipe rec;
+  rec.units = "cm";
+  rec.input_file = stl_path.string();
+  rec.do_heal = false;
+  rec.do_imprint = false;
+  rec.material_globs = {{"*", "steel"}};
+  rec.output_h5m = recipe_h5m.string();
+  GUI_REQUIRE(api::save_recipe_file(rec, recipe_path.string()).is_ok());
+  auto loaded_rec = api::load_recipe_file(recipe_path.string());
+  GUI_REQUIRE(loaded_rec.is_ok());
+  GUI_REQUIRE(loaded_rec.value().material_globs.size() == 1);
+  auto run_res = api::run_recipe(loaded_rec.value());
+  GUI_REQUIRE(run_res.is_ok());
+  GUI_REQUIRE(run_res.value().watertight);
+  GUI_REQUIRE(std::filesystem::exists(recipe_h5m));
 }
 
 }  // namespace

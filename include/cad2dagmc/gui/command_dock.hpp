@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <QComboBox>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QStringList>
@@ -13,7 +14,7 @@
 namespace cad2dagmc::gui {
 
 // Interactive "cad2dagmc>" REPL text widget with Tab autocomplete, Up/Down
-// command history, and Ctrl+L clear.
+// command history, and Ctrl+L clear (GUI-5.2).
 class CommandReplEdit : public QPlainTextEdit {
   Q_OBJECT
  public:
@@ -40,16 +41,18 @@ class CommandReplEdit : public QPlainTextEdit {
   QStringList completions_;
 };
 
-// AGroX-style bottom Command Line dock with Command | Error | History | Script tabs.
+// Bottom Console & Diagnostics dock with Console | Problems | Script | Report tabs (GUI-5.1, GUI-5.2).
 class CommandDockWidget : public QWidget {
   Q_OBJECT
  public:
   explicit CommandDockWidget(QWidget* parent = nullptr);
 
   void log_info(const QString& text);
+  void log_warning(const QString& text);
   void log_error(const QString& text);
   void echo_command(const QString& cmd, bool ok = true);
-  void set_verify_summary(const api::VerifySummary& summary);
+  void set_verify_summary(const api::VerifySummary& summary,
+                          const std::vector<api::VolumeSummary>& volumes = {});
   void clear_console() { repl_->clear_console(); }
 
  signals:
@@ -61,6 +64,7 @@ class CommandDockWidget : public QWidget {
  private:
   QTabWidget* tabs_ = nullptr;
   CommandReplEdit* repl_ = nullptr;
+  QComboBox* history_combo_ = nullptr;
   QPlainTextEdit* error_view_ = nullptr;
   QListWidget* history_list_ = nullptr;
   QPlainTextEdit* script_editor_ = nullptr;

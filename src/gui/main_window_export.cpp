@@ -112,76 +112,74 @@ void MainWindow::on_save_project_as() {
 }
 
 void MainWindow::on_export_h5m() {
-  bool refacet_before_export = false;
-  if (project_.has_geometry()) {
-    QDialog dlg(this);
-    dlg.setWindowTitle("Export DAGMC .h5m — Mesh Size Settings");
-    auto* form = new QFormLayout(&dlg);
+  QDialog dlg(this);
+  dlg.setWindowTitle("Export DAGMC .h5m — Preflight & Mesh Settings");
+  auto* form = new QFormLayout(&dlg);
 
-    auto* min_sb = new QDoubleSpinBox(&dlg);
-    min_sb->setDecimals(5);
-    min_sb->setRange(0.0, 1e5);
-    min_sb->setValue(settings_.min_size);
+  std::size_t un_cnt = 0;
+  for (const auto& v : snapshot_.volumes) if (v.material.empty()) ++un_cnt;
+  const bool verify_ok = (pipeline_state_[StepId::Verify].status == StepStatus::Done);
+  const bool facet_ok = (pipeline_state_[StepId::Facet].status == StepStatus::Done);
 
-    auto* max_sb = new QDoubleSpinBox(&dlg);
-    max_sb->setDecimals(5);
-    max_sb->setRange(0.0, 1e5);
-    max_sb->setValue(settings_.max_size);
+  form->addRow("Preflight — Verify:",
+               new Badge(verify_ok ? "Watertight Verified" : "Stale / Unverified",
+                         verify_ok ? "pass" : "warn", &dlg));
+  form->addRow("Preflight — Materials:",
+               new Badge(un_cnt == 0 ? "All Volumes Assigned"
+                                     : QString("%1 Unassigned Volume(s)").arg(un_cnt),
+                         un_cnt == 0 ? "pass" : "warn", &dlg));
+  form->addRow("Preflight — Graveyard:",
+               new Badge(settings_.graveyard ? "Enabled" : "Disabled (Optional)",
+                         settings_.graveyard ? "pass" : "info", &dlg));
+  form->addRow("Preflight — Facets:",
+               new Badge(facet_ok ? "Final Facets Ready" : "Preview / Stale Facets",
+                         facet_ok ? "pass" : "warn", &dlg));
 
-    auto* defl_sb = new QDoubleSpinBox(&dlg);
-    defl_sb->setDecimals(6);
-    defl_sb->setRange(0.0, 10.0);
-    defl_sb->setValue(settings_.deflection);
+  auto* min_sb = new QDoubleSpinBox(&dlg);
+  min_sb->setDecimals(5); min_sb->setRange(0.0, 1e5); min_sb->setValue(settings_.min_size);
+  auto* max_sb = new QDoubleSpinBox(&dlg);
+  max_sb->setDecimals(5); max_sb->setRange(0.0, 1e5); max_sb->setValue(settings_.max_size);
+  auto* defl_sb = new QDoubleSpinBox(&dlg);
+  defl_sb->setDecimals(6); defl_sb->setRange(0.0, 10.0); defl_sb->setValue(settings_.deflection);
+  auto* ang_sb = new QDoubleSpinBox(&dlg);
+  ang_sb->setRange(1.0, 60.0); ang_sb->setValue(settings_.angular_deg);
 
-    auto* ang_sb = new QDoubleSpinBox(&dlg);
-    ang_sb->setRange(1.0, 60.0);
-    ang_sb->setValue(settings_.angular_deg);
+  auto* refacet_cb = new QCheckBox("Re-facet with these mesh sizes before export", &dlg);
+  refacet_cb->setChecked(project_.has_geometry());
+  refacet_cb->setEnabled(project_.has_geometry());
+  auto* vtk_cb = new QCheckBox("Also export companion .vtk mesh", &dlg);
 
-    const std::size_t n_local =
-        project_.volume_mesh_sizes().size() + project_.surface_mesh_sizes().size();
-    auto* local_lbl = new QLabel(
-        QString("%1 local volume/surface override(s) active").arg(n_local), &dlg);
+  form->addRow("Min mesh size (0=auto):", min_sb);
+  form->addRow("Max mesh size (0=auto):", max_sb);
+  form->addRow("Deflection (0=auto):", defl_sb);
+  form->addRow("Angular (deg):", ang_sb);
+  form->addRow(refacet_cb);
+  form->addRow(vtk_cb);
 
-    auto* refacet_cb = new QCheckBox("Re-facet with these mesh sizes before export", &dlg);
-    refacet_cb->setChecked(true);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+  connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+  form->addRow(buttons);
 
-    form->addRow("Min mesh size (0=auto):", min_sb);
-    form->addRow("Max mesh size (0=auto):", max_sb);
-    form->addRow("Deflection (0=auto):", defl_sb);
-    form->addRow("Angular (deg):", ang_sb);
-    form->addRow("Local overrides:", local_lbl);
-    form->addRow(refacet_cb);
-
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    form->addRow(buttons);
-
-    if (dlg.exec() != QDialog::Accepted) return;
-    settings_.min_size = min_sb->value();
-    settings_.max_size = max_sb->value();
-    settings_.deflection = defl_sb->value();
-    settings_.angular_deg = ang_sb->value();
-    sync_widgets_from_settings();
-    refacet_before_export = refacet_cb->isChecked();
-  }
+  if (dlg.exec() != QDialog::Accepted) return;
+  settings_.min_size = min_sb->value();
+  settings_.max_size = max_sb->value();
+  settings_.deflection = defl_sb->value();
+  settings_.angular_deg = ang_sb->value();
+  sync_widgets_from_settings();
 
   const QString path = QFileDialog::getSaveFileName(
       this, "Export DAGMC .h5m", "model.h5m", "DAGMC H5M (*.h5m)");
   if (path.isEmpty()) return;
 
-  if (refacet_before_export) {
+  if (refacet_cb->isChecked() && project_.has_geometry()) {
     QStringList cmds;
     if (settings_.graveyard) {
-      cmds.append(QString("graveyard %1 %2")
-                      .arg(settings_.gy_margin)
-                      .arg(settings_.gy_thickness));
+      cmds.append(QString("graveyard %1 %2").arg(settings_.gy_margin).arg(settings_.gy_thickness));
     }
     cmds.append(QString("facet %1 %2 %3 %4")
-                    .arg(settings_.deflection, 0, 'g', 6)
-                    .arg(settings_.angular_deg, 0, 'g', 4)
-                    .arg(settings_.min_size, 0, 'g', 6)
-                    .arg(settings_.max_size, 0, 'g', 6));
+                    .arg(settings_.deflection, 0, 'g', 6).arg(settings_.angular_deg, 0, 'g', 4)
+                    .arg(settings_.min_size, 0, 'g', 6).arg(settings_.max_size, 0, 'g', 6));
     cmds.append("export " + quote_command_arg(path));
     enqueue_commands(cmds);
   } else {
@@ -193,25 +191,107 @@ void MainWindow::on_save_recipe() {
   const QString path = QFileDialog::getSaveFileName(
       this, "Save Pipeline Recipe", "recipe.yaml", "YAML Recipe (*.yaml *.yml)");
   if (path.isEmpty()) return;
-  QFile f(path);
-  if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    command_dock_->log_error("Cannot write recipe file: " + path);
+  api::Recipe r;
+  r.units = "cm";
+  r.input_file = last_import_path_.isEmpty() ? "model.step" : last_import_path_.toStdString();
+  r.do_heal = true;
+  r.heal_tol = settings_.heal_tol;
+  r.do_imprint = true;
+  r.imprint_fuzzy = settings_.imprint_fuzzy;
+  r.overlaps = settings_.overlaps;
+  for (const auto& v : snapshot_.volumes) {
+    if (!v.material.empty()) r.material_globs.emplace_back(v.name.empty() ? "*" : v.name, v.material);
+  }
+  r.add_graveyard = settings_.graveyard;
+  r.graveyard_margin = settings_.gy_margin;
+  r.graveyard_thickness = settings_.gy_thickness;
+  r.deflection = settings_.deflection;
+  r.angular_deg = settings_.angular_deg;
+  r.ray_samples = settings_.ray_samples;
+  r.output_h5m = "model.h5m";
+  const Status st = api::save_recipe_file(r, path.toStdString());
+  if (st.is_err()) {
+    command_dock_->log_error("Cannot write recipe file: " + QString::fromStdString(st.error().message));
     return;
   }
-  QTextStream out(&f);
-  out << "units: cm\n";
-  out << "input: " << (last_import_path_.isEmpty() ? "model.step" : last_import_path_) << "\n";
-  out << "heal:\n  enabled: true\n  tolerance: " << settings_.heal_tol << "\n";
-  out << "imprint:\n  enabled: true\n  fuzzy: " << settings_.imprint_fuzzy << "\n";
-  out << "  overlaps: " << QString::fromStdString(settings_.overlaps) << "\n";
-  out << "graveyard:\n  enabled: " << (settings_.graveyard ? "true" : "false")
-      << "\n  margin: " << settings_.gy_margin
-      << "\n  thickness: " << settings_.gy_thickness << "\n";
-  out << "facet:\n  deflection: " << settings_.deflection
-      << "\n  angular_deg: " << settings_.angular_deg << "\n";
-  out << "verify:\n  ray_samples: " << settings_.ray_samples << "\n";
-  out << "output:\n  h5m: model.h5m\n";
   command_dock_->log_info("Saved recipe: " + path);
+}
+
+void MainWindow::on_open_recipe() {
+  const QString path = QFileDialog::getOpenFileName(
+      this, "Open / Run Pipeline Recipe", "", "YAML Recipe (*.yaml *.yml);;All Files (*)");
+  if (path.isEmpty()) return;
+  auto res = api::load_recipe_file(path.toStdString());
+  if (res.is_err()) {
+    command_dock_->log_error("Cannot load recipe: " + QString::fromStdString(res.error().message));
+    return;
+  }
+  const api::Recipe& r = res.value();
+  settings_.heal_tol = r.heal_tol;
+  settings_.imprint_fuzzy = r.imprint_fuzzy;
+  settings_.overlaps = r.overlaps;
+  settings_.graveyard = r.add_graveyard;
+  settings_.gy_margin = r.graveyard_margin;
+  settings_.gy_thickness = r.graveyard_thickness;
+  settings_.deflection = r.deflection;
+  settings_.angular_deg = r.angular_deg;
+  settings_.ray_samples = r.ray_samples;
+  sync_widgets_from_settings();
+  command_dock_->log_info("Loaded recipe settings from: " + path);
+  if (!r.input_file.empty() && QFile::exists(QString::fromStdString(r.input_file))) {
+    open_cad_file(QString::fromStdString(r.input_file));
+  }
+}
+
+void MainWindow::on_preferences() {
+  QDialog dlg(this);
+  dlg.setWindowTitle("cad2dagmc — Preferences");
+  dlg.resize(440, 320);
+  auto* lay = new QVBoxLayout(&dlg);
+  auto* tabs = new QTabWidget(&dlg);
+
+  auto* gen = new QWidget(tabs);
+  auto* gf = new QFormLayout(gen);
+  auto* theme_cb = new QComboBox(gen);
+  theme_cb->addItems({"Light (Default Engineering)", "Dark"});
+  theme_cb->setCurrentIndex(theme_ == ThemeMode::Dark ? 1 : 0);
+  gf->addRow("Theme:", theme_cb);
+  gf->addRow("Working Units:", new QLabel("cm (DAGMC standard)", gen));
+  tabs->addTab(gen, "General");
+
+  auto* vp = new QWidget(tabs);
+  auto* vf = new QFormLayout(vp);
+  auto* grid_cb = new QCheckBox("Show ground reference grid by default", vp);
+  grid_cb->setChecked(true);
+  auto* ortho_cb = new QCheckBox("Use orthographic projection", vp);
+  vf->addRow(grid_cb);
+  vf->addRow(ortho_cb);
+  tabs->addTab(vp, "Viewport");
+
+  auto* pipe = new QWidget(tabs);
+  auto* pf = new QFormLayout(pipe);
+  auto* defl_sb = new QDoubleSpinBox(pipe);
+  defl_sb->setDecimals(6); defl_sb->setRange(0.0, 10.0); defl_sb->setValue(settings_.deflection);
+  auto* rays_sb = new QSpinBox(pipe);
+  rays_sb->setRange(0, 100000); rays_sb->setValue(static_cast<int>(settings_.ray_samples));
+  pf->addRow("Default Deflection:", defl_sb);
+  pf->addRow("Default Verify Rays:", rays_sb);
+  tabs->addTab(pipe, "Pipeline Defaults");
+
+  lay->addWidget(tabs, 1);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+  connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+  lay->addWidget(buttons);
+
+  if (dlg.exec() == QDialog::Accepted) {
+    apply_theme(theme_cb->currentIndex() == 1 ? ThemeMode::Dark : ThemeMode::Light);
+    viewport_->set_show_grid(grid_cb->isChecked());
+    viewport_->set_orthographic(ortho_cb->isChecked());
+    settings_.deflection = defl_sb->value();
+    settings_.ray_samples = static_cast<std::size_t>(rays_sb->value());
+    sync_widgets_from_settings();
+  }
 }
 
 void MainWindow::on_export_python() {
