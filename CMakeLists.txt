@@ -162,6 +162,7 @@ if(CAD2DAGMC_WITH_GUI)
   set(CMAKE_AUTORCC ON)
   add_library(cad2dagmc_gui_lib STATIC
     resources/gui.qrc
+    include/cad2dagmc/gui/app_state.hpp
     include/cad2dagmc/gui/design_tokens.hpp
     include/cad2dagmc/gui/icons.hpp
     include/cad2dagmc/gui/theme.hpp
@@ -172,7 +173,6 @@ if(CAD2DAGMC_WITH_GUI)
     include/cad2dagmc/gui/diagnostics_panel.hpp
     include/cad2dagmc/gui/materials_panel.hpp
     include/cad2dagmc/gui/properties_panel.hpp
-    include/cad2dagmc/gui/ribbon_bar.hpp
     include/cad2dagmc/gui/command_dock.hpp
     include/cad2dagmc/gui/command_exec.hpp
     include/cad2dagmc/gui/viewport_hud.hpp
@@ -187,7 +187,6 @@ if(CAD2DAGMC_WITH_GUI)
     src/gui/diagnostics_panel.cpp
     src/gui/materials_panel.cpp
     src/gui/properties_panel.cpp
-    src/gui/ribbon_bar.cpp
     src/gui/command_dock.cpp
     src/gui/command_exec.cpp
     src/gui/viewport_hud.cpp
@@ -195,6 +194,7 @@ if(CAD2DAGMC_WITH_GUI)
     src/gui/viewport_scene.cpp
     src/gui/viewport_input.cpp
     src/gui/viewport_widget.cpp
+    src/gui/main_window_menus.cpp
     src/gui/main_window_docks.cpp
     src/gui/main_window_export.cpp
     src/gui/main_window.cpp

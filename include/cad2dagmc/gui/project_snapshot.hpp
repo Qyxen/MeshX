@@ -1,13 +1,31 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
+#include <string>
 #include <vector>
 
 #include "cad2dagmc/api/project.hpp"
 
 namespace cad2dagmc::gui {
+
+// Plain data struct for pipeline parameters (GUI-2.2 / A2).
+// Widgets bind to this struct; commands and recipes read/write it directly.
+struct PipelineSettings {
+  double heal_tol = 1e-6;
+  double imprint_fuzzy = 0.0;
+  std::string overlaps = "error";
+  double deflection = 0.01;
+  double angular_deg = 15.0;
+  double min_size = 0.0;
+  double max_size = 0.0;
+  std::size_t ray_samples = 1000;
+  bool graveyard = false;
+  double gy_margin = 0.20;
+  double gy_thickness = 5.0;
+};
 
 // Immutable value copy of Project metadata read by the GUI thread while a
 // background PipelineWorker mutates api::Project (fixes GUI-0.3 / I4 race).
@@ -18,6 +36,7 @@ struct ProjectSnapshot {
   std::map<std::uint32_t, api::MeshSizeOverride> surf_mesh_sizes;
   bool has_geometry = false;
   bool has_facets = false;
+  std::size_t triangle_count = 0;
   std::uint64_t revision = 0;
 };
 

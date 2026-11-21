@@ -4,10 +4,55 @@
 #include <QStatusBar>
 
 #include <memory>
+#include <vector>
 
 #include "cad2dagmc/gui/main_window.hpp"
 
 namespace cad2dagmc::gui {
+
+namespace {
+
+// Single table-driven command registry (GUI-2.3 / I20).
+// Generates command_help_text(), known_command_names(), and is_mutating_command().
+struct CommandEntry {
+  const char* name;
+  const char* usage;
+  const char* summary;
+  bool mutates_project;
+};
+
+constexpr CommandEntry kCommands[] = {
+    {"import", "import <path>", "Import CAD/DAGMC/mesh (STEP/IGES/BREP/H5M/VTK/STL/OBJ/OFF/PLY)", true},
+    {"heal", "heal [tol]", "Heal geometry (default tol from PipelineSettings)", true},
+    {"imprint", "imprint [fuzzy] [policy]", "Imprint & merge (policy: error|priority|split|ignore)", true},
+    {"material", "material <glob|id> [id] <mat>", "Assign material by volume name glob or volume ID", true},
+    {"bc", "bc plane <px> <py> <pz> <nx> <ny> <nz> <kind>", "Assign BC to surfaces on a plane", true},
+    {"graveyard", "graveyard [margin] [thickness]", "Enable graveyard bounding shell", true},
+    {"meshsize", "meshsize <min> <max> | vol|surf <id> <min> <max> | clear", "Set global or local mesh size", true},
+    {"facet", "facet [defl] [ang] [min] [max]", "Run shared-edge watertight faceting", true},
+    {"verify", "verify [ray_samples]", "Run watertight/overlap/ray verification", true},
+    {"export", "export <path.h5m>", "Export watertight DAGMC .h5m file", true},
+    {"run_all", "run_all", "Run heal -> imprint -> facet -> verify", true},
+    {"volumes", "volumes", "List volumes, materials, and volumes", false},
+    {"surfaces", "surfaces", "List surface count and boundary conditions", false},
+    {"fit", "fit", "Fit 3D camera to model", false},
+    {"wireframe", "wireframe [on|off]", "Toggle wireframe rendering", false},
+    {"xray", "xray [on|off]", "Toggle X-ray transparency", false},
+    {"view", "view <iso|front|back|left|right|top|bottom>", "Set standard camera view", false},
+    {"colorby", "colorby <volume|material|status|bc>", "Color mesh by volume, material, status, or BC", false},
+    {"clip", "clip <off|x|y|z> [0..1]", "Toggle section/clipping plane", false},
+    {"grid", "grid [on|off]", "Toggle ground reference grid", false},
+    {"ortho", "ortho [on|off]", "Toggle orthographic projection", false},
+    {"select", "select <id...>", "Select volumes by ID", false},
+    {"hide", "hide [id...]", "Hide selected or specified volumes", false},
+    {"isolate", "isolate [id]", "Isolate selected or specified volume", false},
+    {"show", "show [all]", "Show all volumes", false},
+    {"theme", "theme <light|dark>", "Switch Light/Dark UI theme", false},
+    {"clear", "clear", "Clear console output", false},
+    {"help", "help", "Show this command reference", false},
+};
+
+}  // namespace
 
 QStringList split_command_tokens(const QString& line) {
   QStringList tokens;
@@ -38,53 +83,25 @@ QString quote_command_arg(const QString& arg) {
 }
 
 QString command_help_text() {
-  return QStringLiteral(
-      "cad2dagmc> Commands:\n"
-      "  import <path>                      Import CAD/DAGMC/mesh (STEP/IGES/BREP/H5M/VTK/STL/OBJ/OFF/PLY)\n"
-      "  heal [tol]                         Heal geometry (default tol from panel)\n"
-      "  imprint [fuzzy] [policy]           Imprint & merge (policy: error|priority|split|ignore)\n"
-      "  material <glob> <mat>              Assign material by volume name glob\n"
-      "  material id <vol_id> <mat>         Assign material to a specific volume ID\n"
-      "  bc plane <px> <py> <pz> <nx> <ny> <nz> <kind>  Assign BC to surfaces on a plane\n"
-      "  graveyard [margin] [thickness]     Enable graveyard bounding shell\n"
-      "  meshsize <min> <max>               Set global min/max mesh size (0=auto)\n"
-      "  meshsize vol|surf <id> <min> <max> Set local mesh size override for volume/surface\n"
-      "  meshsize clear                     Clear all local mesh size overrides\n"
-      "  facet [defl] [ang] [min] [max]     Run shared-edge watertight faceting\n"
-      "  verify [ray_samples]               Run watertight/overlap/ray verification\n"
-      "  export <path.h5m>                  Export watertight DAGMC .h5m file\n"
-      "  run_all                            Run heal -> imprint -> facet -> verify\n"
-      "  volumes                            List volumes, materials, and volumes\n"
-      "  surfaces                           List surface count and boundary conditions\n"
-      "  fit                                Fit 3D camera to model\n"
-      "  wireframe [on|off]                 Toggle wireframe rendering\n"
-      "  xray [on|off]                      Toggle X-ray transparency\n"
-      "  view <iso|front|back|left|right|top|bottom>  Set standard camera view\n"
-      "  colorby <volume|material|status|bc> Color mesh by volume, material, status, or BC\n"
-      "  clip <off|x|y|z> [0..1]            Toggle section/clipping plane\n"
-      "  grid <on|off>                      Toggle ground reference grid\n"
-      "  ortho <on|off>                     Toggle orthographic projection\n"
-      "  select <id> | hide <id> | isolate <id> | show [all]  Selection & visibility\n"
-      "  theme <light|dark>                 Switch Light/Dark UI theme\n"
-      "  clear                              Clear console output\n"
-      "  help                               Show this command reference");
+  QString out = "cad2dagmc> Commands:";
+  for (const auto& c : kCommands) {
+    out += QString("\n  %1  —  %2").arg(QString::fromLatin1(c.usage), -46).arg(c.summary);
+  }
+  return out;
 }
 
 QStringList known_command_names() {
-  return {
-      "import", "heal", "imprint", "material", "bc", "graveyard", "meshsize",
-      "facet", "verify", "export", "run_all", "volumes", "surfaces",
-      "fit", "wireframe", "xray", "view", "colorby", "clip", "grid", "ortho",
-      "select", "hide", "isolate", "show", "theme", "clear", "help",
-  };
+  QStringList names;
+  for (const auto& c : kCommands) names.append(QString::fromLatin1(c.name));
+  return names;
 }
 
 bool is_mutating_command(const QString& cmd_name) {
-  static const QStringList kMut = {
-      "import", "heal", "imprint", "material", "bc", "graveyard",
-      "meshsize", "facet", "verify", "export", "run_all",
-  };
-  return kMut.contains(cmd_name.toLower());
+  const QString low = cmd_name.toLower();
+  for (const auto& c : kCommands) {
+    if (low == QLatin1String(c.name)) return c.mutates_project;
+  }
+  return false;
 }
 
 void MainWindow::execute_command(const QString& raw, bool from_console) {
@@ -109,19 +126,9 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     if (!from_console) command_dock_->echo_command(trimmed, ok);
   };
 
-  if (cmd == "help") {
-    finish_sync(true, command_help_text());
-    return;
-  }
-  if (cmd == "clear") {
-    command_dock_->clear_console();
-    return;
-  }
-  if (cmd == "fit") {
-    viewport_->fit_view();
-    finish_sync(true);
-    return;
-  }
+  if (cmd == "help") { finish_sync(true, command_help_text()); return; }
+  if (cmd == "clear") { command_dock_->clear_console(); return; }
+  if (cmd == "fit") { viewport_->fit_view(); finish_sync(true); return; }
   if (cmd == "wireframe") {
     const bool on = (toks.size() >= 2) ? (toks[1].toLower() == "on" || toks[1] == "1")
                                        : !act_wire_->isChecked();
@@ -151,10 +158,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     else if (v == "right") viewport_->set_standard_view(90, 0);
     else if (v == "top") viewport_->set_standard_view(0, 89);
     else if (v == "bottom") viewport_->set_standard_view(0, -89);
-    else {
-      finish_sync(false, "Unknown view: " + v);
-      return;
-    }
+    else { finish_sync(false, "Unknown view: " + v); return; }
     finish_sync(true);
     return;
   }
@@ -162,10 +166,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     const QString t = (toks.size() >= 2) ? toks[1].toLower() : "";
     if (t == "light") apply_theme(ThemeMode::Light);
     else if (t == "dark") apply_theme(ThemeMode::Dark);
-    else {
-      finish_sync(false, "Usage: theme <light|dark>");
-      return;
-    }
+    else { finish_sync(false, "Usage: theme <light|dark>"); return; }
     finish_sync(true);
     return;
   }
@@ -175,10 +176,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     else if (m == "material") viewport_->set_color_by(ColorByMode::Material);
     else if (m == "status") viewport_->set_color_by(ColorByMode::Status);
     else if (m == "bc") viewport_->set_color_by(ColorByMode::BoundaryCondition);
-    else {
-      finish_sync(false, "Usage: colorby <volume|material|status|bc>");
-      return;
-    }
+    else { finish_sync(false, "Usage: colorby <volume|material|status|bc>"); return; }
     finish_sync(true);
     return;
   }
@@ -189,10 +187,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     else if (ax == "x") viewport_->set_clip_plane(ClipAxis::X, pos);
     else if (ax == "y") viewport_->set_clip_plane(ClipAxis::Y, pos);
     else if (ax == "z") viewport_->set_clip_plane(ClipAxis::Z, pos);
-    else {
-      finish_sync(false, "Usage: clip <off|x|y|z> [0..1]");
-      return;
-    }
+    else { finish_sync(false, "Usage: clip <off|x|y|z> [0..1]"); return; }
     finish_sync(true);
     return;
   }
@@ -211,18 +206,15 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   if (cmd == "select") {
     std::set<std::uint32_t> sel;
     for (int i = 1; i < toks.size(); ++i) sel.insert(toks[i].toUInt());
-    viewport_->set_selected_volumes(sel);
-    sync_selection_to_tree(sel);
-    update_properties_panel(sel);
+    app_state_.select_volumes(sel);
     finish_sync(true);
     return;
   }
   if (cmd == "hide") {
     if (toks.size() >= 2) {
-      auto hidden = viewport_->hidden_volumes();
+      auto hidden = app_state_.selection().hidden;
       for (int i = 1; i < toks.size(); ++i) hidden.insert(toks[i].toUInt());
-      viewport_->set_hidden_volumes(hidden);
-      sync_visibility_to_tree(hidden);
+      app_state_.set_hidden(hidden);
     } else {
       viewport_->hide_selected();
     }
@@ -230,15 +222,13 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     return;
   }
   if (cmd == "isolate") {
-    if (toks.size() >= 2) {
-      viewport_->set_selected_volumes({toks[1].toUInt()});
-    }
+    if (toks.size() >= 2) app_state_.select_volumes({toks[1].toUInt()});
     viewport_->isolate_selected();
     finish_sync(true);
     return;
   }
   if (cmd == "show") {
-    viewport_->show_all_volumes();
+    app_state_.set_hidden({});
     finish_sync(true);
     return;
   }
@@ -262,14 +252,14 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       if (!s.bc.empty()) ++with_bc;
     }
     finish_sync(true, QString("Surfaces: %1 total (%2 with boundary conditions)")
-                          .arg(surfs.size())
-                          .arg(with_bc));
+                          .arg(surfs.size()).arg(with_bc));
     return;
   }
   if (cmd == "material") {
     if (toks.size() >= 4 && toks[1].toLower() == "id") {
       const std::uint32_t vid = toks[2].toUInt();
       const std::size_t n = project_.assign_material({vid}, toks[3].toStdString(), true);
+      mark_dirty();
       refresh_snapshot();
       refresh_volume_tree();
       refresh_viewport_colors();
@@ -279,6 +269,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     if (toks.size() >= 3) {
       const std::size_t n = project_.assign_material_by_glob(
           toks[1].toStdString(), toks[2].toStdString(), true);
+      mark_dirty();
       refresh_snapshot();
       refresh_volume_tree();
       refresh_viewport_colors();
@@ -293,6 +284,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       const Vec3 pt{toks[2].toDouble(), toks[3].toDouble(), toks[4].toDouble()};
       const Vec3 nm{toks[5].toDouble(), toks[6].toDouble(), toks[7].toDouble()};
       const std::size_t n = project_.assign_bc_by_plane(pt, nm, toks[8].toStdString());
+      mark_dirty();
       refresh_snapshot();
       refresh_viewport_colors();
       finish_sync(true, QString("Assigned BC '%1' to %2 surface(s).").arg(toks[8]).arg(n));
@@ -302,31 +294,26 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     return;
   }
   if (cmd == "graveyard") {
-    graveyard_margin_ = (toks.size() >= 2) ? toks[1].toDouble() : graveyard_margin_;
-    graveyard_thickness_ = (toks.size() >= 3) ? toks[2].toDouble() : graveyard_thickness_;
-    project_.enable_graveyard(graveyard_margin_, 0.0, graveyard_thickness_);
-    graveyard_cb_->blockSignals(true);
-    graveyard_cb_->setChecked(true);
-    graveyard_cb_->blockSignals(false);
-    if (graveyard_margin_sb_) graveyard_margin_sb_->setValue(graveyard_margin_);
-    if (graveyard_thick_sb_) graveyard_thick_sb_->setValue(graveyard_thickness_);
-    viewport_->set_graveyard_preview(true, graveyard_margin_, graveyard_thickness_);
+    settings_.graveyard = true;
+    settings_.gy_margin = (toks.size() >= 2) ? toks[1].toDouble() : settings_.gy_margin;
+    settings_.gy_thickness = (toks.size() >= 3) ? toks[2].toDouble() : settings_.gy_thickness;
+    project_.enable_graveyard(settings_.gy_margin, 0.0, settings_.gy_thickness);
+    sync_widgets_from_settings();
+    viewport_->set_graveyard_preview(true, settings_.gy_margin, settings_.gy_thickness);
+    mark_dirty();
     finish_sync(true, QString("Graveyard enabled (margin=%1, thickness=%2).")
-                          .arg(graveyard_margin_)
-                          .arg(graveyard_thickness_));
+                          .arg(settings_.gy_margin).arg(settings_.gy_thickness));
     return;
   }
   if (cmd == "import") {
-    if (toks.size() < 2) {
-      finish_sync(false, "Usage: import <path>");
-      return;
-    }
+    if (toks.size() < 2) { finish_sync(false, "Usage: import <path>"); return; }
     open_cad_file(toks[1]);
     return;
   }
   if (cmd == "heal") {
-    const double tol = (toks.size() >= 2) ? toks[1].toDouble() : heal_tol_->value();
-    heal_tol_->setValue(tol);
+    if (toks.size() >= 2) settings_.heal_tol = toks[1].toDouble();
+    sync_widgets_from_settings();
+    const double tol = settings_.heal_tol;
     run_async_task(
         "Healing geometry...",
         [this, tol](ProgressSink, CancelToken) -> Status { return project_.heal(tol); },
@@ -336,6 +323,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
             if (!from_console) command_dock_->echo_command(trimmed, false);
             return;
           }
+          mark_dirty();
           refresh_volume_tree();
           command_dock_->log_info("Heal complete.");
           if (!from_console) command_dock_->echo_command(trimmed, true);
@@ -343,13 +331,15 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     return;
   }
   if (cmd == "imprint") {
-    const double fuzzy = (toks.size() >= 2) ? toks[1].toDouble() : imprint_fuzzy_->value();
-    const QString policy = (toks.size() >= 3) ? toks[2] : overlap_policy_->currentText();
-    imprint_fuzzy_->setValue(fuzzy);
+    if (toks.size() >= 2) settings_.imprint_fuzzy = toks[1].toDouble();
+    if (toks.size() >= 3) settings_.overlaps = toks[2].toStdString();
+    sync_widgets_from_settings();
+    const double fuzzy = settings_.imprint_fuzzy;
+    const std::string policy = settings_.overlaps;
     run_async_task(
         "Imprinting & merging...",
-        [this, fuzzy, p = policy.toStdString()](ProgressSink sink, CancelToken cancel) -> Status {
-          return project_.imprint(fuzzy, p, sink, cancel);
+        [this, fuzzy, policy](ProgressSink sink, CancelToken cancel) -> Status {
+          return project_.imprint(fuzzy, policy, sink, cancel);
         },
         [this, trimmed, from_console](bool ok, const QString& err) {
           if (!ok) {
@@ -357,6 +347,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
             if (!from_console) command_dock_->echo_command(trimmed, false);
             return;
           }
+          mark_dirty();
           refresh_volume_tree();
           command_dock_->log_info(QString("Imprint & merge complete (%1 surfaces).")
                                       .arg(snapshot_.surfaces.size()));
@@ -368,6 +359,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   if (cmd == "meshsize") {
     if (toks.size() >= 2 && toks[1].toLower() == "clear") {
       project_.clear_mesh_size_overrides();
+      mark_dirty();
       refresh_snapshot();
       finish_sync(true, "Cleared all local mesh size overrides.");
       return;
@@ -378,31 +370,34 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       const double mx = toks[4].toDouble();
       if (toks[1].toLower() == "vol") project_.set_volume_mesh_size(id, mn, mx);
       else project_.set_surface_mesh_size(id, mn, mx);
+      mark_dirty();
       refresh_snapshot();
       finish_sync(true, QString("Set local mesh size on %1 #%2 (min=%3, max=%4).")
                             .arg(toks[1]).arg(id).arg(mn).arg(mx));
       return;
     }
     if (toks.size() >= 3) {
-      min_mesh_size_->setValue(toks[1].toDouble());
-      max_mesh_size_->setValue(toks[2].toDouble());
+      settings_.min_size = toks[1].toDouble();
+      settings_.max_size = toks[2].toDouble();
+      sync_widgets_from_settings();
+      mark_dirty();
       finish_sync(true, QString("Set global mesh size (min=%1, max=%2).")
-                            .arg(min_mesh_size_->value())
-                            .arg(max_mesh_size_->value()));
+                            .arg(settings_.min_size).arg(settings_.max_size));
       return;
     }
     finish_sync(false, "Usage: meshsize <min> <max> | meshsize vol|surf <id> <min> <max> | meshsize clear");
     return;
   }
   if (cmd == "facet") {
-    const double defl = (toks.size() >= 2) ? toks[1].toDouble() : deflection_->value();
-    const double ang = (toks.size() >= 3) ? toks[2].toDouble() : angular_deg_->value();
-    const double mn = (toks.size() >= 4) ? toks[3].toDouble() : min_mesh_size_->value();
-    const double mx = (toks.size() >= 5) ? toks[4].toDouble() : max_mesh_size_->value();
-    deflection_->setValue(defl);
-    angular_deg_->setValue(ang);
-    min_mesh_size_->setValue(mn);
-    max_mesh_size_->setValue(mx);
+    if (toks.size() >= 2) settings_.deflection = toks[1].toDouble();
+    if (toks.size() >= 3) settings_.angular_deg = toks[2].toDouble();
+    if (toks.size() >= 4) settings_.min_size = toks[3].toDouble();
+    if (toks.size() >= 5) settings_.max_size = toks[4].toDouble();
+    sync_widgets_from_settings();
+    const double defl = settings_.deflection;
+    const double ang = settings_.angular_deg;
+    const double mn = settings_.min_size;
+    const double mx = settings_.max_size;
     run_async_task(
         "Faceting geometry...",
         [this, defl, ang, mn, mx](ProgressSink sink, CancelToken cancel) -> Status {
@@ -414,26 +409,28 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
             if (!from_console) command_dock_->echo_command(trimmed, false);
             return;
           }
+          mark_dirty();
           refresh_viewport(/*fit_camera=*/false);
           command_dock_->log_info(QString("Faceting complete (%1 triangles).")
-                                      .arg(project_.mesh_buffer().triangles.size()));
+                                      .arg(snapshot_.triangle_count));
           if (!from_console) command_dock_->echo_command(trimmed, true);
         },
         /*cancellable=*/true, /*determinate=*/true);
     return;
   }
   if (cmd == "verify") {
-    const std::size_t rays =
-        (toks.size() >= 2) ? static_cast<std::size_t>(toks[1].toULongLong())
-                           : static_cast<std::size_t>(ray_samples_->value());
+    if (toks.size() >= 2) {
+      settings_.ray_samples = static_cast<std::size_t>(toks[1].toULongLong());
+      sync_widgets_from_settings();
+    }
+    const std::size_t rays = settings_.ray_samples;
     auto summary_holder = std::make_shared<api::VerifySummary>();
     run_async_task(
         "Verifying DAGMC model...",
         [this, rays, summary_holder](ProgressSink, CancelToken) -> Status {
           auto res = project_.verify(rays, 500, /*require_materials=*/false);
           if (res.is_err()) {
-            return Status::err(res.error().code, res.error().message,
-                               res.error().entity_id);
+            return Status::err(res.error().code, res.error().message, res.error().entity_id);
           }
           *summary_holder = std::move(res.value());
           return Status::ok();
@@ -444,20 +441,32 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
             if (!from_console) command_dock_->echo_command(trimmed, false);
             return;
           }
+          int errs = 0;
+          int warns = 0;
+          for (const auto& d : summary_holder->issues) {
+            if (d.severity == "error") ++errs;
+            else ++warns;
+          }
+          problem_errors_ = errs;
+          problem_warnings_ = warns;
+          watertight_state_ = summary_holder->watertight ? 1 : 0;
+          update_status_badges();
           refresh_viewport(/*fit_camera=*/false);
           command_dock_->set_verify_summary(*summary_holder);
           command_dock_->log_info(QString::fromStdString(summary_holder->text_report));
           if (cmd_dock_) cmd_dock_->show();
+          if (toast_) {
+            toast_->show_message(
+                summary_holder->watertight ? "Verification passed: Watertight"
+                                           : "Verification found issues — check Diagnostics",
+                !summary_holder->watertight);
+          }
           if (!from_console) command_dock_->echo_command(trimmed, true);
-        },
-        /*cancellable=*/false, /*determinate=*/false);
+        });
     return;
   }
   if (cmd == "export") {
-    if (toks.size() < 2) {
-      finish_sync(false, "Usage: export <path.h5m>");
-      return;
-    }
+    if (toks.size() < 2) { finish_sync(false, "Usage: export <path.h5m>"); return; }
     const QString path = toks[1];
     run_async_task(
         "Exporting " + path + "...",
@@ -471,10 +480,10 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
             return;
           }
           command_dock_->log_info("Exported DAGMC file: " + path);
+          if (toast_) toast_->show_message("Exported " + path, false);
           statusBar()->showMessage("Exported " + path, 4000);
           if (!from_console) command_dock_->echo_command(trimmed, true);
-        },
-        /*cancellable=*/false, /*determinate=*/false);
+        });
     return;
   }
   if (cmd == "run_all") {

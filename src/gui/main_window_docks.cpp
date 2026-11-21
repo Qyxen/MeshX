@@ -76,9 +76,7 @@ void MainWindow::setup_docks() {
   connect(volume_tree_, &QTreeWidget::itemSelectionChanged, this, [this] {
     const auto items = volume_tree_->selectedItems();
     if (items.size() == 1 && items.first()->data(0, Qt::UserRole).toInt() == 1) {
-      const std::uint32_t sid = items.first()->data(0, Qt::UserRole + 1).toUInt();
-      viewport_->set_selected_surface(sid);
-      update_surface_properties(sid);
+      app_state_.select_surface(items.first()->data(0, Qt::UserRole + 1).toUInt());
       return;
     }
     std::set<std::uint32_t> sel;
@@ -87,16 +85,15 @@ void MainWindow::setup_docks() {
         sel.insert(item->data(0, Qt::UserRole + 1).toUInt());
       }
     }
-    viewport_->set_selected_volumes(sel);
-    update_properties_panel(sel);
+    app_state_.select_volumes(sel);
   });
   connect(volume_tree_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item, int col) {
     if (col != 0 || item->data(0, Qt::UserRole).toInt() != 0) return;
-    auto hidden = viewport_->hidden_volumes();
+    auto hidden = app_state_.selection().hidden;
     const std::uint32_t id = item->data(0, Qt::UserRole + 1).toUInt();
     if (item->checkState(0) == Qt::Checked) hidden.erase(id);
     else hidden.insert(id);
-    viewport_->set_hidden_volumes(hidden);
+    app_state_.set_hidden(hidden);
   });
   connect(volume_tree_, &QTreeWidget::itemDoubleClicked, this,
           [this](QTreeWidgetItem* item, int) {
@@ -121,13 +118,14 @@ void MainWindow::setup_docks() {
   connect(materials_panel_, &MaterialsPanel::material_selected_volumes_requested, this,
           [this](const QString& mat) {
             if (worker_) return;
-            const auto& sel = viewport_->selected_volumes();
+            const auto& sel = app_state_.selection().volumes;
             if (sel.empty()) {
               command_dock_->log_error("Select one or more volumes first.");
               return;
             }
             std::vector<std::uint32_t> ids(sel.begin(), sel.end());
             project_.assign_material(ids, mat.toStdString(), true);
+            mark_dirty();
             refresh_snapshot();
             refresh_volume_tree();
             refresh_viewport_colors();
@@ -144,18 +142,15 @@ void MainWindow::setup_docks() {
           [this] {
             if (worker_) return;
             const std::size_t n = project_.assign_from_cad_names();
+            mark_dirty();
             refresh_snapshot();
             refresh_volume_tree();
             refresh_viewport_colors();
             command_dock_->log_info(
                 QString("Auto-assigned materials from CAD names to %1 volume(s).").arg(n));
           });
-  connect(materials_panel_, &MaterialsPanel::select_volumes_requested, this,
-          [this](const std::set<std::uint32_t>& ids) {
-            viewport_->set_selected_volumes(ids);
-            sync_selection_to_tree(ids);
-            update_properties_panel(ids);
-          });
+  connect(materials_panel_, &MaterialsPanel::select_volumes_requested, &app_state_,
+          &AppState::select_volumes);
   connect(materials_panel_, &MaterialsPanel::assign_plane_bc_requested, this,
           [this](int axis, double offset, const QString& kind, double tol) {
             if (worker_) return;
@@ -165,6 +160,7 @@ void MainWindow::setup_docks() {
                                         : ((axis == 1) ? Vec3{0, 1, 0} : Vec3{0, 0, 1});
             const std::size_t n =
                 project_.assign_bc_by_plane(pt, nm, kind.toStdString(), tol);
+            mark_dirty();
             refresh_snapshot();
             refresh_viewport_colors();
             command_dock_->log_info(
@@ -195,7 +191,8 @@ void MainWindow::setup_docks() {
   heal_tol_ = new QDoubleSpinBox(heal_card);
   heal_tol_->setDecimals(8);
   heal_tol_->setRange(1e-9, 1.0);
-  heal_tol_->setValue(1e-6);
+  heal_tol_->setValue(settings_.heal_tol);
+  connect(heal_tol_, &QDoubleSpinBox::valueChanged, this, [this](double v) { settings_.heal_tol = v; mark_dirty(); });
   auto* btn_heal = new QPushButton("Run Heal", heal_card);
   connect(btn_heal, &QPushButton::clicked, this, &MainWindow::on_heal);
   heal_form->addRow("Tolerance:", heal_tol_);
@@ -209,9 +206,11 @@ void MainWindow::setup_docks() {
   imprint_fuzzy_ = new QDoubleSpinBox(imp_card);
   imprint_fuzzy_->setDecimals(8);
   imprint_fuzzy_->setRange(0.0, 1.0);
-  imprint_fuzzy_->setValue(0.0);
+  imprint_fuzzy_->setValue(settings_.imprint_fuzzy);
+  connect(imprint_fuzzy_, &QDoubleSpinBox::valueChanged, this, [this](double v) { settings_.imprint_fuzzy = v; mark_dirty(); });
   overlap_policy_ = new QComboBox(imp_card);
   overlap_policy_->addItems({"error", "priority", "split", "ignore"});
+  connect(overlap_policy_, &QComboBox::currentTextChanged, this, [this](const QString& t) { settings_.overlaps = t.toStdString(); mark_dirty(); });
   auto* btn_imp = new QPushButton("Run Imprint", imp_card);
   connect(btn_imp, &QPushButton::clicked, this, &MainWindow::on_imprint);
   imp_form->addRow("Fuzzy (0=auto):", imprint_fuzzy_);
@@ -220,23 +219,25 @@ void MainWindow::setup_docks() {
   imp_card->body_layout()->addWidget(btn_imp);
   lay->addWidget(imp_card);
 
-  // 3. Graveyard Shell (Materials live in Explorer -> Materials & BCs and Inspector)
+  // 3. Graveyard Shell
   auto* mat_card = new CollapsibleCard("3.", "Graveyard Shell", false, panel);
   auto* mat_form = new QFormLayout();
   graveyard_cb_ = new QCheckBox("Enable Graveyard shell (3D preview)", mat_card);
   graveyard_margin_sb_ = new QDoubleSpinBox(mat_card);
   graveyard_margin_sb_->setDecimals(3);
   graveyard_margin_sb_->setRange(0.01, 5.0);
-  graveyard_margin_sb_->setValue(graveyard_margin_);
+  graveyard_margin_sb_->setValue(settings_.gy_margin);
   graveyard_thick_sb_ = new QDoubleSpinBox(mat_card);
   graveyard_thick_sb_->setDecimals(3);
   graveyard_thick_sb_->setRange(0.01, 1e4);
-  graveyard_thick_sb_->setValue(graveyard_thickness_);
+  graveyard_thick_sb_->setValue(settings_.gy_thickness);
   auto update_gy_preview = [this] {
-    graveyard_margin_ = graveyard_margin_sb_->value();
-    graveyard_thickness_ = graveyard_thick_sb_->value();
-    viewport_->set_graveyard_preview(graveyard_cb_->isChecked(),
-                                     graveyard_margin_, graveyard_thickness_);
+    settings_.graveyard = graveyard_cb_->isChecked();
+    settings_.gy_margin = graveyard_margin_sb_->value();
+    settings_.gy_thickness = graveyard_thick_sb_->value();
+    viewport_->set_graveyard_preview(settings_.graveyard,
+                                     settings_.gy_margin, settings_.gy_thickness);
+    mark_dirty();
   };
   connect(graveyard_cb_, &QCheckBox::toggled, this, update_gy_preview);
   connect(graveyard_margin_sb_, &QDoubleSpinBox::valueChanged, this, update_gy_preview);
@@ -247,7 +248,7 @@ void MainWindow::setup_docks() {
   mat_card->body_layout()->addLayout(mat_form);
   lay->addWidget(mat_card);
 
-  // 4. Faceting & Mesh Size (deduped presets + read-only local override summary)
+  // 4. Faceting & Mesh Size
   auto* fac_card = new CollapsibleCard("4.", "Faceting && Mesh Size", false, panel);
   auto* fac_form = new QFormLayout();
   auto* fac_preset = new QComboBox(fac_card);
@@ -255,18 +256,22 @@ void MainWindow::setup_docks() {
   deflection_ = new QDoubleSpinBox(fac_card);
   deflection_->setDecimals(6);
   deflection_->setRange(0.0, 10.0);
-  deflection_->setValue(0.01);
+  deflection_->setValue(settings_.deflection);
+  connect(deflection_, &QDoubleSpinBox::valueChanged, this, [this](double v) { settings_.deflection = v; mark_dirty(); });
   angular_deg_ = new QDoubleSpinBox(fac_card);
   angular_deg_->setRange(1.0, 60.0);
-  angular_deg_->setValue(15.0);
+  angular_deg_->setValue(settings_.angular_deg);
+  connect(angular_deg_, &QDoubleSpinBox::valueChanged, this, [this](double v) { settings_.angular_deg = v; mark_dirty(); });
   min_mesh_size_ = new QDoubleSpinBox(fac_card);
   min_mesh_size_->setDecimals(5);
   min_mesh_size_->setRange(0.0, 1e5);
-  min_mesh_size_->setValue(0.0);
+  min_mesh_size_->setValue(settings_.min_size);
+  connect(min_mesh_size_, &QDoubleSpinBox::valueChanged, this, [this](double v) { settings_.min_size = v; mark_dirty(); });
   max_mesh_size_ = new QDoubleSpinBox(fac_card);
   max_mesh_size_->setDecimals(5);
   max_mesh_size_->setRange(0.0, 1e5);
-  max_mesh_size_->setValue(0.0);
+  max_mesh_size_->setValue(settings_.max_size);
+  connect(max_mesh_size_, &QDoubleSpinBox::valueChanged, this, [this](double v) { settings_.max_size = v; mark_dirty(); });
   connect(fac_preset, &QComboBox::currentIndexChanged, this, [this](int idx) {
     if (idx <= 2) {
       const auto p = facet_preset_values(idx);
@@ -298,7 +303,11 @@ void MainWindow::setup_docks() {
   auto* ver_form = new QFormLayout();
   ray_samples_ = new QSpinBox(ver_card);
   ray_samples_->setRange(0, 100000);
-  ray_samples_->setValue(1000);
+  ray_samples_->setValue(static_cast<int>(settings_.ray_samples));
+  connect(ray_samples_, &QSpinBox::valueChanged, this, [this](int v) {
+    settings_.ray_samples = static_cast<std::size_t>(v);
+    mark_dirty();
+  });
   ver_form->addRow("Ray samples:", ray_samples_);
   ver_card->body_layout()->addLayout(ver_form);
 
@@ -327,11 +336,11 @@ void MainWindow::setup_docks() {
           [this](const std::vector<std::uint32_t>& ids, const QString& mat) {
             if (worker_) return;
             project_.assign_material(ids, mat.toStdString(), true);
+            mark_dirty();
             refresh_snapshot();
             refresh_volume_tree();
             refresh_viewport_colors();
             std::set<std::uint32_t> s(ids.begin(), ids.end());
-            sync_selection_to_tree(s);
             update_properties_panel(s);
             command_dock_->echo_command("material selected " + quote_command_arg(mat));
           });
@@ -343,6 +352,7 @@ void MainWindow::setup_docks() {
               command_dock_->echo_command(
                   QString("meshsize vol %1 %2 %3").arg(vid).arg(mn).arg(mx));
             }
+            mark_dirty();
             refresh_snapshot();
             command_dock_->log_info(
                 QString("Set local mesh size (min=%1, max=%2) on %3 volume(s).")
@@ -377,15 +387,28 @@ void MainWindow::setup_docks() {
   });
   connect(command_dock_, &CommandDockWidget::diagnostic_activated, this,
           [this](std::uint32_t, Vec3 location) {
-            // GUI-0.7: fly to issue location without blindly selecting a volume ID
             viewport_->focus_point(location);
           });
   cmd_dock_->setWidget(command_dock_);
   addDockWidget(Qt::BottomDockWidgetArea, cmd_dock_);
 }
 
+void MainWindow::sync_widgets_from_settings() {
+  if (heal_tol_) heal_tol_->setValue(settings_.heal_tol);
+  if (imprint_fuzzy_) imprint_fuzzy_->setValue(settings_.imprint_fuzzy);
+  if (overlap_policy_) overlap_policy_->setCurrentText(QString::fromStdString(settings_.overlaps));
+  if (graveyard_cb_) graveyard_cb_->setChecked(settings_.graveyard);
+  if (graveyard_margin_sb_) graveyard_margin_sb_->setValue(settings_.gy_margin);
+  if (graveyard_thick_sb_) graveyard_thick_sb_->setValue(settings_.gy_thickness);
+  if (deflection_) deflection_->setValue(settings_.deflection);
+  if (angular_deg_) angular_deg_->setValue(settings_.angular_deg);
+  if (min_mesh_size_) min_mesh_size_->setValue(settings_.min_size);
+  if (max_mesh_size_) max_mesh_size_->setValue(settings_.max_size);
+  if (ray_samples_) ray_samples_->setValue(static_cast<int>(settings_.ray_samples));
+}
+
 void MainWindow::refresh_volume_tree() {
-  const auto& hidden = viewport_->hidden_volumes();
+  const auto& hidden = app_state_.selection().hidden;
   volume_tree_->blockSignals(true);
   volume_tree_->clear();
   for (const auto& v : snapshot_.volumes) {
@@ -431,8 +454,7 @@ void MainWindow::sync_visibility_to_tree(const std::set<std::uint32_t>& hidden) 
   volume_tree_->blockSignals(true);
   for (int i = 0; i < volume_tree_->topLevelItemCount(); ++i) {
     auto* item = volume_tree_->topLevelItem(i);
-    const bool vis = (hidden.count(item->text(0).toUInt()) == 0);
-    item->setCheckState(0, vis ? Qt::Checked : Qt::Unchecked);
+    item->setCheckState(0, hidden.count(item->text(0).toUInt()) == 0 ? Qt::Checked : Qt::Unchecked);
   }
   volume_tree_->blockSignals(false);
 }
@@ -443,39 +465,32 @@ void MainWindow::update_properties_panel(const std::set<std::uint32_t>& selected
   for (const auto& v : snapshot_.volumes) {
     if (selected.count(v.id) != 0) vols.push_back(v);
   }
-  std::size_t adj_surfs = 0;
+  std::size_t adj = 0;
   for (const auto& s : snapshot_.surfaces) {
-    if (selected.count(s.fwd_vol) != 0 || selected.count(s.rev_vol) != 0) ++adj_surfs;
+    if (selected.count(s.fwd_vol) != 0 || selected.count(s.rev_vol) != 0) ++adj;
   }
-  props_panel_->set_selection(vols, adj_surfs, snapshot_.vol_mesh_sizes);
+  props_panel_->set_selection(vols, adj, snapshot_.vol_mesh_sizes);
 }
 
 void MainWindow::update_surface_properties(std::uint32_t surface_id) {
   if (!props_panel_) return;
-  if (surface_id == 0) {
-    props_panel_->set_selection({}, 0);
-    return;
-  }
+  if (surface_id == 0) { props_panel_->set_selection({}, 0); return; }
   for (const auto& s : snapshot_.surfaces) {
-    if (s.id == surface_id) {
-      props_panel_->set_surface_selection(s, snapshot_.surf_mesh_sizes);
-      return;
-    }
+    if (s.id == surface_id) { props_panel_->set_surface_selection(s, snapshot_.surf_mesh_sizes); return; }
   }
 }
 
 void MainWindow::apply_tree_filter() {
   const QString q = tree_filter_ ? tree_filter_->text() : QString();
-  const auto& hidden = viewport_->hidden_volumes();
+  const auto& hidden = app_state_.selection().hidden;
   for (int i = 0; i < volume_tree_->topLevelItemCount(); ++i) {
     auto* item = volume_tree_->topLevelItem(i);
     const std::uint32_t vid = item->data(0, Qt::UserRole + 1).toUInt();
-    const bool text_ok = q.isEmpty() ||
-                         item->text(1).contains(q, Qt::CaseInsensitive) ||
+    const bool text_ok = q.isEmpty() || item->text(1).contains(q, Qt::CaseInsensitive) ||
                          item->text(2).contains(q, Qt::CaseInsensitive);
-    bool mode_ok = true;
-    if (tree_filter_mode_ == 1) mode_ok = item->text(2).trimmed().isEmpty();
-    else if (tree_filter_mode_ == 2) mode_ok = (hidden.count(vid) != 0);
+    const bool mode_ok = (tree_filter_mode_ == 0) ||
+                         (tree_filter_mode_ == 1 && item->text(2).trimmed().isEmpty()) ||
+                         (tree_filter_mode_ == 2 && hidden.count(vid) != 0);
     item->setHidden(!(text_ok && mode_ok));
   }
 }

@@ -9,6 +9,7 @@
 #include <iostream>
 
 #include "cad2dagmc/api/project.hpp"
+#include "cad2dagmc/gui/app_state.hpp"
 #include "cad2dagmc/gui/command_dock.hpp"
 #include "cad2dagmc/gui/command_exec.hpp"
 #include "cad2dagmc/gui/design_tokens.hpp"
@@ -202,6 +203,30 @@ void test_main_window_smoke() {
                       false);
   wait_idle(win);
   GUI_REQUIRE(std::filesystem::exists(h5m_path));
+
+  // GUI-2.1 / GUI-2.2 / GUI-2.7: test AppState selection/visibility + PipelineSettings + Project save/open
+  win.app_state()->select_volumes({1});
+  GUI_REQUIRE(win.app_state()->selection().volumes.count(1) == 1);
+  GUI_REQUIRE(win.viewport()->selected_volumes().count(1) == 1);
+  win.app_state()->set_hidden({1});
+  GUI_REQUIRE(win.app_state()->selection().hidden.count(1) == 1);
+  GUI_REQUIRE(win.viewport()->hidden_volumes().count(1) == 1);
+
+  win.execute_command("meshsize 0.125 2.5", false);
+  GUI_REQUIRE(std::abs(win.pipeline_settings().min_size - 0.125) < 1e-9);
+  GUI_REQUIRE(std::abs(win.pipeline_settings().max_size - 2.5) < 1e-9);
+
+  const auto proj_dir = tmp_dir / "saved_proj.cad2dagmc";
+  std::filesystem::create_directories(proj_dir);
+  win.save_project_dir(QString::fromStdString(proj_dir.string()));
+  GUI_REQUIRE(std::filesystem::exists(proj_dir / "gui_state.ini"));
+
+  MainWindow win2;
+  win2.open_project_dir(QString::fromStdString(proj_dir.string()));
+  wait_idle(win2);
+  GUI_REQUIRE(std::abs(win2.pipeline_settings().min_size - 0.125) < 1e-9);
+  GUI_REQUIRE(std::abs(win2.pipeline_settings().max_size - 2.5) < 1e-9);
+  GUI_REQUIRE(win2.app_state()->selection().hidden.count(1) == 1);
 
   // Verify H5M and VTK round-trip via Project API
   api::Project h5m_reader;

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <filesystem>
 #include <optional>
 #include <set>
 #include <utility>
@@ -258,23 +259,15 @@ std::size_t Project::assign_material(const std::vector<std::uint32_t>& volume_id
 
 std::vector<std::uint32_t> Project::unassigned_volumes() const {
   std::vector<std::uint32_t> out;
-  for (VolumeId id : cad2dagmc::find_unassigned_volumes(impl_->geom_model)) {
-    out.push_back(id.value);
-  }
+  for (VolumeId id : cad2dagmc::find_unassigned_volumes(impl_->geom_model)) out.push_back(id.value);
   return out;
 }
 
-std::size_t Project::assign_bc_by_plane(Vec3 point,
-                                        Vec3 normal,
-                                        std::string_view kind,
-                                        double tol) {
-  return cad2dagmc::assign_bc_by_plane(impl_->geom_model, point, normal,
-                                       parse_bc_kind(kind), tol);
+std::size_t Project::assign_bc_by_plane(Vec3 point, Vec3 normal, std::string_view kind, double tol) {
+  return cad2dagmc::assign_bc_by_plane(impl_->geom_model, point, normal, parse_bc_kind(kind), tol);
 }
 
-void Project::enable_graveyard(double margin_fraction,
-                               double margin_abs,
-                               double thickness) {
+void Project::enable_graveyard(double margin_fraction, double margin_abs, double thickness) {
   impl_->want_graveyard = true;
   impl_->graveyard_opts = GraveyardOptions{margin_fraction, margin_abs, thickness};
 }
@@ -294,13 +287,8 @@ void Project::clear_mesh_size_overrides() {
   impl_->surf_mesh_sizes.clear();
 }
 
-std::map<std::uint32_t, MeshSizeOverride> Project::volume_mesh_sizes() const {
-  return impl_->vol_mesh_sizes;
-}
-
-std::map<std::uint32_t, MeshSizeOverride> Project::surface_mesh_sizes() const {
-  return impl_->surf_mesh_sizes;
-}
+std::map<std::uint32_t, MeshSizeOverride> Project::volume_mesh_sizes() const { return impl_->vol_mesh_sizes; }
+std::map<std::uint32_t, MeshSizeOverride> Project::surface_mesh_sizes() const { return impl_->surf_mesh_sizes; }
 
 Status Project::facet(double deflection,
                       double angular_deg,
@@ -362,13 +350,10 @@ Status Project::export_dagmc(std::string_view h5m_path,
                              std::string_view vtk_path,
                              std::string_view report_json_path) {
   if (!impl_->dagmc_model.has_value()) {
-    return Status::err(ErrorCode::InvalidArgument,
-                       "Run facet() before export_dagmc()");
+    return Status::err(ErrorCode::InvalidArgument, "Run facet() before export_dagmc()");
   }
   Status st = write_h5m(*impl_->dagmc_model, h5m_path);
-  if (st.is_err()) {
-    return st;
-  }
+  if (st.is_err()) return st;
   if (!vtk_path.empty()) {
     Status vst = write_vtk(*impl_->dagmc_model, vtk_path);
     if (vst.is_err()) return vst;
@@ -381,10 +366,24 @@ Status Project::export_dagmc(std::string_view h5m_path,
 }
 
 Status Project::save(std::string_view project_dir) const {
-  return geom::save_model_project(impl_->geom_model, project_dir);
+  if (!impl_->geom_model.empty()) {
+    return geom::save_model_project(impl_->geom_model, project_dir);
+  }
+  if (impl_->dagmc_model.has_value()) {
+    std::filesystem::create_directories(project_dir);
+    return write_h5m(*impl_->dagmc_model,
+                     (std::filesystem::path(project_dir) / "facets.h5m").string());
+  }
+  return Status::err(ErrorCode::InvalidArgument, "No geometry or facets to save");
 }
 
 Status Project::load(std::string_view project_dir) {
+  const std::filesystem::path facets_path =
+      std::filesystem::path(project_dir) / "facets.h5m";
+  if (std::filesystem::exists(facets_path) &&
+      !std::filesystem::exists(std::filesystem::path(project_dir) / "geometry.brep")) {
+    return import_cad(facets_path.string());
+  }
   auto res = geom::load_model_project(project_dir);
   if (res.is_err()) {
     return Status::err(res.error().code, res.error().message);

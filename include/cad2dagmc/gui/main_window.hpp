@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QAction>
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDockWidget>
@@ -9,6 +10,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
+#include <QMenu>
 #include <QProgressBar>
 #include <QSpinBox>
 #include <QStringList>
@@ -19,12 +21,12 @@
 #include <set>
 
 #include "cad2dagmc/api/project.hpp"
+#include "cad2dagmc/gui/app_state.hpp"
 #include "cad2dagmc/gui/command_dock.hpp"
 #include "cad2dagmc/gui/materials_panel.hpp"
 #include "cad2dagmc/gui/pipeline_worker.hpp"
 #include "cad2dagmc/gui/project_snapshot.hpp"
 #include "cad2dagmc/gui/properties_panel.hpp"
-#include "cad2dagmc/gui/ribbon_bar.hpp"
 #include "cad2dagmc/gui/theme.hpp"
 #include "cad2dagmc/gui/ui_components.hpp"
 #include "cad2dagmc/gui/viewport_widget.hpp"
@@ -38,11 +40,15 @@ class MainWindow : public QMainWindow {
   ~MainWindow() override;
 
   void open_cad_file(const QString& path);
+  void open_project_dir(const QString& dir_path);
+  void save_project_dir(const QString& dir_path);
   void execute_command(const QString& raw, bool from_console = true);
   void enqueue_commands(const QStringList& commands);
   bool is_busy() const { return worker_ != nullptr; }
   ViewportWidget* viewport() const { return viewport_; }
   const ProjectSnapshot& snapshot() const { return snapshot_; }
+  const PipelineSettings& pipeline_settings() const { return settings_; }
+  AppState* app_state() { return &app_state_; }
 
  protected:
   void closeEvent(QCloseEvent* event) override;
@@ -63,7 +69,13 @@ class MainWindow : public QMainWindow {
   void sync_visibility_to_tree(const std::set<std::uint32_t>& hidden);
   void update_properties_panel(const std::set<std::uint32_t>& selected);
   void update_surface_properties(std::uint32_t surface_id);
+  void update_status_badges();
   void apply_tree_filter();
+  void sync_widgets_from_settings();
+  void mark_dirty(bool dirty = true);
+  void add_recent_file(const QString& path);
+  void rebuild_recent_menu();
+  void reset_workspace_layout();
   void set_busy(bool busy,
                 const QString& label = QString(),
                 bool cancellable = false,
@@ -76,6 +88,9 @@ class MainWindow : public QMainWindow {
   void run_next_queued_command();
 
   void on_import();
+  void on_open_project();
+  void on_save_project();
+  void on_save_project_as();
   void on_heal();
   void on_imprint();
   void on_facet();
@@ -87,16 +102,19 @@ class MainWindow : public QMainWindow {
   void on_toggle_theme();
 
   api::Project project_;
+  AppState app_state_;
+  PipelineSettings settings_;
   ProjectSnapshot snapshot_;
   QString last_import_path_;
+  QString current_project_dir_;
   ThemeMode theme_ = ThemeMode::Light;
   PipelineWorker* worker_ = nullptr;
   QStringList pending_commands_;
-  double graveyard_margin_ = 0.20;
-  double graveyard_thickness_ = 5.0;
+  int problem_errors_ = 0;
+  int problem_warnings_ = 0;
+  int watertight_state_ = -1;  // -1=unknown, 0=no, 1=yes
 
   ViewportWidget* viewport_ = nullptr;
-  RibbonBar* ribbon_ = nullptr;
   QDockWidget* tree_dock_ = nullptr;
   QDockWidget* pipe_dock_ = nullptr;
   QDockWidget* cmd_dock_ = nullptr;
@@ -106,15 +124,27 @@ class MainWindow : public QMainWindow {
   MaterialsPanel* materials_panel_ = nullptr;
   PropertiesPanel* props_panel_ = nullptr;
   CommandDockWidget* command_dock_ = nullptr;
+  QMenu* recent_menu_ = nullptr;
+  QButtonGroup* pick_group_ = nullptr;
+  QToolButton* btn_pick_vol_ = nullptr;
+  QToolButton* btn_pick_surf_ = nullptr;
+  QToolButton* btn_pick_meas_ = nullptr;
+
+  QLabel* problems_lbl_ = nullptr;
   QLabel* coords_lbl_ = nullptr;
-  QLabel* mode_lbl_ = nullptr;
+  QLabel* sel_lbl_ = nullptr;
+  QLabel* tris_lbl_ = nullptr;
+  Badge* watertight_badge_ = nullptr;
   QLabel* local_override_lbl_ = nullptr;
   Toast* toast_ = nullptr;
   QProgressBar* progress_bar_ = nullptr;
   QToolButton* cancel_btn_ = nullptr;
 
-  // Shared menu/shortcut actions
+  // Shared menu & toolbar actions (GUI-2.4)
   QAction* act_import_ = nullptr;
+  QAction* act_open_proj_ = nullptr;
+  QAction* act_save_proj_ = nullptr;
+  QAction* act_save_proj_as_ = nullptr;
   QAction* act_run_ = nullptr;
   QAction* act_verify_ = nullptr;
   QAction* act_export_ = nullptr;
@@ -122,8 +152,9 @@ class MainWindow : public QMainWindow {
   QAction* act_wire_ = nullptr;
   QAction* act_xray_ = nullptr;
   QAction* act_theme_ = nullptr;
+  QAction* act_cancel_ = nullptr;
 
-  // Pipeline parameter widgets
+  // Pipeline parameter widgets (bound to settings_)
   QDoubleSpinBox* heal_tol_ = nullptr;
   QDoubleSpinBox* imprint_fuzzy_ = nullptr;
   QComboBox* overlap_policy_ = nullptr;
