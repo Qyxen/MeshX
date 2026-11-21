@@ -5,7 +5,7 @@
 | ADR-1 | OCCT-first geometry model | Accepted | OpenCASCADE is mandatory; model is `TopoDS_Shape` + persistent-ID tables. |
 | ADR-2 | Watertight by construction | Accepted | Shared-edge tessellation is primary; geometric weld/seal is fallback and faceted path. |
 | ADR-3 | Desktop GUI toolkit (Qt6) | Proposed | Qt6 Widgets + `QOpenGLWidget` (dynamic linking under LGPL). |
-| ADR-4 | Python bindings & distribution | Accepted | nanobind + scikit-build-core; conda-forge is primary distribution. |
+| ADR-4 | Packaging & Python bindings | Accepted | Primary end-user distribution is native `.deb` (zero conda needed for CLI/GUI); Python bindings via nanobind; conda-forge env used for dev/CI MOAB+DAGMC+OpenMC verification and optional conda installs. |
 | ADR-5 | H5M writer strategy | Proposed | Native HDF5 writer default, validated against MOAB; optional `CAD2DAGMC_WITH_MOAB` oracle. Finalized in Phase 1.7. |
 | ADR-6 | Explicit working units | Proposed | Scale to a single working unit at import (default `cm`, OpenMC convention). |
 | ADR-7 | Single facade (`cad2dagmc::Project`) | Accepted | Python, CLI, and GUI call only `Project`; OCCT handles never cross the facade. |

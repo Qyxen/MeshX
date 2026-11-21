@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "cad2dagmc/core/math.hpp"
+
+namespace cad2dagmc {
+
+struct FacetSurface {
+  std::uint32_t global_id = 0;
+  std::vector<std::array<std::uint32_t, 3>> tris;  // 0-based indices into nodes
+  std::int32_t fwd_vol = -1;  // 0-based index into volumes, or -1 (exterior)
+  std::int32_t rev_vol = -1;  // 0-based index into volumes, or -1 (exterior)
+};
+
+struct FacetVolume {
+  std::uint32_t global_id = 0;
+  std::string name;
+  std::string material;
+  std::vector<std::uint32_t> surf_indices;  // 0-based indices into surfaces
+};
+
+struct FacetModel {
+  std::vector<Vec3> nodes;
+  std::vector<FacetSurface> surfaces;
+  std::vector<FacetVolume> volumes;
+  double faceting_tol = 1e-3;
+  double geometry_resabs = 1e-6;
+};
+
+// Half-edge watertightness check for one volume (0 means watertight).
+std::size_t count_volume_open_edges(const FacetModel& model,
+                                    std::uint32_t vol_idx);
+
+// Signed enclosed volume (positive when normals point outward).
+double volume_signed_volume(const FacetModel& model, std::uint32_t vol_idx);
+
+}  // namespace cad2dagmc

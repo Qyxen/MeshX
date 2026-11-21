@@ -28,9 +28,17 @@ compile_commands.json
 *.swp
 *~
 
-# Generated test/benchmark artifacts
+# Local planning notes
+steps.md
+
+# Generated test/benchmark/OpenMC artifacts
+*.h5
 *.h5m
 *.vtk
 *.vtu
 *.stl
+summary.h5
+statepoint.*.h5
+volume_*.h5
+tallies.out
 !data/models/**

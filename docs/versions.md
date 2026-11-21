@@ -1,20 +1,15 @@
 # Pinned Dependency Versions
 
-This file records the exact toolchain versions verified in CI and local development.
-Update it during Phase 1 (Step 1.1) once the conda reference environment is created.
+Verified during Phase 0 and Phase 1 on Ubuntu 24.04 (`linux-64`).
 
-| Component | Target / Pinned Version | Notes |
-| :--- | :--- | :--- |
-| Compiler | GCC 13+ / Clang 17+ (C++20) | Local dev: GCC 13.3.0 (Ubuntu 24.04) |
-| CMake | >= 3.22 | Local dev: 3.28.3 |
-| OpenCASCADE (OCCT) | TBD (conda-forge / Ubuntu 7.6+) | Record exact version in Step 1.1 |
-| HDF5 | TBD (1.10+ / 1.14+) | Native `/tstt` writer/reader |
-| Catch2 | 3.x | Unit/integration test runner |
-| nlohmann_json | 3.11+ | Project & report JSON |
-| nanobind | 2.x | Python bindings (Phase 10) |
-| Qt6 | 6.x | Desktop GUI (Phase 11) |
-| MOAB | TBD (Step 1.1) | Reference H5M oracle |
-| DAGMC | TBD (Step 1.1) | Reference ray-fire & watertight validation |
-| OpenMC | TBD (Step 1.1) | Transport smoke & stochastic volume tests |
-| cad_to_dagmc | TBD (Step 1.1) | Reference `.h5m` generator for Phase 1 |
-| CadQuery | TBD (Step 1.1) | Golden STEP model generation |
+| Component | Verified Version | Source | Notes |
+| :--- | :--- | :--- | :--- |
+| Compiler | GCC 13.3.0 (C++20) | Ubuntu 24.04 apt | `-Wall -Wextra -Wpedantic` |
+| CMake | 3.28.3 | Ubuntu 24.04 apt | Minimum 3.22 |
+| OpenCASCADE (OCCT) | 7.6.3 | Ubuntu 24.04 apt | `find_package(OpenCASCADE CONFIG REQUIRED)` |
+| HDF5 (build/runtime) | 1.10.10 | Ubuntu 24.04 apt | Native `/tstt` writer/reader (`.deb` runtime) |
+| MOAB (dev/CI oracle) | 5.6.0 | conda-forge (`cad2dagmc-test`) | `mbsize`, `mbconvert` |
+| DAGMC (dev/CI oracle) | 3.2.4 | conda-forge (`cad2dagmc-test`) | `check_watertight`, `overlap_check`, `GeomQueryTool` |
+| OpenMC (dev/CI oracle) | 0.15.3 | conda-forge (`cad2dagmc-test`) | `DAGMCUniverse`, volume & transport verification |
+| h5py / HDF5 (Python oracle) | 3.16.0 / 1.14.6 | conda-forge (`cad2dagmc-test`) | `tools/h5m_diff.py`, `openmc.DAGMCUniverse` |
+| Python / NumPy / pytest | 3.11.18 / 2.4.6 / 9.2.0 | conda-forge (`cad2dagmc-test`) | Phase 1–10 test harness |
