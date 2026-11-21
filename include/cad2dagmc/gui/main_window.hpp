@@ -14,18 +14,24 @@
 #include <QProgressBar>
 #include <QSpinBox>
 #include <QStringList>
+#include <QTabWidget>
 #include <QToolButton>
-#include <QTreeWidget>
+#include <QTreeView>
+#include <QVBoxLayout>
 
+#include <array>
 #include <functional>
 #include <set>
 
 #include "cad2dagmc/api/project.hpp"
 #include "cad2dagmc/gui/app_state.hpp"
+#include "cad2dagmc/gui/collapsible_card.hpp"
 #include "cad2dagmc/gui/command_dock.hpp"
 #include "cad2dagmc/gui/materials_panel.hpp"
+#include "cad2dagmc/gui/pipeline_state.hpp"
 #include "cad2dagmc/gui/pipeline_worker.hpp"
 #include "cad2dagmc/gui/project_snapshot.hpp"
+#include "cad2dagmc/gui/project_tree_model.hpp"
 #include "cad2dagmc/gui/properties_panel.hpp"
 #include "cad2dagmc/gui/theme.hpp"
 #include "cad2dagmc/gui/ui_components.hpp"
@@ -44,11 +50,16 @@ class MainWindow : public QMainWindow {
   void save_project_dir(const QString& dir_path);
   void execute_command(const QString& raw, bool from_console = true);
   void enqueue_commands(const QStringList& commands);
+  void run_from_step(StepId start_step);
   bool is_busy() const { return worker_ != nullptr; }
   ViewportWidget* viewport() const { return viewport_; }
   const ProjectSnapshot& snapshot() const { return snapshot_; }
   const PipelineSettings& pipeline_settings() const { return settings_; }
+  const PipelineState& pipeline_state() const { return pipeline_state_; }
   AppState* app_state() { return &app_state_; }
+  ProjectTreeModel* tree_model() const { return tree_model_; }
+  ProjectTreeFilterProxy* tree_proxy() const { return tree_proxy_; }
+  PropertiesPanel* properties_panel() const { return props_panel_; }
 
  protected:
   void closeEvent(QCloseEvent* event) override;
@@ -65,6 +76,8 @@ class MainWindow : public QMainWindow {
   void refresh_volume_tree();
   void refresh_viewport(bool fit_camera = false);
   void refresh_viewport_colors();
+  void refresh_pipeline_cards();
+  void rebuild_override_chips();
   void sync_selection_to_tree(const std::set<std::uint32_t>& selected);
   void sync_visibility_to_tree(const std::set<std::uint32_t>& hidden);
   void update_properties_panel(const std::set<std::uint32_t>& selected);
@@ -104,7 +117,10 @@ class MainWindow : public QMainWindow {
   api::Project project_;
   AppState app_state_;
   PipelineSettings settings_;
+  PipelineState pipeline_state_;
   ProjectSnapshot snapshot_;
+  std::set<std::uint32_t> issue_entities_;
+  bool next_facet_is_preview_ = false;
   QString last_import_path_;
   QString current_project_dir_;
   ThemeMode theme_ = ThemeMode::Light;
@@ -118,9 +134,11 @@ class MainWindow : public QMainWindow {
   QDockWidget* tree_dock_ = nullptr;
   QDockWidget* pipe_dock_ = nullptr;
   QDockWidget* cmd_dock_ = nullptr;
-  QTreeWidget* volume_tree_ = nullptr;
+  QTabWidget* explorer_tabs_ = nullptr;
+  QTreeView* volume_tree_ = nullptr;
+  ProjectTreeModel* tree_model_ = nullptr;
+  ProjectTreeFilterProxy* tree_proxy_ = nullptr;
   QLineEdit* tree_filter_ = nullptr;
-  int tree_filter_mode_ = 0;  // 0=All, 1=Unassigned, 2=Hidden
   MaterialsPanel* materials_panel_ = nullptr;
   PropertiesPanel* props_panel_ = nullptr;
   CommandDockWidget* command_dock_ = nullptr;
@@ -129,6 +147,11 @@ class MainWindow : public QMainWindow {
   QToolButton* btn_pick_vol_ = nullptr;
   QToolButton* btn_pick_surf_ = nullptr;
   QToolButton* btn_pick_meas_ = nullptr;
+
+  std::array<CollapsibleCard*, 7> step_cards_{};
+  SegmentedControl* facet_preset_seg_ = nullptr;
+  QWidget* override_chips_box_ = nullptr;
+  QVBoxLayout* override_chips_lay_ = nullptr;
 
   QLabel* problems_lbl_ = nullptr;
   QLabel* coords_lbl_ = nullptr;

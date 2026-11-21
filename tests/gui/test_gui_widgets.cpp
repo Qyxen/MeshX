@@ -17,6 +17,8 @@
 #include "cad2dagmc/gui/icons.hpp"
 #include "cad2dagmc/gui/main_window.hpp"
 #include "cad2dagmc/gui/materials_panel.hpp"
+#include "cad2dagmc/gui/pipeline_state.hpp"
+#include "cad2dagmc/gui/project_tree_model.hpp"
 #include "cad2dagmc/gui/properties_panel.hpp"
 #include "cad2dagmc/gui/theme.hpp"
 #include "cad2dagmc/gui/ui_components.hpp"
@@ -144,6 +146,78 @@ void test_viewport_scene_and_picking() {
   GUI_REQUIRE(length(cam.target() - anchor) < length(before - anchor));
 }
 
+void test_pipeline_state_and_500_vol_tree() {
+  // GUI-3.1: headless PipelineState state machine & preview-vs-final facet tests
+  PipelineState ps;
+  GUI_REQUIRE(can_run(ps, StepId::Import));
+  GUI_REQUIRE(!can_run(ps, StepId::Heal));
+  GUI_REQUIRE(!can_run(ps, StepId::Verify));
+
+  on_step_started(ps, StepId::Import);
+  GUI_REQUIRE(ps[StepId::Import].status == StepStatus::Running);
+  on_step_finished(ps, StepId::Import, true, 0.12, "500 volumes");
+  GUI_REQUIRE(ps[StepId::Import].status == StepStatus::Done);
+  GUI_REQUIRE(can_run(ps, StepId::Heal));
+  GUI_REQUIRE(can_run(ps, StepId::Facet));
+  GUI_REQUIRE(!can_run(ps, StepId::Verify));
+
+  // Auto-preview facet keeps Facet Ready (labelled "Preview") while unblocking Verify
+  on_step_finished(ps, StepId::Facet, true, 0.05, "2000 tris (preview)", false, /*is_preview=*/true);
+  GUI_REQUIRE(ps[StepId::Facet].status == StepStatus::Ready);
+  GUI_REQUIRE(ps[StepId::Facet].is_preview);
+  GUI_REQUIRE(std::string(step_status_label(ps[StepId::Facet].status, true)) == "Preview");
+  GUI_REQUIRE(can_run(ps, StepId::Verify));
+
+  // Final facet marks Facet Done; downstream Verify becomes Stale when Facet settings change
+  on_step_finished(ps, StepId::Facet, true, 0.25, "8000 triangles", false, /*is_preview=*/false);
+  GUI_REQUIRE(ps[StepId::Facet].status == StepStatus::Done);
+  on_step_finished(ps, StepId::Verify, true, 0.08, "Watertight: YES");
+  GUI_REQUIRE(ps[StepId::Verify].status == StepStatus::Done);
+  on_settings_changed(ps, StepId::Facet);
+  GUI_REQUIRE(ps[StepId::Facet].status == StepStatus::Stale);
+  GUI_REQUIRE(ps[StepId::Verify].status == StepStatus::Stale);
+
+  // GUI-3.3 / Done when: 500-volume synthetic model refresh < 100 ms, selection sync < 16 ms
+  ProjectSnapshot snap;
+  snap.volumes.reserve(500);
+  snap.surfaces.reserve(1000);
+  for (std::uint32_t i = 1; i <= 500; ++i) {
+    api::VolumeSummary v;
+    v.id = i;
+    v.name = (i % 2 == 0) ? ("mat:steel_part_" + std::to_string(i))
+                          : ("fuel_pin_" + std::to_string(i));
+    v.material = (i % 3 == 0) ? "" : "steel";
+    v.volume = 12.5 * i;
+    snap.volumes.push_back(v);
+    snap.surfaces.push_back(api::SurfaceSummary{i * 2 - 1, i, 0, 4.0, ""});
+    snap.surfaces.push_back(api::SurfaceSummary{i * 2, i, (i < 500 ? i + 1 : 0), 4.0, "reflecting"});
+  }
+
+  ProjectTreeModel model;
+  ProjectTreeFilterProxy proxy;
+  proxy.setSourceModel(&model);
+
+  QElapsedTimer timer;
+  timer.start();
+  model.set_snapshot(snap, {2, 4});
+  const qint64 refresh_ms = timer.elapsed();
+  GUI_REQUIRE(refresh_ms < 100);
+  GUI_REQUIRE(model.rowCount() == 500);
+  GUI_REQUIRE(proxy.rowCount() == 500);
+
+  // Filter pill 1 = Unassigned (every 3rd volume has empty material -> 166 volumes)
+  proxy.set_pill_mode(1);
+  GUI_REQUIRE(proxy.rowCount() == 166);
+  // Filter pill 3 = Hidden ({2, 4} -> 2 volumes)
+  proxy.set_pill_mode(3);
+  GUI_REQUIRE(proxy.rowCount() == 2);
+  proxy.set_pill_mode(0);
+
+  // GUI-3.7: AutoAssignRulesDialog preview & conflict check on 500 volumes
+  AutoAssignRulesDialog rules_dlg(snap.volumes);
+  GUI_REQUIRE(rules_dlg.proposed_assignments().size() == 500);
+}
+
 void test_main_window_smoke() {
   const auto tmp_dir = std::filesystem::temp_directory_path() / "cad2dagmc_gui_smoke";
   std::filesystem::create_directories(tmp_dir);
@@ -247,6 +321,7 @@ int main(int argc, char** argv) {
   test_theme_and_icons();
   test_command_parser();
   test_viewport_scene_and_picking();
+  test_pipeline_state_and_500_vol_tree();
   test_main_window_smoke();
   std::cout << "test_gui_widgets: all checks passed\n";
   return 0;

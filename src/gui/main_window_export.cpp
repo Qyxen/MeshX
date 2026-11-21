@@ -6,10 +6,14 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QHBoxLayout>
+#include <QItemSelectionModel>
 #include <QLabel>
+#include <QSet>
 #include <QSettings>
 #include <QStatusBar>
 #include <QTextStream>
+#include <QToolButton>
 
 #include "cad2dagmc/gui/command_exec.hpp"
 
@@ -243,6 +247,162 @@ void MainWindow::on_export_python() {
   out << "print(report.text_report)\n";
   out << "proj.export_dagmc(\"model.h5m\")\n";
   command_dock_->log_info("Exported Python script: " + path);
+}
+
+void MainWindow::sync_widgets_from_settings() {
+  if (heal_tol_) heal_tol_->setValue(settings_.heal_tol);
+  if (imprint_fuzzy_) imprint_fuzzy_->setValue(settings_.imprint_fuzzy);
+  if (overlap_policy_) overlap_policy_->setCurrentText(QString::fromStdString(settings_.overlaps));
+  if (graveyard_cb_) graveyard_cb_->setChecked(settings_.graveyard);
+  if (graveyard_margin_sb_) graveyard_margin_sb_->setValue(settings_.gy_margin);
+  if (graveyard_thick_sb_) graveyard_thick_sb_->setValue(settings_.gy_thickness);
+  if (deflection_) deflection_->setValue(settings_.deflection);
+  if (angular_deg_) angular_deg_->setValue(settings_.angular_deg);
+  if (min_mesh_size_) min_mesh_size_->setValue(settings_.min_size);
+  if (max_mesh_size_) max_mesh_size_->setValue(settings_.max_size);
+  if (ray_samples_) ray_samples_->setValue(static_cast<int>(settings_.ray_samples));
+}
+
+void MainWindow::refresh_volume_tree() {
+  if (!tree_model_ || !volume_tree_) return;
+  QSet<std::uint32_t> expanded_vols;
+  for (int i = 0; i < tree_proxy_->rowCount(); ++i) {
+    const QModelIndex p_idx = tree_proxy_->index(i, 0);
+    if (volume_tree_->isExpanded(p_idx)) {
+      expanded_vols.insert(p_idx.data(EntityIdRole).toUInt());
+    }
+  }
+  const std::map<std::string, QColor> custom_cols =
+      materials_panel_ ? materials_panel_->material_colors() : std::map<std::string, QColor>{};
+  tree_model_->set_snapshot(snapshot_, app_state_.selection().hidden, issue_entities_, custom_cols);
+  for (std::uint32_t vid : expanded_vols) {
+    const QModelIndex src = tree_model_->index_for_volume(vid);
+    if (src.isValid()) volume_tree_->expand(tree_proxy_->mapFromSource(src));
+  }
+  sync_selection_to_tree(app_state_.selection().volumes);
+  if (materials_panel_) materials_panel_->refresh(snapshot_.volumes);
+  if (props_panel_) props_panel_->set_known_materials(tree_model_->known_materials());
+}
+
+void MainWindow::sync_selection_to_tree(const std::set<std::uint32_t>& selected) {
+  if (!volume_tree_ || !volume_tree_->selectionModel()) return;
+  auto* sm = volume_tree_->selectionModel();
+  sm->blockSignals(true);
+  sm->clearSelection();
+  for (std::uint32_t vid : selected) {
+    const QModelIndex src = tree_model_->index_for_volume(vid);
+    if (src.isValid()) {
+      const QModelIndex p = tree_proxy_->mapFromSource(src);
+      if (p.isValid()) {
+        sm->select(p, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+      }
+    }
+  }
+  sm->blockSignals(false);
+}
+
+void MainWindow::sync_visibility_to_tree(const std::set<std::uint32_t>& hidden) {
+  if (tree_model_) tree_model_->set_hidden_volumes(hidden);
+}
+
+void MainWindow::update_properties_panel(const std::set<std::uint32_t>& selected) {
+  if (!props_panel_) return;
+  std::vector<api::VolumeSummary> vols;
+  for (const auto& v : snapshot_.volumes) {
+    if (selected.count(v.id) != 0) vols.push_back(v);
+  }
+  std::size_t adj = 0;
+  for (const auto& s : snapshot_.surfaces) {
+    if (selected.count(s.fwd_vol) != 0 || selected.count(s.rev_vol) != 0) ++adj;
+  }
+  props_panel_->set_selection(vols, adj, snapshot_.vol_mesh_sizes);
+}
+
+void MainWindow::update_surface_properties(std::uint32_t surface_id) {
+  if (!props_panel_) return;
+  if (surface_id == 0) { props_panel_->set_selection({}, 0); return; }
+  for (const auto& s : snapshot_.surfaces) {
+    if (s.id == surface_id) {
+      props_panel_->set_surface_selection(s, snapshot_.surf_mesh_sizes);
+      return;
+    }
+  }
+}
+
+void MainWindow::apply_tree_filter() {
+  if (tree_proxy_) tree_proxy_->invalidate();
+}
+
+void MainWindow::refresh_pipeline_cards() {
+  if (!snapshot_.volumes.empty()) {
+    std::size_t assigned = 0;
+    for (const auto& v : snapshot_.volumes) {
+      if (!v.material.empty()) ++assigned;
+    }
+    auto& ms = pipeline_state_[StepId::Materials];
+    ms.summary = std::to_string(assigned) + " / " +
+                 std::to_string(snapshot_.volumes.size()) + " volumes assigned";
+    if (ms.status != StepStatus::Stale) {
+      ms.status = (assigned == snapshot_.volumes.size()) ? StepStatus::Done : StepStatus::Warning;
+    }
+  }
+  for (std::size_t i = 0; i < step_cards_.size(); ++i) {
+    if (step_cards_[i]) step_cards_[i]->set_step_state(pipeline_state_.steps[i]);
+  }
+}
+
+void MainWindow::rebuild_override_chips() {
+  if (!override_chips_lay_ || !local_override_lbl_) return;
+  while (QLayoutItem* item = override_chips_lay_->takeAt(0)) {
+    if (QWidget* w = item->widget()) w->deleteLater();
+    delete item;
+  }
+  const std::size_t n =
+      snapshot_.vol_mesh_sizes.size() + snapshot_.surf_mesh_sizes.size();
+  local_override_lbl_->setText(
+      QString("%1 active override(s) — edit in Inspector").arg(n));
+
+  auto add_chip = [this](const QString& label, const QString& clear_cmd) {
+    auto* row = new QWidget(override_chips_box_);
+    auto* h = new QHBoxLayout(row);
+    h->setContentsMargins(2, 1, 2, 1);
+    h->setSpacing(4);
+    auto* lbl = new QLabel(label, row);
+    lbl->setProperty("role", "mono");
+    auto* del_btn = new QToolButton(row);
+    del_btn->setText("×");
+    del_btn->setToolTip("Remove this local mesh size override");
+    connect(del_btn, &QToolButton::clicked, this,
+            [this, clear_cmd] { execute_command(clear_cmd, false); });
+    h->addWidget(lbl, 1);
+    h->addWidget(del_btn);
+    override_chips_lay_->addWidget(row);
+  };
+  for (const auto& [vid, ov] : snapshot_.vol_mesh_sizes) {
+    add_chip(QString("Vol #%1: min=%2 max=%3").arg(vid).arg(ov.min_size).arg(ov.max_size),
+             QString("meshsize vol %1 0 0").arg(vid));
+  }
+  for (const auto& [sid, ov] : snapshot_.surf_mesh_sizes) {
+    add_chip(QString("Surf #%1: min=%2 max=%3").arg(sid).arg(ov.min_size).arg(ov.max_size),
+             QString("meshsize surf %1 0 0").arg(sid));
+  }
+}
+
+void MainWindow::run_from_step(StepId start_step) {
+  QStringList cmds;
+  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Heal) && snapshot_.has_geometry) {
+    cmds.append("heal");
+  }
+  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Imprint) && snapshot_.has_geometry) {
+    cmds.append("imprint");
+  }
+  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Facet) && snapshot_.has_geometry) {
+    cmds.append("facet");
+  }
+  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Verify)) {
+    cmds.append("verify");
+  }
+  if (!cmds.isEmpty()) enqueue_commands(cmds);
 }
 
 }  // namespace cad2dagmc::gui

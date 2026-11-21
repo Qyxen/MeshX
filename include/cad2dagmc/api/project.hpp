@@ -99,6 +99,9 @@ class Project {
   std::size_t assign_material(const std::vector<std::uint32_t>& volume_ids,
                               std::string_view material,
                               bool overwrite = true);
+  bool rename_volume(std::uint32_t volume_id, std::string_view new_name);
+  std::size_t set_surface_bc(const std::vector<std::uint32_t>& surface_ids,
+                             std::string_view kind);
   std::vector<std::uint32_t> unassigned_volumes() const;
   std::size_t assign_bc_by_plane(Vec3 point,
                                  Vec3 normal,
@@ -107,6 +110,7 @@ class Project {
   void enable_graveyard(double margin_fraction = 0.20,
                         double margin_abs = 0.0,
                         double thickness = 5.0);
+  void disable_graveyard();
 
   // Local per-volume / per-surface mesh size overrides (0 = inherit global)
   void set_volume_mesh_size(std::uint32_t volume_id, double min_size, double max_size);

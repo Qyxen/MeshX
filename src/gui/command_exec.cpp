@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/gui/command_exec.hpp"
 
+#include <QElapsedTimer>
 #include <QStatusBar>
 
 #include <memory>
@@ -13,13 +14,7 @@ namespace cad2dagmc::gui {
 namespace {
 
 // Single table-driven command registry (GUI-2.3 / I20).
-// Generates command_help_text(), known_command_names(), and is_mutating_command().
-struct CommandEntry {
-  const char* name;
-  const char* usage;
-  const char* summary;
-  bool mutates_project;
-};
+struct CommandEntry { const char* name; const char* usage; const char* summary; bool mutates_project; };
 
 constexpr CommandEntry kCommands[] = {
     {"import", "import <path>", "Import CAD/DAGMC/mesh (STEP/IGES/BREP/H5M/VTK/STL/OBJ/OFF/PLY)", true},
@@ -62,8 +57,7 @@ QStringList split_command_tokens(const QString& line) {
   for (int i = 0; i < line.size(); ++i) {
     const QChar ch = line[i];
     if (!quote.isNull()) {
-      if (ch == quote) quote = QChar();
-      else cur.append(ch);
+      if (ch == quote) quote = QChar(); else cur.append(ch);
       continue;
     }
     if (ch == '"' || ch == '\'') { quote = ch; in_token = true; continue; }
@@ -71,8 +65,7 @@ QStringList split_command_tokens(const QString& line) {
       if (in_token) { tokens.append(cur); cur.clear(); in_token = false; }
       continue;
     }
-    cur.append(ch);
-    in_token = true;
+    cur.append(ch); in_token = true;
   }
   if (in_token) tokens.append(cur);
   return tokens;
@@ -84,9 +77,7 @@ QString quote_command_arg(const QString& arg) {
 
 QString command_help_text() {
   QString out = "cad2dagmc> Commands:";
-  for (const auto& c : kCommands) {
-    out += QString("\n  %1  —  %2").arg(QString::fromLatin1(c.usage), -46).arg(c.summary);
-  }
+  for (const auto& c : kCommands) out += QString("\n  %1  —  %2").arg(QString::fromLatin1(c.usage), -46).arg(c.summary);
   return out;
 }
 
@@ -98,9 +89,7 @@ QStringList known_command_names() {
 
 bool is_mutating_command(const QString& cmd_name) {
   const QString low = cmd_name.toLower();
-  for (const auto& c : kCommands) {
-    if (low == QLatin1String(c.name)) return c.mutates_project;
-  }
+  for (const auto& c : kCommands) if (low == QLatin1String(c.name)) return c.mutates_project;
   return false;
 }
 
@@ -129,23 +118,12 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   if (cmd == "help") { finish_sync(true, command_help_text()); return; }
   if (cmd == "clear") { command_dock_->clear_console(); return; }
   if (cmd == "fit") { viewport_->fit_view(); finish_sync(true); return; }
-  if (cmd == "wireframe") {
-    const bool on = (toks.size() >= 2) ? (toks[1].toLower() == "on" || toks[1] == "1")
-                                       : !act_wire_->isChecked();
-    act_wire_->blockSignals(true);
-    act_wire_->setChecked(on);
-    act_wire_->blockSignals(false);
-    viewport_->set_wireframe(on);
-    finish_sync(true);
-    return;
-  }
-  if (cmd == "xray") {
-    const bool on = (toks.size() >= 2) ? (toks[1].toLower() == "on" || toks[1] == "1")
-                                       : !act_xray_->isChecked();
-    act_xray_->blockSignals(true);
-    act_xray_->setChecked(on);
-    act_xray_->blockSignals(false);
-    viewport_->set_xray(on);
+  if (cmd == "wireframe" || cmd == "xray") {
+    QAction* act = (cmd == "wireframe") ? act_wire_ : act_xray_;
+    const bool on = (toks.size() >= 2) ? (toks[1].toLower() == "on" || toks[1] == "1") : !act->isChecked();
+    act->blockSignals(true); act->setChecked(on); act->blockSignals(false);
+    if (cmd == "wireframe") viewport_->set_wireframe(on);
+    else viewport_->set_xray(on);
     finish_sync(true);
     return;
   }
@@ -164,10 +142,8 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   }
   if (cmd == "theme") {
     const QString t = (toks.size() >= 2) ? toks[1].toLower() : "";
-    if (t == "light") apply_theme(ThemeMode::Light);
-    else if (t == "dark") apply_theme(ThemeMode::Dark);
-    else { finish_sync(false, "Usage: theme <light|dark>"); return; }
-    finish_sync(true);
+    if (t == "light" || t == "dark") { apply_theme(t == "dark" ? ThemeMode::Dark : ThemeMode::Light); finish_sync(true); }
+    else finish_sync(false, "Usage: theme <light|dark>");
     return;
   }
   if (cmd == "colorby") {
@@ -191,15 +167,10 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     finish_sync(true);
     return;
   }
-  if (cmd == "grid") {
+  if (cmd == "grid" || cmd == "ortho") {
     const bool on = (toks.size() >= 2) ? (toks[1].toLower() == "on" || toks[1] == "1") : true;
-    viewport_->set_show_grid(on);
-    finish_sync(true);
-    return;
-  }
-  if (cmd == "ortho") {
-    const bool on = (toks.size() >= 2) ? (toks[1].toLower() == "on" || toks[1] == "1") : true;
-    viewport_->set_orthographic(on);
+    if (cmd == "grid") viewport_->set_show_grid(on);
+    else viewport_->set_orthographic(on);
     finish_sync(true);
     return;
   }
@@ -215,9 +186,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       auto hidden = app_state_.selection().hidden;
       for (int i = 1; i < toks.size(); ++i) hidden.insert(toks[i].toUInt());
       app_state_.set_hidden(hidden);
-    } else {
-      viewport_->hide_selected();
-    }
+    } else viewport_->hide_selected();
     finish_sync(true);
     return;
   }
@@ -227,18 +196,11 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     finish_sync(true);
     return;
   }
-  if (cmd == "show") {
-    app_state_.set_hidden({});
-    finish_sync(true);
-    return;
-  }
+  if (cmd == "show") { app_state_.set_hidden({}); finish_sync(true); return; }
   if (cmd == "volumes") {
-    const auto& vols = snapshot_.volumes;
-    QString out = QString("Volumes (%1):").arg(vols.size());
-    for (const auto& v : vols) {
-      out += QString("\n  #%1  %2  mat=%3  vol=%4")
-                 .arg(v.id)
-                 .arg(QString::fromStdString(v.name))
+    QString out = QString("Volumes (%1):").arg(snapshot_.volumes.size());
+    for (const auto& v : snapshot_.volumes) {
+      out += QString("\n  #%1  %2  mat=%3  vol=%4").arg(v.id).arg(QString::fromStdString(v.name))
                  .arg(v.material.empty() ? "<unassigned>" : QString::fromStdString(v.material))
                  .arg(v.volume, 0, 'g', 5);
     }
@@ -246,33 +208,26 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     return;
   }
   if (cmd == "surfaces") {
-    const auto& surfs = snapshot_.surfaces;
     int with_bc = 0;
-    for (const auto& s : surfs) {
-      if (!s.bc.empty()) ++with_bc;
-    }
+    for (const auto& s : snapshot_.surfaces) if (!s.bc.empty()) ++with_bc;
     finish_sync(true, QString("Surfaces: %1 total (%2 with boundary conditions)")
-                          .arg(surfs.size()).arg(with_bc));
+                          .arg(snapshot_.surfaces.size()).arg(with_bc));
     return;
   }
   if (cmd == "material") {
     if (toks.size() >= 4 && toks[1].toLower() == "id") {
       const std::uint32_t vid = toks[2].toUInt();
       const std::size_t n = project_.assign_material({vid}, toks[3].toStdString(), true);
-      mark_dirty();
-      refresh_snapshot();
-      refresh_volume_tree();
-      refresh_viewport_colors();
+      on_settings_changed(pipeline_state_, StepId::Materials);
+      mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
       finish_sync(n > 0, QString("Assigned '%1' to volume #%2.").arg(toks[3]).arg(vid));
       return;
     }
     if (toks.size() >= 3) {
       const std::size_t n = project_.assign_material_by_glob(
           toks[1].toStdString(), toks[2].toStdString(), true);
-      mark_dirty();
-      refresh_snapshot();
-      refresh_volume_tree();
-      refresh_viewport_colors();
+      on_settings_changed(pipeline_state_, StepId::Materials);
+      mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
       finish_sync(true, QString("Assigned '%1' to %2 volume(s).").arg(toks[2]).arg(n));
       return;
     }
@@ -284,9 +239,8 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       const Vec3 pt{toks[2].toDouble(), toks[3].toDouble(), toks[4].toDouble()};
       const Vec3 nm{toks[5].toDouble(), toks[6].toDouble(), toks[7].toDouble()};
       const std::size_t n = project_.assign_bc_by_plane(pt, nm, toks[8].toStdString());
-      mark_dirty();
-      refresh_snapshot();
-      refresh_viewport_colors();
+      on_settings_changed(pipeline_state_, StepId::Materials);
+      mark_dirty(); refresh_snapshot(); refresh_viewport_colors();
       finish_sync(true, QString("Assigned BC '%1' to %2 surface(s).").arg(toks[8]).arg(n));
       return;
     }
@@ -300,7 +254,8 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     project_.enable_graveyard(settings_.gy_margin, 0.0, settings_.gy_thickness);
     sync_widgets_from_settings();
     viewport_->set_graveyard_preview(true, settings_.gy_margin, settings_.gy_thickness);
-    mark_dirty();
+    on_settings_changed(pipeline_state_, StepId::Materials);
+    refresh_pipeline_cards(); mark_dirty();
     finish_sync(true, QString("Graveyard enabled (margin=%1, thickness=%2).")
                           .arg(settings_.gy_margin).arg(settings_.gy_thickness));
     return;
@@ -314,18 +269,21 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     if (toks.size() >= 2) settings_.heal_tol = toks[1].toDouble();
     sync_widgets_from_settings();
     const double tol = settings_.heal_tol;
+    on_step_started(pipeline_state_, StepId::Heal); refresh_pipeline_cards();
+    auto timer = std::make_shared<QElapsedTimer>(); timer->start();
     run_async_task(
         "Healing geometry...",
         [this, tol](ProgressSink, CancelToken) -> Status { return project_.heal(tol); },
-        [this, trimmed, from_console](bool ok, const QString& err) {
+        [this, trimmed, from_console, timer](bool ok, const QString& err) {
+          const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
           if (!ok) {
+            on_step_finished(pipeline_state_, StepId::Heal, false, secs, err.toStdString());
             command_dock_->log_error("Heal failed: " + err);
             if (!from_console) command_dock_->echo_command(trimmed, false);
             return;
           }
-          mark_dirty();
-          refresh_volume_tree();
-          command_dock_->log_info("Heal complete.");
+          on_step_finished(pipeline_state_, StepId::Heal, true, secs, "Geometry healed");
+          mark_dirty(); refresh_volume_tree(); command_dock_->log_info("Heal complete.");
           if (!from_console) command_dock_->echo_command(trimmed, true);
         });
     return;
@@ -336,19 +294,24 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     sync_widgets_from_settings();
     const double fuzzy = settings_.imprint_fuzzy;
     const std::string policy = settings_.overlaps;
+    on_step_started(pipeline_state_, StepId::Imprint); refresh_pipeline_cards();
+    auto timer = std::make_shared<QElapsedTimer>(); timer->start();
     run_async_task(
         "Imprinting & merging...",
         [this, fuzzy, policy](ProgressSink sink, CancelToken cancel) -> Status {
           return project_.imprint(fuzzy, policy, sink, cancel);
         },
-        [this, trimmed, from_console](bool ok, const QString& err) {
+        [this, trimmed, from_console, timer](bool ok, const QString& err) {
+          const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
           if (!ok) {
+            on_step_finished(pipeline_state_, StepId::Imprint, false, secs, err.toStdString());
             command_dock_->log_error("Imprint failed: " + err);
             if (!from_console) command_dock_->echo_command(trimmed, false);
             return;
           }
-          mark_dirty();
-          refresh_volume_tree();
+          on_step_finished(pipeline_state_, StepId::Imprint, true, secs,
+                           std::to_string(snapshot_.surfaces.size()) + " surfaces merged");
+          mark_dirty(); refresh_volume_tree();
           command_dock_->log_info(QString("Imprint & merge complete (%1 surfaces).")
                                       .arg(snapshot_.surfaces.size()));
           if (!from_console) command_dock_->echo_command(trimmed, true);
@@ -359,6 +322,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   if (cmd == "meshsize") {
     if (toks.size() >= 2 && toks[1].toLower() == "clear") {
       project_.clear_mesh_size_overrides();
+      on_settings_changed(pipeline_state_, StepId::Facet);
       mark_dirty();
       refresh_snapshot();
       finish_sync(true, "Cleared all local mesh size overrides.");
@@ -370,6 +334,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       const double mx = toks[4].toDouble();
       if (toks[1].toLower() == "vol") project_.set_volume_mesh_size(id, mn, mx);
       else project_.set_surface_mesh_size(id, mn, mx);
+      on_settings_changed(pipeline_state_, StepId::Facet);
       mark_dirty();
       refresh_snapshot();
       finish_sync(true, QString("Set local mesh size on %1 #%2 (min=%3, max=%4).")
@@ -380,6 +345,8 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       settings_.min_size = toks[1].toDouble();
       settings_.max_size = toks[2].toDouble();
       sync_widgets_from_settings();
+      on_settings_changed(pipeline_state_, StepId::Facet);
+      refresh_pipeline_cards();
       mark_dirty();
       finish_sync(true, QString("Set global mesh size (min=%1, max=%2).")
                             .arg(settings_.min_size).arg(settings_.max_size));
@@ -389,6 +356,8 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     return;
   }
   if (cmd == "facet") {
+    const bool is_prev = next_facet_is_preview_;
+    next_facet_is_preview_ = false;
     if (toks.size() >= 2) settings_.deflection = toks[1].toDouble();
     if (toks.size() >= 3) settings_.angular_deg = toks[2].toDouble();
     if (toks.size() >= 4) settings_.min_size = toks[3].toDouble();
@@ -398,19 +367,29 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     const double ang = settings_.angular_deg;
     const double mn = settings_.min_size;
     const double mx = settings_.max_size;
+    on_step_started(pipeline_state_, StepId::Facet);
+    refresh_pipeline_cards();
+    auto timer = std::make_shared<QElapsedTimer>();
+    timer->start();
     run_async_task(
-        "Faceting geometry...",
+        is_prev ? "Generating 3D preview mesh..." : "Faceting geometry...",
         [this, defl, ang, mn, mx](ProgressSink sink, CancelToken cancel) -> Status {
           return project_.facet(defl, ang, sink, cancel, mn, mx);
         },
-        [this, trimmed, from_console](bool ok, const QString& err) {
+        [this, trimmed, from_console, is_prev, timer](bool ok, const QString& err) {
+          const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
           if (!ok) {
+            on_step_finished(pipeline_state_, StepId::Facet, false, secs, err.toStdString());
             command_dock_->log_error("Facet failed: " + err);
             if (!from_console) command_dock_->echo_command(trimmed, false);
             return;
           }
+          on_step_finished(pipeline_state_, StepId::Facet, true, secs,
+                           std::to_string(snapshot_.triangle_count) +
+                               (is_prev ? " tris (preview)" : " triangles"),
+                           /*warning=*/false, /*is_preview=*/is_prev);
           mark_dirty();
-          refresh_viewport(/*fit_camera=*/false);
+          refresh_viewport(/*fit_camera=*/is_prev);
           command_dock_->log_info(QString("Faceting complete (%1 triangles).")
                                       .arg(snapshot_.triangle_count));
           if (!from_console) command_dock_->echo_command(trimmed, true);
@@ -424,6 +403,10 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       sync_widgets_from_settings();
     }
     const std::size_t rays = settings_.ray_samples;
+    on_step_started(pipeline_state_, StepId::Verify);
+    refresh_pipeline_cards();
+    auto timer = std::make_shared<QElapsedTimer>();
+    timer->start();
     auto summary_holder = std::make_shared<api::VerifySummary>();
     run_async_task(
         "Verifying DAGMC model...",
@@ -435,22 +418,30 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
           *summary_holder = std::move(res.value());
           return Status::ok();
         },
-        [this, trimmed, from_console, summary_holder](bool ok, const QString& err) {
+        [this, trimmed, from_console, summary_holder, timer](bool ok, const QString& err) {
+          const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
           if (!ok) {
+            on_step_finished(pipeline_state_, StepId::Verify, false, secs, err.toStdString());
             command_dock_->log_error("Verify failed: " + err);
             if (!from_console) command_dock_->echo_command(trimmed, false);
             return;
           }
           int errs = 0;
           int warns = 0;
+          issue_entities_.clear();
           for (const auto& d : summary_holder->issues) {
+            if (d.entity_id != 0) issue_entities_.insert(d.entity_id);
             if (d.severity == "error") ++errs;
             else ++warns;
           }
           problem_errors_ = errs;
           problem_warnings_ = warns;
           watertight_state_ = summary_holder->watertight ? 1 : 0;
+          on_step_finished(pipeline_state_, StepId::Verify, true, secs,
+                           summary_holder->watertight ? "Watertight: YES" : "Issues found",
+                           /*warning=*/!summary_holder->watertight);
           update_status_badges();
+          refresh_volume_tree();
           refresh_viewport(/*fit_camera=*/false);
           command_dock_->set_verify_summary(*summary_holder);
           command_dock_->log_info(QString::fromStdString(summary_holder->text_report));
@@ -468,17 +459,24 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   if (cmd == "export") {
     if (toks.size() < 2) { finish_sync(false, "Usage: export <path.h5m>"); return; }
     const QString path = toks[1];
+    on_step_started(pipeline_state_, StepId::Export);
+    refresh_pipeline_cards();
+    auto timer = std::make_shared<QElapsedTimer>();
+    timer->start();
     run_async_task(
         "Exporting " + path + "...",
         [this, p = path.toStdString()](ProgressSink, CancelToken) -> Status {
           return project_.export_dagmc(p);
         },
-        [this, trimmed, from_console, path](bool ok, const QString& err) {
+        [this, trimmed, from_console, path, timer](bool ok, const QString& err) {
+          const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
           if (!ok) {
+            on_step_finished(pipeline_state_, StepId::Export, false, secs, err.toStdString());
             command_dock_->log_error("Export failed: " + err);
             if (!from_console) command_dock_->echo_command(trimmed, false);
             return;
           }
+          on_step_finished(pipeline_state_, StepId::Export, true, secs, path.toStdString());
           command_dock_->log_info("Exported DAGMC file: " + path);
           if (toast_) toast_->show_message("Exported " + path, false);
           statusBar()->showMessage("Exported " + path, 4000);

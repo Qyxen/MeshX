@@ -81,6 +81,10 @@ def main() -> int:
                         errors.append(
                             f"{rel}:{lineno}: hardcoded hex color literal outside design_tokens.cpp"
                         )
+                    if "QInputDialog" in line:
+                        errors.append(
+                            f"{rel}:{lineno}: QInputDialog forbidden in GUI (use Inspector / MaterialsPanel)"
+                        )
 
     if errors:
         print("Hygiene check FAILED:", file=sys.stderr)

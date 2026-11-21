@@ -167,8 +167,10 @@ if(CAD2DAGMC_WITH_GUI)
     include/cad2dagmc/gui/icons.hpp
     include/cad2dagmc/gui/theme.hpp
     include/cad2dagmc/gui/ui_components.hpp
+    include/cad2dagmc/gui/pipeline_state.hpp
     include/cad2dagmc/gui/pipeline_worker.hpp
     include/cad2dagmc/gui/project_snapshot.hpp
+    include/cad2dagmc/gui/project_tree_model.hpp
     include/cad2dagmc/gui/collapsible_card.hpp
     include/cad2dagmc/gui/diagnostics_panel.hpp
     include/cad2dagmc/gui/materials_panel.hpp
@@ -184,6 +186,7 @@ if(CAD2DAGMC_WITH_GUI)
     src/gui/icons.cpp
     src/gui/theme.cpp
     src/gui/ui_components.cpp
+    src/gui/project_tree_model.cpp
     src/gui/diagnostics_panel.cpp
     src/gui/materials_panel.cpp
     src/gui/properties_panel.cpp

@@ -6,9 +6,9 @@
 #include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QInputDialog>
 #include <QLabel>
 #include <QMessageBox>
 #include <QMimeData>
@@ -42,7 +42,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   setup_docks();
   setup_status_bar();
 
-  // Single source of truth for selection and visibility (GUI-2.1)
+  // Single source of truth for selection and visibility (GUI-2.1, GUI-3.4)
   connect(&app_state_, &AppState::selection_changed, this,
           [this](const SelectionState& sel) {
             if (!sel.surfaces.empty()) {
@@ -82,20 +82,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   connect(viewport_, &ViewportWidget::assign_material_requested, this,
           [this](const std::set<std::uint32_t>& ids) {
             if (ids.empty() || worker_) return;
-            bool ok = false;
-            const QString mat = QInputDialog::getText(
-                this, "Assign Material",
-                QString("Material for %1 selected volume(s) (<=27 chars):").arg(ids.size()),
-                QLineEdit::Normal, "", &ok).trimmed();
-            if (!ok || mat.isEmpty() || mat.toUtf8().size() > 27) return;
-            std::vector<std::uint32_t> vec(ids.begin(), ids.end());
-            project_.assign_material(vec, mat.toStdString(), true);
-            mark_dirty();
-            refresh_snapshot();
-            refresh_volume_tree();
-            refresh_viewport_colors();
-            update_properties_panel(ids);
-            command_dock_->echo_command("material selected " + quote_command_arg(mat));
+            app_state_.select_volumes(ids);
+            if (pipe_dock_) pipe_dock_->show();
+            if (props_panel_) props_panel_->setFocus();
           });
 
   QSettings settings("cad2dagmc", "cad2dagmc-gui");
@@ -109,6 +98,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   } else {
     reset_workspace_layout();
   }
+  refresh_pipeline_cards();
   update_status_badges();
   statusBar()->showMessage(
       "Ready — drop a CAD/H5M/VTK/STL file, click Import (Ctrl+I), or press F12 for Console");
@@ -150,12 +140,9 @@ void MainWindow::refresh_snapshot() {
   snapshot_.triangle_count =
       snapshot_.has_facets ? project_.mesh_buffer().triangles.size() : 0;
   ++snapshot_.revision;
-  if (local_override_lbl_) {
-    const std::size_t n =
-        snapshot_.vol_mesh_sizes.size() + snapshot_.surf_mesh_sizes.size();
-    local_override_lbl_->setText(
-        QString("%1 active override(s) — edit in Inspector").arg(n));
-  }
+  if (props_panel_) props_panel_->set_project_summary(snapshot_);
+  rebuild_override_chips();
+  refresh_pipeline_cards();
   update_status_badges();
 }
 
@@ -211,6 +198,7 @@ void MainWindow::run_async_task(const QString& label,
             set_busy(false);
             refresh_snapshot();
             on_done(ok, err);
+            refresh_pipeline_cards();
             if (ok) run_next_queued_command();
             else pending_commands_.clear();
           });
@@ -236,27 +224,43 @@ void MainWindow::open_cad_file(const QString& path) {
   last_import_path_ = path;
   add_recent_file(path);
   const QString cmd = "import " + quote_command_arg(path);
+  on_step_started(pipeline_state_, StepId::Import);
+  refresh_pipeline_cards();
+  auto timer = std::make_shared<QElapsedTimer>();
+  timer->start();
   run_async_task(
       "Importing " + path + "...",
       [this, p = path.toStdString()](ProgressSink, CancelToken) -> Status {
         return project_.import_cad(p);
       },
-      [this, path, cmd](bool ok, const QString& err) {
+      [this, path, cmd, timer](bool ok, const QString& err) {
+        const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
         if (!ok) {
+          on_step_finished(pipeline_state_, StepId::Import, false, secs, err.toStdString());
           command_dock_->log_error("Import failed: " + err);
           command_dock_->echo_command(cmd, false);
           return;
         }
         project_.assign_from_cad_names();
         watertight_state_ = -1;
+        issue_entities_.clear();
         mark_dirty();
         refresh_snapshot();
+        on_step_finished(pipeline_state_, StepId::Import, true, secs,
+                         std::to_string(snapshot_.volumes.size()) + " volume(s), " +
+                             std::to_string(snapshot_.surfaces.size()) + " surface(s)");
         refresh_volume_tree();
         command_dock_->echo_command(cmd, true);
         command_dock_->log_info(QString("Imported %1 (%2 volumes)")
                                     .arg(path).arg(snapshot_.volumes.size()));
-        if (snapshot_.has_geometry) pending_commands_.prepend("facet");
-        else refresh_viewport(/*fit_camera=*/true);
+        if (snapshot_.has_geometry) {
+          next_facet_is_preview_ = true;
+          pending_commands_.prepend("facet");
+        } else {
+          on_step_finished(pipeline_state_, StepId::Facet, true, 0.0,
+                           std::to_string(snapshot_.triangle_count) + " tris (mesh)", false, false);
+          refresh_viewport(/*fit_camera=*/true);
+        }
       });
 }
 
