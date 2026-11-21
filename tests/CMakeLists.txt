@@ -12,6 +12,11 @@ target_link_libraries(test_import_heal
   PRIVATE cad2dagmc::facet TKPrim TKSTEP TKIGES TKXSBase TKBRep TKMath TKernel cad2dagmc_warnings
 )
 
+add_executable(test_imprint unit/test_imprint.cpp)
+target_link_libraries(test_imprint
+  PRIVATE cad2dagmc::geom TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
+)
+
 add_executable(test_phase1_spike unit/test_phase1_spike.cpp)
 target_link_libraries(test_phase1_spike
   PRIVATE cad2dagmc::facet cad2dagmc::dagmc TKPrim TKBO TKBool TKTopAlgo TKBRep TKMath TKernel cad2dagmc_warnings
@@ -24,6 +29,8 @@ if(Catch2_FOUND)
   target_compile_definitions(test_geom PRIVATE CAD2DAGMC_USE_CATCH2=1)
   target_link_libraries(test_import_heal PRIVATE Catch2::Catch2WithMain)
   target_compile_definitions(test_import_heal PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_link_libraries(test_imprint PRIVATE Catch2::Catch2WithMain)
+  target_compile_definitions(test_imprint PRIVATE CAD2DAGMC_USE_CATCH2=1)
   target_link_libraries(test_phase1_spike PRIVATE Catch2::Catch2WithMain)
   target_compile_definitions(test_phase1_spike PRIVATE CAD2DAGMC_USE_CATCH2=1)
 endif()
@@ -31,4 +38,5 @@ endif()
 add_test(NAME core_tests COMMAND test_core)
 add_test(NAME geom_tests COMMAND test_geom)
 add_test(NAME import_heal_tests COMMAND test_import_heal)
+add_test(NAME imprint_tests COMMAND test_imprint)
 add_test(NAME phase1_spike_tests COMMAND test_phase1_spike)

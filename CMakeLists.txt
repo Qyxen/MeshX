@@ -58,20 +58,21 @@ target_include_directories(cad2dagmc_core PUBLIC
 )
 target_link_libraries(cad2dagmc_core PRIVATE cad2dagmc_warnings)
 
-# OCCT-first geometry model, import, healing, queries, and persistence
+# OCCT-first geometry model, import, healing, imprint, queries, and persistence
 add_library(cad2dagmc_geom STATIC
   src/geom/model.cpp
   src/geom/queries.cpp
   src/geom/persistence.cpp
   src/geom/cad_import.cpp
   src/geom/healer.cpp
+  src/geom/imprint.cpp
 )
 add_library(cad2dagmc::geom ALIAS cad2dagmc_geom)
 target_include_directories(cad2dagmc_geom SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
 target_link_libraries(cad2dagmc_geom
   PUBLIC cad2dagmc::core
   PRIVATE
-    TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKGeomAlgo TKTopAlgo TKShHealing
+    TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKGeomAlgo TKTopAlgo TKBO TKBool TKShHealing
     TKCDF TKLCAF TKCAF TKXCAF TKXSBase TKSTEPBase TKSTEPAttr TKSTEP209 TKSTEP
     TKXDESTEP TKIGES TKXDEIGES
     cad2dagmc_warnings
