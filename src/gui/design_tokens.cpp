@@ -25,14 +25,14 @@ double relative_luminance(const QColor& col) {
 
 const Tokens& light_tokens() {
   static const Tokens kLight = {
-      "#EEF1F6",  // bg_base
+      "#EFEFEF",  // bg_base (Cubit-style clean neutral light window grey)
       "#FFFFFF",  // bg_surface
-      "#F3F6FA",  // bg_elevated
+      "#F5F6F8",  // bg_elevated
       "#E5EBF3",  // bg_hover
       "#D8E1EE",  // bg_pressed
-      "#F8FAFC",  // alt_row
-      "#B4C2D4",  // border_subtle (crisp, well-defined panel/input lines)
-      "#7C8EA6",  // border_strong (clear structural borders & dividers)
+      "#F9FAFB",  // alt_row
+      "#C8CDD6",  // border_subtle (crisp thin Cubit hairline border)
+      "#AEB5C0",  // border_strong (clean medium-silver structural line)
       "#2563EB",  // focus_ring
       "#0F172A",  // text_primary   (17.9:1 on bg_surface)
       "#475569",  // text_muted     (7.5:1 on bg_surface, 6.4:1 on bg_base)
@@ -73,8 +73,8 @@ const Tokens& dark_tokens() {
       "#2E3546",  // bg_hover
       "#384056",  // bg_pressed
       "#202532",  // alt_row
-      "#38465E",  // border_subtle
-      "#637694",  // border_strong
+      "#2E3544",  // border_subtle (clean subtle hairline in dark mode)
+      "#475266",  // border_strong (clean medium hairline)
       "#60A5FA",  // focus_ring
       "#F1F5F9",  // text_primary   (14.5:1 on bg_surface)
       "#94A3B8",  // text_muted     (5.9:1 on bg_surface, 6.7:1 on bg_base)

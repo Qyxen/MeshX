@@ -4,12 +4,13 @@ QMainWindow {
   color: @text_primary@;
 }
 QMainWindow::separator {
-  background-color: @border_strong@;
-  width: 2px;
-  height: 2px;
+  background-color: @bg_base@;
+  width: 4px;
+  height: 4px;
 }
 QDockWidget {
-  border: 1px solid @border_strong@;
+  border: 1px solid @border_subtle@;
+  background-color: @bg_surface@;
 }
 QWidget {
   color: @text_primary@;
@@ -48,9 +49,9 @@ QCheckBox::indicator:checked {
 }
 
 QMenuBar {
-  background-color: @bg_surface@;
-  border-bottom: 1px solid @border_strong@;
-  padding: 2px 8px;
+  background-color: @bg_base@;
+  border-bottom: 1px solid @border_subtle@;
+  padding: 2px 6px;
 }
 QMenuBar::item {
   padding: 4px 9px;
@@ -81,21 +82,35 @@ QMenu::separator {
 }
 
 QToolBar {
-  background-color: @bg_surface@;
-  border-bottom: 1px solid @border_strong@;
-  spacing: 6px;
-  padding: 4px 10px;
+  background-color: @bg_base@;
+  border-bottom: 1px solid @border_subtle@;
+  spacing: 3px;
+  padding: 3px 8px;
 }
 QToolBar::separator {
-  background-color: @border_strong@;
+  background-color: @border_subtle@;
   width: 1px;
-  margin: 4px 4px;
+  margin: 4px 5px;
+}
+QToolBar QToolButton {
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 3px 5px;
+}
+QToolBar QToolButton:hover {
+  background-color: @bg_hover@;
+  border: 1px solid @border_strong@;
+}
+QToolBar QToolButton:checked {
+  background-color: @accent_subtle@;
+  border: 1px solid @focus_ring@;
 }
 QToolButton {
   background-color: @bg_elevated@;
   border: 1px solid @border_subtle@;
-  border-radius: 6px;
-  padding: 4px 7px;
+  border-radius: 4px;
+  padding: 3px 7px;
   color: @text_primary@;
   font-weight: normal;
 }
@@ -143,18 +158,19 @@ QTabWidget#RibbonTabs::pane {
 
 QFrame#DockTitleBar {
   background-color: @bg_elevated@;
-  border: 1px solid @border_strong@;
+  border: none;
+  border-bottom: 1px solid @border_subtle@;
 }
 QFrame#StepCard {
   background-color: @bg_surface@;
-  border: 1px solid @border_strong@;
-  border-radius: 7px;
+  border: 1px solid @border_subtle@;
+  border-radius: 4px;
 }
 QFrame#StepCardHeader {
   background-color: @bg_elevated@;
-  border-bottom: 1px solid @border_strong@;
-  border-top-left-radius: 6px;
-  border-top-right-radius: 6px;
+  border-bottom: 1px solid @border_subtle@;
+  border-top-left-radius: 3px;
+  border-top-right-radius: 3px;
 }
 QPushButton#StepCardToggle {
   background: transparent;
@@ -191,11 +207,14 @@ QGroupBox::title {
 QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox, QPlainTextEdit, QTreeView, QTreeWidget, QTableView, QTableWidget, QListWidget {
   background-color: @bg_surface@;
   border: 1px solid @border_subtle@;
-  border-radius: 5px;
+  border-radius: 3px;
   padding: 3px 6px;
   color: @text_primary@;
   selection-background-color: @accent_primary@;
   selection-color: @text_on_accent@;
+}
+QTabWidget::pane QPlainTextEdit, QTabWidget::pane QTreeView, QTabWidget::pane QTableWidget, QTabWidget::pane QListWidget {
+  border: none;
 }
 QTreeView, QTreeWidget, QTableView, QTableWidget, QListWidget {
   alternate-background-color: @alt_row@;
@@ -212,8 +231,8 @@ QComboBox::drop-down {
 QPushButton {
   background-color: @bg_elevated@;
   border: 1px solid @border_subtle@;
-  border-radius: 6px;
-  padding: 5px 12px;
+  border-radius: 4px;
+  padding: 4px 10px;
   color: @text_primary@;
   font-weight: normal;
 }
@@ -238,17 +257,17 @@ QPushButton[primary="true"]:hover {
 }
 
 QTabWidget::pane {
-  border: 1px solid @border_strong@;
-  border-radius: 5px;
+  border: 1px solid @border_subtle@;
+  border-radius: 3px;
   background-color: @bg_surface@;
 }
 QTabBar::tab {
   background-color: @bg_elevated@;
   border: 1px solid @border_subtle@;
-  padding: 5px 13px;
+  padding: 4px 11px;
   margin-right: 2px;
-  border-top-left-radius: 5px;
-  border-top-right-radius: 5px;
+  border-top-left-radius: 3px;
+  border-top-right-radius: 3px;
   color: @text_muted@;
   font-weight: normal;
 }
@@ -258,17 +277,17 @@ QTabBar::tab:hover {
 }
 QTabBar::tab:selected {
   background-color: @bg_surface@;
-  color: @status_info@;
+  color: @text_primary@;
   font-weight: normal;
   border-top: 2px solid @focus_ring@;
   border-bottom-color: @bg_surface@;
 }
 QTabWidget[south="true"] QTabBar::tab {
-  padding: 4px 8px;
+  padding: 3px 8px;
   border-top-left-radius: 0px;
   border-top-right-radius: 0px;
-  border-bottom-left-radius: 5px;
-  border-bottom-right-radius: 5px;
+  border-bottom-left-radius: 3px;
+  border-bottom-right-radius: 3px;
 }
 QTabWidget[south="true"] QToolButton {
   padding: 1px 6px;
@@ -282,15 +301,15 @@ QHeaderView::section {
   background-color: @bg_elevated@;
   border: none;
   border-right: 1px solid @border_subtle@;
-  border-bottom: 1px solid @border_strong@;
-  padding: 5px 7px;
+  border-bottom: 1px solid @border_subtle@;
+  padding: 4px 7px;
   font-weight: normal;
   color: @text_muted@;
 }
 QSplitter::handle {
-  background-color: @border_strong@;
-  height: 2px;
-  width: 2px;
+  background-color: @bg_base@;
+  height: 4px;
+  width: 4px;
 }
 QScrollArea {
   border: none;
@@ -325,8 +344,8 @@ QScrollBar::handle:horizontal {
   min-width: 24px;
 }
 QStatusBar {
-  background-color: @bg_surface@;
-  border-top: 1px solid @border_strong@;
+  background-color: @bg_base@;
+  border-top: 1px solid @border_subtle@;
   color: @text_muted@;
 }
 QProgressBar {

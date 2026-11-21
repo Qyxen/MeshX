@@ -103,7 +103,7 @@ ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
 void ViewportHud::set_dark_theme(bool dark) {
   const Tokens& t = tokens_for(dark ? ThemeMode::Dark : ThemeMode::Light);
   setStyleSheet(QString("QFrame#ViewportHud { background-color: %1;"
-                        " border: 1px solid %2; border-radius: 9px; }")
+                        " border: 1px solid %2; border-radius: 6px; }")
                     .arg(t.bg_surface, t.border_strong));
 }
 
@@ -260,7 +260,7 @@ WelcomeOverlay::WelcomeOverlay(QWidget* parent) : QFrame(parent) {
 void WelcomeOverlay::set_dark_theme(bool dark) {
   const Tokens& t = tokens_for(dark ? ThemeMode::Dark : ThemeMode::Light);
   setStyleSheet(QString("QFrame#ViewportHud { background-color: %1;"
-                        " border: 1px solid %2; border-radius: 12px; }")
+                        " border: 1px solid %2; border-radius: 6px; }")
                     .arg(t.bg_surface, t.border_strong));
 }
 
