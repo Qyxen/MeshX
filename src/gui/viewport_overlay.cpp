@@ -185,12 +185,28 @@ void paint_viewport_overlays(QPainter& p,
   draw_stats_pill(p, size, stats);
 
   if (stats.triangles == 0) {
-    QFont f = p.font();
-    f.setPointSize(11);
-    p.setFont(f);
+    const int cw = 420;
+    const int ch = 82;
+    const QRect card((size.width() - cw) / 2, (size.height() - ch) / 2, cw, ch);
+    p.setBrush(stats.dark_theme ? QColor(24, 28, 36, 210) : QColor(255, 255, 255, 228));
+    p.setPen(QPen(stats.dark_theme ? QColor("#363E4E") : QColor("#CBD5E1"), 1.0));
+    p.drawRoundedRect(card, 12, 12);
+
+    QFont title_f = p.font();
+    title_f.setPointSize(12);
+    title_f.setBold(true);
+    p.setFont(title_f);
+    p.setPen(stats.dark_theme ? QColor("#F1F5F9") : QColor("#0F172A"));
+    p.drawText(QRect(card.left(), card.top() + 14, cw, 24), Qt::AlignCenter,
+               "cad2dagmc — 3D Workspace");
+
+    QFont sub_f = p.font();
+    sub_f.setPointSize(9);
+    sub_f.setBold(false);
+    p.setFont(sub_f);
     p.setPen(stats.dark_theme ? QColor("#94A3B8") : QColor("#64748B"));
-    p.drawText(QRect(0, 0, size.width(), size.height()), Qt::AlignCenter,
-               "Drop a STEP / IGES / BREP / STL file here or click Import");
+    p.drawText(QRect(card.left() + 12, card.top() + 42, cw - 24, 26), Qt::AlignCenter,
+               "Drop a STEP, IGES, BREP, H5M, VTK, or STL file here — or click Import");
   }
 }
 

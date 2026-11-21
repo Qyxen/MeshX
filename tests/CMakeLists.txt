@@ -99,3 +99,12 @@ if(Python3_FOUND)
     ENVIRONMENT "CAD2DAGMC_LIB=$<TARGET_FILE:cad2dagmc_c>"
   )
 endif()
+
+if(CAD2DAGMC_WITH_GUI)
+  add_executable(test_gui_widgets gui/test_gui_widgets.cpp)
+  target_link_libraries(test_gui_widgets PRIVATE cad2dagmc_gui_lib cad2dagmc_warnings)
+  add_test(NAME gui_widget_tests COMMAND test_gui_widgets)
+  set_tests_properties(gui_widget_tests PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+  )
+endif()

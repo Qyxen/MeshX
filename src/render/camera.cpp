@@ -21,6 +21,11 @@ void OrbitCamera::fit_bbox(const BBox& box) {
   distance_ = static_cast<float>(diag * 1.4);
 }
 
+void OrbitCamera::focus_point(const Vec3& pt, float radius) {
+  target_ = pt;
+  distance_ = std::clamp(radius * 2.5f, 1e-2f, 1e6f);
+}
+
 void OrbitCamera::orbit(float dx_pixels, float dy_pixels) {
   yaw_rad_ -= dx_pixels * 0.008f;
   pitch_rad_ = std::clamp(pitch_rad_ + dy_pixels * 0.008f, -1.50f, 1.50f);
@@ -38,6 +43,14 @@ void OrbitCamera::pan(float dx_pixels, float dy_pixels) {
 void OrbitCamera::zoom(float wheel_steps) {
   const float factor = std::pow(0.88f, wheel_steps);
   distance_ = std::clamp(distance_ * factor, 1e-3f, 1e6f);
+}
+
+void OrbitCamera::zoom_towards(float wheel_steps, const Vec3& anchor) {
+  const float factor = std::pow(0.88f, wheel_steps);
+  const float new_dist = std::clamp(distance_ * factor, 1e-3f, 1e6f);
+  const double scale = static_cast<double>(new_dist) / std::max(1e-6f, distance_);
+  target_ = anchor + (target_ - anchor) * scale;
+  distance_ = new_dist;
 }
 
 void OrbitCamera::set_standard_view(float yaw_deg, float pitch_deg) {

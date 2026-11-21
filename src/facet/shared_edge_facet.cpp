@@ -4,6 +4,7 @@
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
+#include <IMeshTools_Parameters.hxx>
 #include <Poly_PolygonOnTriangulation.hxx>
 #include <Poly_Triangulation.hxx>
 #include <TopExp.hxx>
@@ -70,8 +71,15 @@ Result<SharedEdgeFacetOutput> facet_occt_shared_edge(
 
   BRepTools::Clean(shape);
   const double ang_rad = params.angular_deflection_deg * (kPi / 180.0);
-  BRepMesh_IncrementalMesh mesher(shape, params.linear_deflection,
-                                  params.relative, ang_rad, params.parallel);
+  IMeshTools_Parameters imesh;
+  imesh.Deflection = params.linear_deflection;
+  imesh.Angle = ang_rad;
+  imesh.Relative = params.relative;
+  imesh.InParallel = params.parallel;
+  if (params.min_mesh_size > 0.0) {
+    imesh.MinSize = params.min_mesh_size;
+  }
+  BRepMesh_IncrementalMesh mesher(shape, imesh);
   (void)mesher;
 
   TopTools_IndexedMapOfShape solid_map;

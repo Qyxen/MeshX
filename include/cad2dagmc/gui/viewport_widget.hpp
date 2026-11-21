@@ -46,6 +46,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
                  const std::vector<api::SurfaceSummary>& surfaces);
 
   void fit_view();
+  void focus_point(const Vec3& pt);
   void set_render_mode(RenderMode mode);
   void set_color_by(ColorByMode mode);
   void set_clip_plane(ClipAxis axis, float normalized_pos);
@@ -87,6 +88,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void rebuild_mesh_vertices();
   void upload_buffers();
   void layout_hud();
+  bool screen_ray(const QPoint& pos, Vec3& origin, Vec3& dir) const;
   PickResult pick_at(const QPoint& pos) const;
   std::array<double, 4> active_clip_plane() const;
   void show_context_menu(const QPoint& global_pos);

@@ -167,6 +167,12 @@ void ViewportWidget::fit_view() {
   update();
 }
 
+void ViewportWidget::focus_point(const Vec3& pt) {
+  const float r = mesh_bbox_.empty() ? 5.0f : static_cast<float>(mesh_bbox_.diagonal() * 0.2);
+  camera_.focus_point(pt, r);
+  update();
+}
+
 void ViewportWidget::set_render_mode(RenderMode mode) {
   render_mode_ = mode;
   hud_->set_render_index(static_cast<int>(mode));

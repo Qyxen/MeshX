@@ -39,6 +39,27 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   form->addRow("Volume:", vol_lbl_);
   form->addRow("Size (XYZ):", bbox_lbl_);
   form->addRow("Surfaces:", surf_lbl_);
+
+  auto* mesh_row = new QHBoxLayout();
+  mesh_row->setContentsMargins(0, 0, 0, 0);
+  mesh_row->setSpacing(4);
+  local_min_ = new QDoubleSpinBox(this);
+  local_min_->setDecimals(4);
+  local_min_->setRange(0.0, 1e5);
+  local_min_->setPrefix("min:");
+  local_min_->setEnabled(false);
+  local_max_ = new QDoubleSpinBox(this);
+  local_max_->setDecimals(4);
+  local_max_->setRange(0.0, 1e5);
+  local_max_->setPrefix("max:");
+  local_max_->setEnabled(false);
+  local_mesh_btn_ = new QPushButton("Set", this);
+  local_mesh_btn_->setEnabled(false);
+  mesh_row->addWidget(local_min_, 1);
+  mesh_row->addWidget(local_max_, 1);
+  mesh_row->addWidget(local_mesh_btn_);
+  form->addRow("Local Mesh:", mesh_row);
+
   root->addLayout(form);
   root->addStretch();
 
@@ -50,11 +71,17 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   };
   connect(apply_btn_, &QPushButton::clicked, this, emit_assign);
   connect(mat_edit_, &QLineEdit::returnPressed, this, emit_assign);
+  connect(local_mesh_btn_, &QPushButton::clicked, this, [this] {
+    if (!current_ids_.empty()) {
+      emit local_mesh_size_requested(current_ids_, local_min_->value(), local_max_->value());
+    }
+  });
 }
 
 void PropertiesPanel::set_selection(
     const std::vector<api::VolumeSummary>& selected_volumes,
-    std::size_t adjacent_surfaces) {
+    std::size_t adjacent_surfaces,
+    const std::map<std::uint32_t, api::MeshSizeOverride>& overrides) {
   current_ids_.clear();
   for (const auto& v : selected_volumes) current_ids_.push_back(v.id);
 
@@ -67,11 +94,19 @@ void PropertiesPanel::set_selection(
     mat_edit_->clear();
     mat_edit_->setEnabled(false);
     apply_btn_->setEnabled(false);
+    local_min_->setValue(0.0);
+    local_max_->setValue(0.0);
+    local_min_->setEnabled(false);
+    local_max_->setEnabled(false);
+    local_mesh_btn_->setEnabled(false);
     return;
   }
 
   mat_edit_->setEnabled(true);
   apply_btn_->setEnabled(true);
+  local_min_->setEnabled(true);
+  local_max_->setEnabled(true);
+  local_mesh_btn_->setEnabled(true);
 
   if (selected_volumes.size() == 1) {
     const auto& v = selected_volumes.front();
@@ -79,6 +114,13 @@ void PropertiesPanel::set_selection(
     id_lbl_->setText(QString("#%1").arg(v.id));
     mat_edit_->setText(QString::fromStdString(v.material));
     vol_lbl_->setText(QString::number(v.volume, 'g', 6));
+    if (auto it = overrides.find(v.id); it != overrides.end()) {
+      local_min_->setValue(it->second.min_size);
+      local_max_->setValue(it->second.max_size);
+    } else {
+      local_min_->setValue(0.0);
+      local_max_->setValue(0.0);
+    }
     if (!v.bbox.empty()) {
       const Vec3 ext = v.bbox.hi - v.bbox.lo;
       bbox_lbl_->setText(QString("%1 × %2 × %3")

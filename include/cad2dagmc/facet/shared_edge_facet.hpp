@@ -15,6 +15,7 @@ namespace cad2dagmc {
 struct SharedEdgeFacetParams {
   double linear_deflection = 1e-2;
   double angular_deflection_deg = 15.0;
+  double min_mesh_size = 0.0;  // <= 0 uses OCCT default
   bool relative = false;
   bool parallel = true;
 };

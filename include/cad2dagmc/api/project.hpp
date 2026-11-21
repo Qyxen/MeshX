@@ -55,6 +55,11 @@ struct VerifySummary {
   std::vector<IssueSummary> issues;
 };
 
+struct MeshSizeOverride {
+  double min_size = 0.0;
+  double max_size = 0.0;
+};
+
 // Plain triangle mesh buffer for Python NumPy interop and the Qt6 3D viewport.
 struct MeshBuffer {
   std::vector<Vec3> nodes;
@@ -103,11 +108,20 @@ class Project {
                         double margin_abs = 0.0,
                         double thickness = 5.0);
 
+  // Local per-volume / per-surface mesh size overrides (0 = inherit global)
+  void set_volume_mesh_size(std::uint32_t volume_id, double min_size, double max_size);
+  void set_surface_mesh_size(std::uint32_t surface_id, double min_size, double max_size);
+  void clear_mesh_size_overrides();
+  std::map<std::uint32_t, MeshSizeOverride> volume_mesh_sizes() const;
+  std::map<std::uint32_t, MeshSizeOverride> surface_mesh_sizes() const;
+
   // Faceting, verification, export, and persistence
   Status facet(double deflection = 0.0,
                double angular_deg = 15.0,
                ProgressSink progress = {},
-               CancelToken cancel = {});
+               CancelToken cancel = {},
+               double min_mesh_size = 0.0,
+               double max_mesh_size = 0.0);
   Result<VerifySummary> verify(std::size_t ray_samples = 1000,
                                std::size_t overlap_samples = 500,
                                bool require_materials = true);

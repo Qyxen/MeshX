@@ -7,6 +7,9 @@
 #include <QTabWidget>
 #include <QWidget>
 
+#include "cad2dagmc/api/project.hpp"
+#include "cad2dagmc/gui/diagnostics_panel.hpp"
+
 namespace cad2dagmc::gui {
 
 // Interactive "cad2dagmc>" REPL text widget with Tab autocomplete, Up/Down
@@ -46,11 +49,13 @@ class CommandDockWidget : public QWidget {
   void log_info(const QString& text);
   void log_error(const QString& text);
   void echo_command(const QString& cmd, bool ok = true);
+  void set_verify_summary(const api::VerifySummary& summary);
   void clear_console() { repl_->clear_console(); }
 
  signals:
   void command_requested(const QString& command);
   void script_requested(const QStringList& commands);
+  void diagnostic_activated(std::uint32_t entity_id, Vec3 location);
 
  private:
   QTabWidget* tabs_ = nullptr;
@@ -58,6 +63,9 @@ class CommandDockWidget : public QWidget {
   QPlainTextEdit* error_view_ = nullptr;
   QListWidget* history_list_ = nullptr;
   QPlainTextEdit* script_editor_ = nullptr;
+  DiagnosticsPanel* diagnostics_ = nullptr;
+  ReportPanel* report_ = nullptr;
+  int diag_tab_idx_ = -1;
 };
 
 }  // namespace cad2dagmc::gui

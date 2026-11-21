@@ -57,14 +57,17 @@ QString quote_command_arg(const QString& arg) {
 QString command_help_text() {
   return QStringLiteral(
       "cad2dagmc> Commands:\n"
-      "  import <path>                      Import CAD/mesh file (STEP/IGES/BREP/STL/OBJ/OFF/PLY)\n"
+      "  import <path>                      Import CAD/DAGMC/mesh (STEP/IGES/BREP/H5M/VTK/STL/OBJ/OFF/PLY)\n"
       "  heal [tol]                         Heal geometry (default tol from panel)\n"
       "  imprint [fuzzy] [policy]           Imprint & merge (policy: error|priority|split|ignore)\n"
       "  material <glob> <mat>              Assign material by volume name glob\n"
       "  material id <vol_id> <mat>         Assign material to a specific volume ID\n"
       "  bc plane <px> <py> <pz> <nx> <ny> <nz> <kind>  Assign BC to surfaces on a plane\n"
       "  graveyard [margin] [thickness]     Enable graveyard bounding shell\n"
-      "  facet [deflection] [angular_deg]   Run shared-edge watertight faceting\n"
+      "  meshsize <min> <max>               Set global min/max mesh size (0=auto)\n"
+      "  meshsize vol|surf <id> <min> <max> Set local mesh size override for volume/surface\n"
+      "  meshsize clear                     Clear all local mesh size overrides\n"
+      "  facet [defl] [ang] [min] [max]     Run shared-edge watertight faceting\n"
       "  verify [ray_samples]               Run watertight/overlap/ray verification\n"
       "  export <path.h5m>                  Export watertight DAGMC .h5m file\n"
       "  run_all                            Run heal -> imprint -> facet -> verify\n"
@@ -347,15 +350,54 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
         });
     return;
   }
+  if (cmd == "meshsize") {
+    if (toks.size() >= 2 && toks[1].toLower() == "clear") {
+      project_.clear_mesh_size_overrides();
+      if (local_mesh_panel_) {
+        local_mesh_panel_->refresh(project_.volume_mesh_sizes(),
+                                   project_.surface_mesh_sizes());
+      }
+      finish_sync(true, "Cleared all local mesh size overrides.");
+      return;
+    }
+    if (toks.size() >= 5 && (toks[1].toLower() == "vol" || toks[1].toLower() == "surf")) {
+      const std::uint32_t id = toks[2].toUInt();
+      const double mn = toks[3].toDouble();
+      const double mx = toks[4].toDouble();
+      if (toks[1].toLower() == "vol") project_.set_volume_mesh_size(id, mn, mx);
+      else project_.set_surface_mesh_size(id, mn, mx);
+      if (local_mesh_panel_) {
+        local_mesh_panel_->refresh(project_.volume_mesh_sizes(),
+                                   project_.surface_mesh_sizes());
+      }
+      finish_sync(true, QString("Set local mesh size on %1 #%2 (min=%3, max=%4).")
+                            .arg(toks[1]).arg(id).arg(mn).arg(mx));
+      return;
+    }
+    if (toks.size() >= 3) {
+      min_mesh_size_->setValue(toks[1].toDouble());
+      max_mesh_size_->setValue(toks[2].toDouble());
+      finish_sync(true, QString("Set global mesh size (min=%1, max=%2).")
+                            .arg(min_mesh_size_->value())
+                            .arg(max_mesh_size_->value()));
+      return;
+    }
+    finish_sync(false, "Usage: meshsize <min> <max> | meshsize vol|surf <id> <min> <max> | meshsize clear");
+    return;
+  }
   if (cmd == "facet") {
     const double defl = (toks.size() >= 2) ? toks[1].toDouble() : deflection_->value();
     const double ang = (toks.size() >= 3) ? toks[2].toDouble() : angular_deg_->value();
+    const double mn = (toks.size() >= 4) ? toks[3].toDouble() : min_mesh_size_->value();
+    const double mx = (toks.size() >= 5) ? toks[4].toDouble() : max_mesh_size_->value();
     deflection_->setValue(defl);
     angular_deg_->setValue(ang);
+    min_mesh_size_->setValue(mn);
+    max_mesh_size_->setValue(mx);
     run_async_task(
         "Faceting geometry...",
-        [this, defl, ang](ProgressSink sink, CancelToken cancel) -> Status {
-          return project_.facet(defl, ang, sink, cancel);
+        [this, defl, ang, mn, mx](ProgressSink sink, CancelToken cancel) -> Status {
+          return project_.facet(defl, ang, sink, cancel, mn, mx);
         },
         [this, trimmed, from_console](bool ok, const QString& err) {
           if (!ok) {
@@ -374,26 +416,27 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     const std::size_t rays =
         (toks.size() >= 2) ? static_cast<std::size_t>(toks[1].toULongLong())
                            : static_cast<std::size_t>(ray_samples_->value());
-    auto report_holder = std::make_shared<QString>();
+    auto summary_holder = std::make_shared<api::VerifySummary>();
     run_async_task(
         "Verifying DAGMC model...",
-        [this, rays, report_holder](ProgressSink, CancelToken) -> Status {
+        [this, rays, summary_holder](ProgressSink, CancelToken) -> Status {
           auto res = project_.verify(rays, 500, /*require_materials=*/false);
           if (res.is_err()) {
             return Status::err(res.error().code, res.error().message,
                                res.error().entity_id);
           }
-          *report_holder = QString::fromStdString(res.value().text_report);
+          *summary_holder = std::move(res.value());
           return Status::ok();
         },
-        [this, trimmed, from_console, report_holder](bool ok, const QString& err) {
+        [this, trimmed, from_console, summary_holder](bool ok, const QString& err) {
           if (!ok) {
             command_dock_->log_error("Verify failed: " + err);
             if (!from_console) command_dock_->echo_command(trimmed, false);
             return;
           }
           refresh_viewport();
-          command_dock_->log_info(*report_holder);
+          command_dock_->set_verify_summary(*summary_holder);
+          command_dock_->log_info(QString::fromStdString(summary_holder->text_report));
           if (!from_console) command_dock_->echo_command(trimmed, true);
         });
     return;
@@ -427,39 +470,6 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   }
 
   finish_sync(false, "Unknown command: '" + cmd + "'. Type 'help' for available commands.");
-}
-
-void MainWindow::sync_selection_to_tree(const std::set<std::uint32_t>& selected) {
-  volume_tree_->blockSignals(true);
-  volume_tree_->clearSelection();
-  for (int i = 0; i < volume_tree_->topLevelItemCount(); ++i) {
-    auto* item = volume_tree_->topLevelItem(i);
-    if (selected.count(item->text(0).toUInt()) != 0) item->setSelected(true);
-  }
-  volume_tree_->blockSignals(false);
-}
-
-void MainWindow::sync_visibility_to_tree(const std::set<std::uint32_t>& hidden) {
-  volume_tree_->blockSignals(true);
-  for (int i = 0; i < volume_tree_->topLevelItemCount(); ++i) {
-    auto* item = volume_tree_->topLevelItem(i);
-    const bool vis = (hidden.count(item->text(0).toUInt()) == 0);
-    item->setCheckState(0, vis ? Qt::Checked : Qt::Unchecked);
-  }
-  volume_tree_->blockSignals(false);
-}
-
-void MainWindow::update_properties_panel(const std::set<std::uint32_t>& selected) {
-  if (!props_panel_) return;
-  std::vector<api::VolumeSummary> vols;
-  for (const auto& v : project_.volumes()) {
-    if (selected.count(v.id) != 0) vols.push_back(v);
-  }
-  std::size_t adj_surfs = 0;
-  for (const auto& s : project_.surfaces()) {
-    if (selected.count(s.fwd_vol) != 0 || selected.count(s.rev_vol) != 0) ++adj_surfs;
-  }
-  props_panel_->set_selection(vols, adj_surfs);
 }
 
 }  // namespace cad2dagmc::gui

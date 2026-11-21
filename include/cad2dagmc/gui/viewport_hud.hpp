@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
-#include <QCheckBox>
 #include <QComboBox>
 #include <QFrame>
 #include <QSlider>
+#include <QToolButton>
 
 namespace cad2dagmc::gui {
 
@@ -33,8 +33,8 @@ class ViewportHud : public QFrame {
   QComboBox* color_combo_ = nullptr;
   QComboBox* clip_combo_ = nullptr;
   QSlider* clip_slider_ = nullptr;
-  QCheckBox* grid_cb_ = nullptr;
-  QCheckBox* ortho_cb_ = nullptr;
+  QToolButton* grid_btn_ = nullptr;
+  QToolButton* ortho_btn_ = nullptr;
 };
 
 }  // namespace cad2dagmc::gui

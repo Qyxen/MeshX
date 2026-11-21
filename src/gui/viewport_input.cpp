@@ -24,8 +24,8 @@ std::array<double, 4> ViewportWidget::active_clip_plane() const {
   return {0.0, 0.0, -1.0, mesh_bbox_.lo.z + clip_pos_ * (mesh_bbox_.hi.z - mesh_bbox_.lo.z)};
 }
 
-PickResult ViewportWidget::pick_at(const QPoint& pos) const {
-  if (cached_mesh_.triangles.empty() || width() <= 0 || height() <= 0) return {};
+bool ViewportWidget::screen_ray(const QPoint& pos, Vec3& origin, Vec3& dir) const {
+  if (width() <= 0 || height() <= 0) return false;
   const float aspect = static_cast<float>(width()) / height();
   const auto proj = camera_.projection_matrix(aspect);
   const auto view = camera_.view_matrix();
@@ -39,17 +39,25 @@ PickResult ViewportWidget::pick_at(const QPoint& pos) const {
   }
   bool inv_ok = false;
   const QMatrix4x4 inv_vp = (m_proj * m_view).inverted(&inv_ok);
-  if (!inv_ok) return {};
+  if (!inv_ok) return false;
 
   const float nx = (2.0f * pos.x()) / width() - 1.0f;
   const float ny = 1.0f - (2.0f * pos.y()) / height();
   const QVector4D p_near = inv_vp * QVector4D(nx, ny, -1.0f, 1.0f);
   const QVector4D p_far = inv_vp * QVector4D(nx, ny, 1.0f, 1.0f);
-  if (std::abs(p_near.w()) < 1e-6f || std::abs(p_far.w()) < 1e-6f) return {};
+  if (std::abs(p_near.w()) < 1e-6f || std::abs(p_far.w()) < 1e-6f) return false;
 
-  const Vec3 orig{p_near.x() / p_near.w(), p_near.y() / p_near.w(), p_near.z() / p_near.w()};
+  origin = Vec3{p_near.x() / p_near.w(), p_near.y() / p_near.w(), p_near.z() / p_near.w()};
   const Vec3 far_pt{p_far.x() / p_far.w(), p_far.y() / p_far.w(), p_far.z() / p_far.w()};
-  const Vec3 dir = normalized(far_pt - orig);
+  dir = normalized(far_pt - origin);
+  return true;
+}
+
+PickResult ViewportWidget::pick_at(const QPoint& pos) const {
+  if (cached_mesh_.triangles.empty()) return {};
+  Vec3 orig;
+  Vec3 dir;
+  if (!screen_ray(pos, orig, dir)) return {};
   const bool clip_on = (clip_axis_ != ClipAxis::None && !mesh_bbox_.empty());
   return pick_mesh_ray(cached_mesh_, orig, dir, hidden_volumes_, clip_on,
                        active_clip_plane());
@@ -144,6 +152,31 @@ void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
 
 void ViewportWidget::wheelEvent(QWheelEvent* event) {
   const float steps = static_cast<float>(event->angleDelta().y()) / 120.0f;
+  const QPoint mouse_pos = event->position().toPoint();
+  const auto hit = pick_at(mouse_pos);
+  if (hit.hit) {
+    camera_.zoom_towards(steps, hit.hit_point);
+    update();
+    return;
+  }
+
+  // Cursor over empty space: intersect cursor ray with camera-facing target plane
+  Vec3 orig;
+  Vec3 dir;
+  if (screen_ray(mouse_pos, orig, dir)) {
+    const Vec3 plane_pt = camera_.target();
+    const Vec3 plane_n = normalized(plane_pt - camera_.eye_position());
+    const double denom = dot(dir, plane_n);
+    if (std::abs(denom) > 1e-6) {
+      const double t = dot(plane_pt - orig, plane_n) / denom;
+      if (t > 0.0) {
+        camera_.zoom_towards(steps, orig + dir * t);
+        update();
+        return;
+      }
+    }
+  }
+
   camera_.zoom(steps);
   update();
 }

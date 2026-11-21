@@ -11,9 +11,11 @@ namespace cad2dagmc::render {
 class OrbitCamera {
  public:
   void fit_bbox(const BBox& box);
+  void focus_point(const Vec3& pt, float radius);
   void orbit(float dx_pixels, float dy_pixels);
   void pan(float dx_pixels, float dy_pixels);
   void zoom(float wheel_steps);
+  void zoom_towards(float wheel_steps, const Vec3& anchor);
 
   void set_standard_view(float yaw_deg, float pitch_deg);
   void set_orthographic(bool ortho) { orthographic_ = ortho; }

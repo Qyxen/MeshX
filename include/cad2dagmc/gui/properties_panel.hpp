@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <QDoubleSpinBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QWidget>
 
 #include <cstdint>
+#include <map>
 #include <vector>
 
 #include "cad2dagmc/api/project.hpp"
@@ -20,11 +22,15 @@ class PropertiesPanel : public QWidget {
   explicit PropertiesPanel(QWidget* parent = nullptr);
 
   void set_selection(const std::vector<api::VolumeSummary>& selected_volumes,
-                     std::size_t adjacent_surfaces);
+                     std::size_t adjacent_surfaces,
+                     const std::map<std::uint32_t, api::MeshSizeOverride>& overrides = {});
 
  signals:
   void material_assign_requested(const std::vector<std::uint32_t>& volume_ids,
                                  const QString& material);
+  void local_mesh_size_requested(const std::vector<std::uint32_t>& volume_ids,
+                                 double min_size,
+                                 double max_size);
 
  private:
   std::vector<std::uint32_t> current_ids_;
@@ -35,6 +41,9 @@ class PropertiesPanel : public QWidget {
   QLabel* surf_lbl_ = nullptr;
   QLineEdit* mat_edit_ = nullptr;
   QPushButton* apply_btn_ = nullptr;
+  QDoubleSpinBox* local_min_ = nullptr;
+  QDoubleSpinBox* local_max_ = nullptr;
+  QPushButton* local_mesh_btn_ = nullptr;
 };
 
 }  // namespace cad2dagmc::gui

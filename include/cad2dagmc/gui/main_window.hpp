@@ -18,6 +18,7 @@
 
 #include "cad2dagmc/api/project.hpp"
 #include "cad2dagmc/gui/command_dock.hpp"
+#include "cad2dagmc/gui/local_mesh_panel.hpp"
 #include "cad2dagmc/gui/materials_panel.hpp"
 #include "cad2dagmc/gui/pipeline_worker.hpp"
 #include "cad2dagmc/gui/properties_panel.hpp"
@@ -104,6 +105,9 @@ class MainWindow : public QMainWindow {
   QCheckBox* graveyard_cb_ = nullptr;
   QDoubleSpinBox* deflection_ = nullptr;
   QDoubleSpinBox* angular_deg_ = nullptr;
+  QDoubleSpinBox* min_mesh_size_ = nullptr;
+  QDoubleSpinBox* max_mesh_size_ = nullptr;
+  LocalMeshPanel* local_mesh_panel_ = nullptr;
   QSpinBox* ray_samples_ = nullptr;
 };
 

@@ -239,7 +239,26 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   s_lay->addWidget(script_editor_, 1);
   tabs_->addTab(script_page, "Script");
 
+  // 5. Diagnostics tab
+  diagnostics_ = new DiagnosticsPanel(tabs_);
+  connect(diagnostics_, &DiagnosticsPanel::issue_activated, this,
+          &CommandDockWidget::diagnostic_activated);
+  diag_tab_idx_ = tabs_->addTab(diagnostics_, "Diagnostics (0)");
+
+  // 6. Verification Report KPI tab
+  report_ = new ReportPanel(tabs_);
+  tabs_->addTab(report_, "Report");
+
   main_lay->addWidget(tabs_);
+}
+
+void CommandDockWidget::set_verify_summary(const api::VerifySummary& summary) {
+  diagnostics_->set_issues(summary.issues);
+  report_->set_report(summary);
+  if (diag_tab_idx_ >= 0) {
+    tabs_->setTabText(diag_tab_idx_,
+                      QString("Diagnostics (%1)").arg(summary.issues.size()));
+  }
 }
 
 void CommandDockWidget::log_info(const QString& text) {

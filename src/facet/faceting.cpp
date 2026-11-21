@@ -53,6 +53,134 @@ double resolve_effective_angular(const FacetingSpec& spec) {
   return std::clamp(ang, 1.0, 60.0);
 }
 
+double resolve_effective_min_size(const FacetingSpec& spec) {
+  double ms = spec.min_mesh_size;
+  auto fold = [&](double v) {
+    if (v > 0.0) ms = (ms > 0.0) ? std::min(ms, v) : v;
+  };
+  for (const auto& [_, ov] : spec.per_volume) fold(ov.min_mesh_size);
+  for (const auto& [_, ov] : spec.per_surface) fold(ov.min_mesh_size);
+  return ms;
+}
+
+std::uint64_t undirected_edge_key(std::uint32_t a, std::uint32_t b) {
+  const std::uint32_t lo = std::min(a, b);
+  const std::uint32_t hi = std::max(a, b);
+  return (static_cast<std::uint64_t>(lo) << 32) | hi;
+}
+
+// Conformal edge-bisection refinement enforcing global and local per-volume /
+// per-surface max_mesh_size while preserving 100% shared-edge watertightness.
+void refine_mesh_conformal(FacetModel& mesh, const FacetingSpec& spec) {
+  std::vector<double> surf_max(mesh.surfaces.size(), spec.max_mesh_size);
+  std::vector<double> surf_min(mesh.surfaces.size(), spec.min_mesh_size);
+  bool any_max = (spec.max_mesh_size > 0.0);
+
+  auto apply_min_limit = [&](double& dst, double v) {
+    if (v > 0.0) dst = (dst > 0.0) ? std::min(dst, v) : v;
+  };
+
+  for (std::size_t si = 0; si < mesh.surfaces.size(); ++si) {
+    const auto& s = mesh.surfaces[si];
+    if (auto it = spec.per_surface.find(SurfaceId{s.global_id}); it != spec.per_surface.end()) {
+      apply_min_limit(surf_max[si], it->second.max_mesh_size);
+      apply_min_limit(surf_min[si], it->second.min_mesh_size);
+    }
+    auto apply_vol = [&](std::int32_t vi) {
+      if (vi < 0 || static_cast<std::size_t>(vi) >= mesh.volumes.size()) return;
+      const VolumeId vid{mesh.volumes[vi].global_id};
+      if (auto it = spec.per_volume.find(vid); it != spec.per_volume.end()) {
+        apply_min_limit(surf_max[si], it->second.max_mesh_size);
+        apply_min_limit(surf_min[si], it->second.min_mesh_size);
+      }
+    };
+    apply_vol(s.fwd_vol);
+    apply_vol(s.rev_vol);
+    if (surf_max[si] > 0.0) any_max = true;
+  }
+  if (!any_max) return;
+
+  constexpr int kMaxPasses = 12;
+  for (int pass = 0; pass < kMaxPasses; ++pass) {
+    std::unordered_map<std::uint64_t, std::uint32_t> split_mid;
+    for (std::size_t si = 0; si < mesh.surfaces.size(); ++si) {
+      const double lim = surf_max[si];
+      if (lim <= 0.0) continue;
+      const double min_lim = (surf_min[si] > 0.0) ? (surf_min[si] * 1.99) : 0.0;
+      const double eff_lim = std::max(lim, min_lim);
+      const double lim2 = eff_lim * eff_lim;
+
+      for (const auto& t : mesh.surfaces[si].tris) {
+        const std::array<std::pair<std::uint32_t, std::uint32_t>, 3> edges = {{
+            {t[0], t[1]}, {t[1], t[2]}, {t[2], t[0]},
+        }};
+        for (const auto& [u, v] : edges) {
+          if (length_sq(mesh.nodes[v] - mesh.nodes[u]) > lim2) {
+            const std::uint64_t k = undirected_edge_key(u, v);
+            if (split_mid.find(k) == split_mid.end()) {
+              const std::uint32_t mid = static_cast<std::uint32_t>(mesh.nodes.size());
+              mesh.nodes.push_back((mesh.nodes[u] + mesh.nodes[v]) * 0.5);
+              split_mid[k] = mid;
+            }
+          }
+        }
+      }
+    }
+    if (split_mid.empty()) break;
+
+    for (auto& s : mesh.surfaces) {
+      std::vector<std::array<std::uint32_t, 3>> next;
+      next.reserve(s.tris.size() * 2);
+      for (const auto& t : s.tris) {
+        const std::uint32_t a = t[0], b = t[1], c = t[2];
+        auto find_mid = [&](std::uint32_t u, std::uint32_t v) -> std::int64_t {
+          auto it = split_mid.find(undirected_edge_key(u, v));
+          return (it != split_mid.end()) ? static_cast<std::int64_t>(it->second) : -1;
+        };
+        const std::int64_t m0 = find_mid(a, b);
+        const std::int64_t m1 = find_mid(b, c);
+        const std::int64_t m2 = find_mid(c, a);
+        const int mask = (m0 >= 0 ? 1 : 0) | (m1 >= 0 ? 2 : 0) | (m2 >= 0 ? 4 : 0);
+
+        if (mask == 0) {
+          next.push_back(t);
+        } else if (mask == 7) {
+          const auto p0 = static_cast<std::uint32_t>(m0);
+          const auto p1 = static_cast<std::uint32_t>(m1);
+          const auto p2 = static_cast<std::uint32_t>(m2);
+          next.push_back({a, p0, p2});
+          next.push_back({p0, b, p1});
+          next.push_back({p2, p1, c});
+          next.push_back({p0, p1, p2});
+        } else if (mask == 1 || mask == 2 || mask == 4) {
+          const std::uint32_t v0 = (mask == 1) ? a : ((mask == 2) ? b : c);
+          const std::uint32_t v1 = (mask == 1) ? b : ((mask == 2) ? c : a);
+          const std::uint32_t v2 = (mask == 1) ? c : ((mask == 2) ? a : b);
+          const auto m = static_cast<std::uint32_t>((mask == 1) ? m0 : ((mask == 2) ? m1 : m2));
+          next.push_back({v0, m, v2});
+          next.push_back({m, v1, v2});
+        } else {
+          // 2 edges split: rotate so the unsplit edge is (v2, v0)
+          std::uint32_t v0 = a, v1 = b, v2 = c;
+          std::uint32_t ma = 0, mb = 0;
+          if (mask == 3) { v0 = a; v1 = b; v2 = c; ma = static_cast<std::uint32_t>(m0); mb = static_cast<std::uint32_t>(m1); }
+          else if (mask == 6) { v0 = b; v1 = c; v2 = a; ma = static_cast<std::uint32_t>(m1); mb = static_cast<std::uint32_t>(m2); }
+          else { v0 = c; v1 = a; v2 = b; ma = static_cast<std::uint32_t>(m2); mb = static_cast<std::uint32_t>(m0); }
+          next.push_back({ma, v1, mb});
+          if (length_sq(mesh.nodes[v0] - mesh.nodes[mb]) <= length_sq(mesh.nodes[v2] - mesh.nodes[ma])) {
+            next.push_back({v0, ma, mb});
+            next.push_back({v0, mb, v2});
+          } else {
+            next.push_back({v0, ma, v2});
+            next.push_back({ma, mb, v2});
+          }
+        }
+      }
+      s.tris.swap(next);
+    }
+  }
+}
+
 double min_tri_angle_deg(Vec3 a, Vec3 b, Vec3 c) {
   const Vec3 e0 = b - a;
   const Vec3 e1 = c - b;
@@ -281,6 +409,7 @@ Result<FacetingResult> facet_geom_model(const geom::Model& model,
   SharedEdgeFacetParams params;
   params.linear_deflection = resolve_effective_deflection(model, spec);
   params.angular_deflection_deg = resolve_effective_angular(spec);
+  params.min_mesh_size = resolve_effective_min_size(spec);
   params.relative = spec.relative;
   params.parallel = spec.parallel;
 
@@ -323,6 +452,9 @@ Result<FacetingResult> facet_geom_model(const geom::Model& model,
       }
     }
   }
+
+  // Conformal refinement for global + per-volume / per-surface max_mesh_size.
+  refine_mesh_conformal(out.model, spec);
 
   out.flipped_volumes = orient_volumes_outward(out.model);
   out.quality = compute_facet_quality(out.model);

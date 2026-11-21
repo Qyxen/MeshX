@@ -93,3 +93,26 @@ C2D_TEST("Phase 6.3 & 6.4: T-junction sealing and inverted-volume orientation fi
   C2D_CHECK(orient_volumes_outward(fm) == 1);
   C2D_APPROX(volume_signed_volume(fm, 0), 1.0, 1e-12);
 }
+
+C2D_TEST("Global and local per-surface/per-volume mesh sizes stay 100% watertight") {
+  geom::Model m;
+  C2D_REQUIRE(m.set_shape(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape()).is_ok());
+
+  // 1. Global max_mesh_size = 2.5 enforces max_edge_length <= 2.5
+  FacetingSpec global_spec;
+  global_spec.max_mesh_size = 2.5;
+  auto r_glob = facet_geom_model(m, global_spec);
+  C2D_REQUIRE(r_glob.is_ok());
+  C2D_CHECK(count_volume_open_edges(r_glob.value().model, 0) == 0);
+  C2D_CHECK(r_glob.value().quality.max_edge_length <= 2.5001);
+  C2D_APPROX(volume_signed_volume(r_glob.value().model, 0), 1000.0, 1e-6);
+
+  // 2. Local per-surface max_mesh_size = 1.5 refines surface #1 conformally with 0 open edges
+  FacetingSpec local_spec;
+  local_spec.per_surface[m.surfaces()[0].id] = FacetingOverride{0.0, 0.0, 0.0, 1.5};
+  auto r_loc = facet_geom_model(m, local_spec);
+  C2D_REQUIRE(r_loc.is_ok());
+  C2D_CHECK(count_volume_open_edges(r_loc.value().model, 0) == 0);
+  C2D_CHECK(r_loc.value().quality.total_triangles > 40);
+  C2D_APPROX(volume_signed_volume(r_loc.value().model, 0), 1000.0, 1e-6);
+}

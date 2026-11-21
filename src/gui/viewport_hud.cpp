@@ -2,27 +2,29 @@
 #include "cad2dagmc/gui/viewport_hud.hpp"
 
 #include <QHBoxLayout>
-#include <QLabel>
 
 namespace cad2dagmc::gui {
 
 ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
   setObjectName("ViewportHud");
   auto* lay = new QHBoxLayout(this);
-  lay->setContentsMargins(8, 4, 8, 4);
+  lay->setContentsMargins(8, 5, 8, 5);
   lay->setSpacing(6);
 
   render_combo_ = new QComboBox(this);
   render_combo_->addItems({"Shaded + Edges", "Shaded", "Wireframe", "X-Ray"});
   render_combo_->setToolTip("Display mode (W = Wireframe, X = X-Ray)");
+  render_combo_->setFixedHeight(26);
 
   color_combo_ = new QComboBox(this);
   color_combo_->addItems({"Color: Volume", "Color: Material", "Color: Status", "Color: BC"});
   color_combo_->setToolTip("Color triangles by volume, material, watertight status, or BC");
+  color_combo_->setFixedHeight(26);
 
   clip_combo_ = new QComboBox(this);
   clip_combo_->addItems({"Clip: Off", "Clip: X", "Clip: Y", "Clip: Z"});
   clip_combo_->setToolTip("Interactive section/clipping plane");
+  clip_combo_->setFixedHeight(26);
 
   clip_slider_ = new QSlider(Qt::Horizontal, this);
   clip_slider_->setRange(0, 100);
@@ -30,20 +32,26 @@ ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
   clip_slider_->setFixedWidth(90);
   clip_slider_->setVisible(false);
 
-  grid_cb_ = new QCheckBox("Grid", this);
-  grid_cb_->setChecked(true);
-  grid_cb_->setToolTip("Toggle ground reference grid (G)");
+  grid_btn_ = new QToolButton(this);
+  grid_btn_->setText("Grid");
+  grid_btn_->setCheckable(true);
+  grid_btn_->setChecked(true);
+  grid_btn_->setFixedHeight(26);
+  grid_btn_->setToolTip("Toggle ground reference grid (G)");
 
-  ortho_cb_ = new QCheckBox("Ortho", this);
-  ortho_cb_->setChecked(false);
-  ortho_cb_->setToolTip("Toggle orthographic projection (5)");
+  ortho_btn_ = new QToolButton(this);
+  ortho_btn_->setText("Ortho");
+  ortho_btn_->setCheckable(true);
+  ortho_btn_->setChecked(false);
+  ortho_btn_->setFixedHeight(26);
+  ortho_btn_->setToolTip("Toggle orthographic projection (5)");
 
   lay->addWidget(render_combo_);
   lay->addWidget(color_combo_);
   lay->addWidget(clip_combo_);
   lay->addWidget(clip_slider_);
-  lay->addWidget(grid_cb_);
-  lay->addWidget(ortho_cb_);
+  lay->addWidget(grid_btn_);
+  lay->addWidget(ortho_btn_);
 
   connect(render_combo_, &QComboBox::currentIndexChanged, this,
           &ViewportHud::render_mode_changed);
@@ -57,8 +65,8 @@ ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
   connect(clip_slider_, &QSlider::valueChanged, this, [this](int val) {
     emit clip_changed(clip_combo_->currentIndex(), val / 100.0f);
   });
-  connect(grid_cb_, &QCheckBox::toggled, this, &ViewportHud::grid_toggled);
-  connect(ortho_cb_, &QCheckBox::toggled, this, &ViewportHud::ortho_toggled);
+  connect(grid_btn_, &QToolButton::toggled, this, &ViewportHud::grid_toggled);
+  connect(ortho_btn_, &QToolButton::toggled, this, &ViewportHud::ortho_toggled);
 
   set_dark_theme(false);
   adjustSize();
@@ -67,14 +75,12 @@ ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
 void ViewportHud::set_dark_theme(bool dark) {
   if (dark) {
     setStyleSheet(
-        "QFrame#ViewportHud { background-color: rgba(28, 31, 38, 220);"
-        " border: 1px solid #353C4A; border-radius: 7px; }"
-        "QCheckBox { color: #E6EAF2; font-size: 12px; }");
+        "QFrame#ViewportHud { background-color: rgba(24, 28, 36, 228);"
+        " border: 1px solid #363E4E; border-radius: 9px; }");
   } else {
     setStyleSheet(
-        "QFrame#ViewportHud { background-color: rgba(255, 255, 255, 232);"
-        " border: 1px solid #CBD5E1; border-radius: 7px; }"
-        "QCheckBox { color: #1A202C; font-size: 12px; }");
+        "QFrame#ViewportHud { background-color: rgba(255, 255, 255, 238);"
+        " border: 1px solid #CBD5E1; border-radius: 9px; }");
   }
 }
 
@@ -102,15 +108,15 @@ void ViewportHud::set_clip_state(int axis_idx, int slider_val) {
 }
 
 void ViewportHud::set_grid_checked(bool on) {
-  grid_cb_->blockSignals(true);
-  grid_cb_->setChecked(on);
-  grid_cb_->blockSignals(false);
+  grid_btn_->blockSignals(true);
+  grid_btn_->setChecked(on);
+  grid_btn_->blockSignals(false);
 }
 
 void ViewportHud::set_ortho_checked(bool on) {
-  ortho_cb_->blockSignals(true);
-  ortho_cb_->setChecked(on);
-  ortho_cb_->blockSignals(false);
+  ortho_btn_->blockSignals(true);
+  ortho_btn_->setChecked(on);
+  ortho_btn_->blockSignals(false);
 }
 
 }  // namespace cad2dagmc::gui

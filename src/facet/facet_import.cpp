@@ -221,6 +221,41 @@ bool parse_ply_ascii(const std::string& path, RawMesh& out) {
   return !out.tris.empty();
 }
 
+bool parse_vtk_ascii(const std::string& path, RawMesh& out) {
+  std::ifstream in(path);
+  if (!in) return false;
+  std::string tok;
+  while (in >> tok) {
+    if (tok == "POINTS") {
+      std::size_t n_pts = 0;
+      std::string dtype;
+      if (!(in >> n_pts >> dtype)) return false;
+      out.verts.resize(n_pts);
+      for (std::size_t i = 0; i < n_pts; ++i) {
+        if (!(in >> out.verts[i].x >> out.verts[i].y >> out.verts[i].z)) return false;
+      }
+    } else if (tok == "POLYGONS" || tok == "CELLS") {
+      std::size_t n_cells = 0, total_ints = 0;
+      if (!(in >> n_cells >> total_ints)) return false;
+      for (std::size_t i = 0; i < n_cells; ++i) {
+        std::size_t k = 0;
+        if (!(in >> k)) return false;
+        std::vector<std::uint32_t> cell(k);
+        for (std::size_t j = 0; j < k; ++j) in >> cell[j];
+        if (k >= 3) {
+          for (std::size_t j = 1; j + 1 < k; ++j) {
+            if (cell[0] < out.verts.size() && cell[j] < out.verts.size() &&
+                cell[j + 1] < out.verts.size()) {
+              out.tris.push_back({cell[0], cell[j], cell[j + 1]});
+            }
+          }
+        }
+      }
+    }
+  }
+  return !out.tris.empty();
+}
+
 std::string lower_ext(std::string_view path) {
   std::string ext = std::filesystem::path(path).extension().string();
   std::transform(ext.begin(), ext.end(), ext.begin(),
@@ -249,6 +284,8 @@ Result<FacetModel> import_faceted_file(std::string_view filepath,
     ok = parse_off(path_str, raw);
   } else if (ext == ".ply") {
     ok = parse_ply_ascii(path_str, raw);
+  } else if (ext == ".vtk") {
+    ok = parse_vtk_ascii(path_str, raw);
   } else {
     return Result<FacetModel>::err(ErrorCode::UnsupportedFormat,
                                    "Unsupported faceted format: " + ext);

@@ -159,10 +159,13 @@ endif()
 if(CAD2DAGMC_WITH_GUI)
   find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
   set(CMAKE_AUTOMOC ON)
-  add_executable(cad2dagmc-gui
+  add_library(cad2dagmc_gui_lib STATIC
     include/cad2dagmc/gui/icons.hpp
     include/cad2dagmc/gui/theme.hpp
     include/cad2dagmc/gui/pipeline_worker.hpp
+    include/cad2dagmc/gui/collapsible_card.hpp
+    include/cad2dagmc/gui/diagnostics_panel.hpp
+    include/cad2dagmc/gui/local_mesh_panel.hpp
     include/cad2dagmc/gui/materials_panel.hpp
     include/cad2dagmc/gui/properties_panel.hpp
     include/cad2dagmc/gui/command_dock.hpp
@@ -174,6 +177,8 @@ if(CAD2DAGMC_WITH_GUI)
     include/cad2dagmc/gui/main_window.hpp
     src/gui/icons.cpp
     src/gui/theme.cpp
+    src/gui/diagnostics_panel.cpp
+    src/gui/local_mesh_panel.cpp
     src/gui/materials_panel.cpp
     src/gui/properties_panel.cpp
     src/gui/command_dock.cpp
@@ -185,11 +190,13 @@ if(CAD2DAGMC_WITH_GUI)
     src/gui/viewport_widget.cpp
     src/gui/main_window_docks.cpp
     src/gui/main_window.cpp
-    src/gui/main.cpp
   )
-  target_link_libraries(cad2dagmc-gui
-    PRIVATE cad2dagmc::api cad2dagmc::render Qt6::Widgets Qt6::OpenGLWidgets cad2dagmc_warnings
+  target_link_libraries(cad2dagmc_gui_lib
+    PUBLIC cad2dagmc::api cad2dagmc::render Qt6::Widgets Qt6::OpenGLWidgets
+    PRIVATE cad2dagmc_warnings
   )
+  add_executable(cad2dagmc-gui src/gui/main.cpp)
+  target_link_libraries(cad2dagmc-gui PRIVATE cad2dagmc_gui_lib cad2dagmc_warnings)
 endif()
 
 if(CAD2DAGMC_WITH_PYTHON)
