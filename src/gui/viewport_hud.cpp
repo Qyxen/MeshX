@@ -14,77 +14,83 @@ namespace cad2dagmc::gui {
 
 ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
   setObjectName("ViewportHud");
-  auto* lay = new QHBoxLayout(this);
-  lay->setContentsMargins(8, 5, 8, 5);
-  lay->setSpacing(6);
+  auto* root = new QVBoxLayout(this);
+  root->setContentsMargins(6, 4, 6, 4);
+  root->setSpacing(4);
+  auto* lay = new QHBoxLayout();
+  lay->setContentsMargins(0, 0, 0, 0);
+  lay->setSpacing(4);
 
   render_seg_ = new SegmentedControl({"Edges", "Shaded", "Wire", "X-Ray"}, this);
   render_seg_->setToolTip("Display mode (W = Wireframe, X = X-Ray)");
 
   color_combo_ = new QComboBox(this);
-  color_combo_->addItems({"Color: Volume", "Color: Material", "Color: Status",
+  color_combo_->addItems({"Color: Vol", "Color: Mat", "Color: Status",
                           "Color: BC", "Color: CAD"});
   color_combo_->setToolTip("Color triangles by volume, material, watertight status, BC, or CAD color");
-  color_combo_->setFixedHeight(26);
+  color_combo_->setFixedHeight(24);
 
   clip_combo_ = new QComboBox(this);
-  clip_combo_->addItems({"Clip: Off", "Clip: X", "Clip: Y", "Clip: Z"});
-  clip_combo_->setToolTip("Interactive section/clipping plane with 3D gizmo");
-  clip_combo_->setFixedHeight(26);
-
-  clip_slider_ = new QSlider(Qt::Horizontal, this);
-  clip_slider_->setRange(0, 100);
-  clip_slider_->setValue(50);
-  clip_slider_->setFixedWidth(84);
-  clip_slider_->setVisible(false);
-
-  clip_coord_lbl_ = new QLabel("0.0 cm", this);
-  clip_coord_lbl_->setProperty("role", "mono");
-  clip_coord_lbl_->setVisible(false);
-
-  clip_flip_btn_ = new QToolButton(this);
-  clip_flip_btn_->setText("Flip");
-  clip_flip_btn_->setToolTip("Flip clipping plane normal direction");
-  clip_flip_btn_->setFixedHeight(24);
-  clip_flip_btn_->setVisible(false);
+  clip_combo_->addItems({"Clip: Off", "Clip: X", "Clip: Y", "Clip: Z", "Clip: View"});
+  clip_combo_->setToolTip("Dynamic section clipping: drag 3D gizmo border, Alt+Drag, Alt+Wheel, or scrub slider");
+  clip_combo_->setFixedHeight(24);
 
   grid_btn_ = new QToolButton(this);
   grid_btn_->setText("Grid");
   grid_btn_->setCheckable(true);
   grid_btn_->setChecked(true);
-  grid_btn_->setFixedHeight(26);
+  grid_btn_->setFixedHeight(24);
   grid_btn_->setToolTip("Toggle ground reference grid (G)");
 
   ortho_btn_ = new QToolButton(this);
   ortho_btn_->setText("Ortho");
   ortho_btn_->setCheckable(true);
   ortho_btn_->setChecked(false);
-  ortho_btn_->setFixedHeight(26);
+  ortho_btn_->setFixedHeight(24);
   ortho_btn_->setToolTip("Toggle orthographic projection (5)");
 
   lay->addWidget(render_seg_);
   lay->addWidget(color_combo_);
   lay->addWidget(clip_combo_);
-  lay->addWidget(clip_slider_);
-  lay->addWidget(clip_coord_lbl_);
-  lay->addWidget(clip_flip_btn_);
   lay->addWidget(grid_btn_);
   lay->addWidget(ortho_btn_);
+  root->addLayout(lay);
+
+  clip_row_ = new QWidget(this);
+  auto* clip_lay = new QHBoxLayout(clip_row_);
+  clip_lay->setContentsMargins(2, 0, 2, 0);
+  clip_lay->setSpacing(8);
+  auto* clip_lbl = new QLabel("Section:", clip_row_);
+  clip_lbl->setProperty("role", "muted");
+  clip_slider_ = new QSlider(Qt::Horizontal, clip_row_);
+  clip_slider_->setRange(0, 1000);
+  clip_slider_->setValue(500);
+  clip_slider_->setTracking(true);
+  clip_slider_->setMinimumWidth(160);
+  clip_coord_lbl_ = new QLabel("0.00 cm", clip_row_);
+  clip_coord_lbl_->setProperty("role", "mono");
+  clip_flip_btn_ = new QToolButton(clip_row_);
+  clip_flip_btn_->setText("Flip");
+  clip_flip_btn_->setToolTip("Flip clipping plane normal direction");
+  clip_flip_btn_->setFixedHeight(22);
+  clip_lay->addWidget(clip_lbl);
+  clip_lay->addWidget(clip_slider_, 1);
+  clip_lay->addWidget(clip_coord_lbl_);
+  clip_lay->addWidget(clip_flip_btn_);
+  clip_row_->setVisible(false);
+  root->addWidget(clip_row_);
 
   connect(render_seg_, &SegmentedControl::current_index_changed, this,
           &ViewportHud::render_mode_changed);
   connect(color_combo_, &QComboBox::currentIndexChanged, this,
           &ViewportHud::color_by_changed);
   connect(clip_combo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
-    const bool on = (idx != 0);
-    clip_slider_->setVisible(on);
-    clip_coord_lbl_->setVisible(on);
-    clip_flip_btn_->setVisible(on);
+    clip_row_->setVisible(idx != 0);
     adjustSize();
-    emit clip_changed(idx, clip_slider_->value() / 100.0f);
+    emit clip_changed(idx, clip_slider_->value() / 1000.0f);
   });
   connect(clip_slider_, &QSlider::valueChanged, this, [this](int val) {
-    emit clip_changed(clip_combo_->currentIndex(), val / 100.0f);
+    emit clip_changed(clip_combo_->currentIndex(), val / 1000.0f);
   });
   connect(clip_flip_btn_, &QToolButton::clicked, this, &ViewportHud::clip_flipped);
   connect(grid_btn_, &QToolButton::toggled, this, &ViewportHud::grid_toggled);
@@ -114,10 +120,7 @@ void ViewportHud::set_clip_state(int axis_idx, int slider_val, double world_coor
   clip_slider_->blockSignals(true);
   clip_combo_->setCurrentIndex(axis_idx);
   clip_slider_->setValue(slider_val);
-  const bool on = (axis_idx != 0);
-  clip_slider_->setVisible(on);
-  clip_coord_lbl_->setVisible(on);
-  clip_flip_btn_->setVisible(on);
+  clip_row_->setVisible(axis_idx != 0);
   clip_coord_lbl_->setText(QString("%1 cm").arg(world_coord_cm, 0, 'f', 2));
   clip_combo_->blockSignals(false);
   clip_slider_->blockSignals(false);
@@ -217,7 +220,7 @@ WelcomeOverlay::WelcomeOverlay(QWidget* parent) : QFrame(parent) {
   lay->setSpacing(10);
 
   auto* title = new QLabel("cad2dagmc — 3D Workspace", this);
-  title->setStyleSheet("font-size: 13pt; font-weight: 700;");
+  title->setStyleSheet("font-size: 11pt; font-weight: normal;");
   title->setAlignment(Qt::AlignCenter);
 
   auto* sub = new QLabel(

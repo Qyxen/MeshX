@@ -55,7 +55,7 @@ void MainWindow::open_project_dir(const QString& dir_path) {
   app_state_.set_hidden(hidden);
   mark_dirty(false);
   command_dock_->log_info("Opened project: " + dir_path);
-  statusBar()->showMessage("Opened project " + dir_path, 4000);
+  show_status_text("Opened project " + dir_path);
   if (snapshot_.has_geometry && !snapshot_.has_facets) {
     pending_commands_.prepend("facet");
     run_next_queued_command();
@@ -94,7 +94,7 @@ void MainWindow::save_project_dir(const QString& dir_path) {
   sidecar.sync();
   mark_dirty(false);
   command_dock_->log_info("Saved project: " + dir_path);
-  statusBar()->showMessage("Saved project " + dir_path, 4000);
+  show_status_text("Saved project " + dir_path);
 }
 
 void MainWindow::on_open_project() {

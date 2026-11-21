@@ -116,8 +116,8 @@ void draw_xyz_triad_and_scale(QPainter& p,
   p.drawEllipse(origin, 38.0, 38.0);
 
   QFont f = p.font();
-  f.setPointSize(8);
-  f.setBold(true);
+  f.setPointSizeF(7.5);
+  f.setBold(false);
   p.setFont(f);
 
   for (const auto& ax : axes) {
@@ -158,8 +158,8 @@ void draw_shaded_view_cube(QPainter& p,
                            bool dark) {
   const auto faces = build_visible_cube_faces(size, m);
   QFont f = p.font();
-  f.setPointSize(7);
-  f.setBold(true);
+  f.setPointSizeF(6.5);
+  f.setBold(false);
   p.setFont(f);
 
   for (const auto& pf : faces) {
@@ -197,8 +197,8 @@ void draw_measure_overlay(QPainter& p, const OverlayStats& st, const Tokens& tok
 
   const QPointF mid = (st.measure_screen_a + st.measure_screen_b) * 0.5;
   QFont f = p.font();
-  f.setPointSize(9);
-  f.setBold(true);
+  f.setPointSizeF(8.0);
+  f.setBold(false);
   p.setFont(f);
   const QFontMetrics fm(f);
   const int w = fm.horizontalAdvance(st.measure_label) + 16;
@@ -222,7 +222,7 @@ void draw_stats_pill(QPainter& p,
   }
 
   QFont f = p.font();
-  f.setPointSize(9);
+  f.setPointSizeF(8.0);
   f.setBold(false);
   p.setFont(f);
   const QFontMetrics fm(f);

@@ -41,7 +41,7 @@ SegmentedControl::SegmentedControl(const QStringList& labels, QWidget* parent)
     btn->setText(labels[i]);
     btn->setCheckable(true);
     btn->setChecked(i == 0);
-    btn->setFixedHeight(26);
+    btn->setFixedHeight(24);
     group_->addButton(btn, i);
     lay->addWidget(btn);
   }
@@ -95,13 +95,19 @@ Toast::Toast(QWidget* parent) : QFrame(parent) {
 }
 
 void Toast::show_message(const QString& text, bool is_error, int timeout_ms) {
-  label_->setText(is_error ? ("✕  " + text) : ("✓  " + text));
+  QString msg = is_error ? ("✕  " + text) : ("✓  " + text);
+  if (parentWidget()) {
+    const int max_text_w = std::max(140, parentWidget()->width() - 60);
+    msg = label_->fontMetrics().elidedText(msg, Qt::ElideMiddle, max_text_w);
+  }
+  label_->setText(msg);
   label_->setProperty("role", is_error ? "error" : "pass");
   label_->style()->unpolish(label_);
   label_->style()->polish(label_);
   adjustSize();
   if (parentWidget()) {
-    move(std::max(12, parentWidget()->width() - width() - 16), 14);
+    move(std::max(12, parentWidget()->width() - width() - 16),
+         std::max(54, parentWidget()->height() - height() - 48));
     raise();
   }
   show();

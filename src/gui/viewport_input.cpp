@@ -102,7 +102,99 @@ std::array<double, 4> ViewportWidget::active_clip_plane() const {
   if (clip_axis_ == ClipAxis::Y) {
     return {0.0, s, 0.0, -s * (mesh_bbox_.lo.y + clip_pos_ * (mesh_bbox_.hi.y - mesh_bbox_.lo.y))};
   }
+  if (clip_axis_ == ClipAxis::View) {
+    const Vec3 fwd = normalized(camera_.target() - camera_.eye_position());
+    const Vec3 n = clip_flipped_ ? fwd : Vec3{-fwd.x, -fwd.y, -fwd.z};
+    const Vec3 pt = mesh_bbox_.center() + fwd * ((clip_pos_ - 0.5) * mesh_bbox_.diagonal());
+    return {n.x, n.y, n.z, -dot(n, pt)};
+  }
   return {0.0, 0.0, s, -s * (mesh_bbox_.lo.z + clip_pos_ * (mesh_bbox_.hi.z - mesh_bbox_.lo.z))};
+}
+
+namespace {
+double seg_dist2(const QPointF& p, const QPointF& a, const QPointF& b) {
+  const QPointF ab = b - a;
+  const double len2 = ab.x() * ab.x() + ab.y() * ab.y();
+  if (len2 < 1e-6) return QPointF::dotProduct(p - a, p - a);
+  const double t = std::clamp(QPointF::dotProduct(p - a, ab) / len2, 0.0, 1.0);
+  const QPointF d = p - (a + ab * t);
+  return QPointF::dotProduct(d, d);
+}
+}  // namespace
+
+bool ViewportWidget::hit_test_clip_gizmo(const QPoint& pos) const {
+  if (mesh_bbox_.empty() || width() <= 0 || height() <= 0) return false;
+  if (clip_axis_ != ClipAxis::X && clip_axis_ != ClipAxis::Y && clip_axis_ != ClipAxis::Z) {
+    return false;
+  }
+  const float aspect = static_cast<float>(width()) / height();
+  const auto proj = camera_.projection_matrix(aspect);
+  const auto view = camera_.view_matrix();
+  QMatrix4x4 m_proj, m_view;
+  for (int c = 0; c < 4; ++c) {
+    for (int r = 0; r < 4; ++r) { m_proj(r, c) = proj[c * 4 + r]; m_view(r, c) = view[c * 4 + r]; }
+  }
+  const QMatrix4x4 vp = m_proj * m_view;
+  const Vec3 pad = (mesh_bbox_.hi - mesh_bbox_.lo) * 0.08;
+  const Vec3 lo = mesh_bbox_.lo - pad;
+  const Vec3 hi = mesh_bbox_.hi + pad;
+  std::array<Vec3, 4> q;
+  if (clip_axis_ == ClipAxis::X) {
+    const double x = mesh_bbox_.lo.x + clip_pos_ * (mesh_bbox_.hi.x - mesh_bbox_.lo.x);
+    q = {{{x, lo.y, lo.z}, {x, hi.y, lo.z}, {x, hi.y, hi.z}, {x, lo.y, hi.z}}};
+  } else if (clip_axis_ == ClipAxis::Y) {
+    const double y = mesh_bbox_.lo.y + clip_pos_ * (mesh_bbox_.hi.y - mesh_bbox_.lo.y);
+    q = {{{lo.x, y, lo.z}, {hi.x, y, lo.z}, {hi.x, y, hi.z}, {lo.x, y, hi.z}}};
+  } else {
+    const double z = mesh_bbox_.lo.z + clip_pos_ * (mesh_bbox_.hi.z - mesh_bbox_.lo.z);
+    q = {{{lo.x, lo.y, z}, {hi.x, lo.y, z}, {hi.x, hi.y, z}, {lo.x, hi.y, z}}};
+  }
+  std::array<QPointF, 4> s;
+  for (int i = 0; i < 4; ++i) {
+    const QVector4D c = vp * QVector4D(static_cast<float>(q[i].x), static_cast<float>(q[i].y),
+                                        static_cast<float>(q[i].z), 1.0f);
+    if (c.w() <= 1e-6f) return false;
+    s[i] = QPointF((c.x() / c.w() * 0.5f + 0.5f) * width(), (0.5f - c.y() / c.w() * 0.5f) * height());
+  }
+  const QPointF pf(pos);
+  for (int i = 0; i < 4; ++i) {
+    if (seg_dist2(pf, s[i], s[(i + 1) % 4]) <= 14.0 * 14.0) return true;
+  }
+  return false;
+}
+
+void ViewportWidget::drag_clip_plane(const QPoint& from, const QPoint& to) {
+  if (mesh_bbox_.empty() || width() <= 0 || height() <= 0) return;
+  const float aspect = static_cast<float>(width()) / height();
+  const auto proj = camera_.projection_matrix(aspect);
+  const auto view = camera_.view_matrix();
+  QMatrix4x4 m_proj, m_view;
+  for (int c = 0; c < 4; ++c) {
+    for (int r = 0; r < 4; ++r) { m_proj(r, c) = proj[c * 4 + r]; m_view(r, c) = view[c * 4 + r]; }
+  }
+  const QMatrix4x4 vp = m_proj * m_view;
+  const Vec3 c = mesh_bbox_.center();
+  Vec3 dir{1.0, 0.0, 0.0};
+  double span = mesh_bbox_.diagonal();
+  if (clip_axis_ == ClipAxis::X) { dir = {1, 0, 0}; span = std::max(1e-6, mesh_bbox_.hi.x - mesh_bbox_.lo.x); }
+  else if (clip_axis_ == ClipAxis::Y) { dir = {0, 1, 0}; span = std::max(1e-6, mesh_bbox_.hi.y - mesh_bbox_.lo.y); }
+  else if (clip_axis_ == ClipAxis::Z) { dir = {0, 0, 1}; span = std::max(1e-6, mesh_bbox_.hi.z - mesh_bbox_.lo.z); }
+  else if (clip_axis_ == ClipAxis::View) {
+    dir = normalized(camera_.target() - camera_.eye_position());
+  }
+  auto to_px = [&](const Vec3& p) {
+    const QVector4D clip = vp * QVector4D(static_cast<float>(p.x), static_cast<float>(p.y),
+                                           static_cast<float>(p.z), 1.0f);
+    const float w = (std::abs(clip.w()) > 1e-6f) ? clip.w() : 1.0f;
+    return QPointF((clip.x() / w * 0.5f + 0.5f) * width(), (0.5f - clip.y() / w * 0.5f) * height());
+  };
+  const QPointF d = to_px(c + dir * (0.5 * span)) - to_px(c - dir * (0.5 * span));
+  const double d2 = d.x() * d.x() + d.y() * d.y();
+  const QPointF delta(to - from);
+  const float delta_norm = (d2 > 16.0)
+      ? static_cast<float>((delta.x() * d.x() + delta.y() * d.y()) / d2)
+      : static_cast<float>((from.y() - to.y()) / 200.0);
+  set_clip_plane(clip_axis_, clip_drag_start_pos_ + delta_norm);
 }
 
 bool ViewportWidget::screen_ray(const QPoint& pos, Vec3& origin, Vec3& dir) const {
@@ -173,6 +265,15 @@ void ViewportWidget::mousePressEvent(QMouseEvent* event) {
       set_standard_view(hit->yaw_deg, hit->pitch_deg);
       return;
     }
+    if (clip_axis_ != ClipAxis::None && !mesh_bbox_.empty() &&
+        ((event->modifiers() & Qt::AltModifier) || hit_test_clip_gizmo(event->pos()))) {
+      clip_dragging_ = true;
+      clip_drag_start_pos_ = clip_pos_;
+      press_mouse_ = event->pos();
+      last_mouse_ = event->pos();
+      setCursor(Qt::ClosedHandCursor);
+      return;
+    }
     if (event->modifiers() & Qt::ShiftModifier) {
       box_selecting_ = true;
       box_select_rect_ = QRect(event->pos(), event->pos());
@@ -188,6 +289,10 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
   last_mouse_ = event->pos();
   if ((event->pos() - press_mouse_).manhattanLength() > 4) mouse_dragged_ = true;
 
+  if (clip_dragging_) {
+    drag_clip_plane(press_mouse_, event->pos());
+    return;
+  }
   if (box_selecting_) {
     box_select_rect_.setBottomRight(event->pos());
     update();
@@ -199,31 +304,41 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
   } else if (event->buttons() & (Qt::MiddleButton | Qt::RightButton)) {
     camera_.pan(static_cast<float>(delta.x()), static_cast<float>(delta.y()));
     update();
-  } else if (!cached_mesh_.triangles.empty() && hover_timer_.elapsed() >= 16) {
-    // BVH hover picking throttled to 60 Hz with no triangle-count cap (GUI-4.2 / R2)
-    hover_timer_.restart();
-    const auto hit = pick_at(event->pos());
-    emit cursor_world_moved(hit.hit, hit.hit_point);
-    const std::uint32_t next_hover = hit.hit ? hit.volume_id : 0;
-    hover_pos_ = event->pos();
-    if (next_hover != 0) {
-      const QString vname = QString::fromStdString(vol_names_[next_hover]);
-      const QString vmat = vol_materials_[next_hover].empty()
-                               ? "<unassigned>"
-                               : QString::fromStdString(vol_materials_[next_hover]);
-      hover_tooltip_ = QString("#%1 %2 [%3]").arg(next_hover).arg(vname, vmat);
-    } else {
-      hover_tooltip_.clear();
+  } else {
+    if (hit_test_clip_gizmo(event->pos())) setCursor(Qt::OpenHandCursor);
+    else setCursor(pick_mode_ == PickMode::Measure ? Qt::CrossCursor : Qt::ArrowCursor);
+    if (!cached_mesh_.triangles.empty() && hover_timer_.elapsed() >= 16) {
+      // BVH hover picking throttled to 60 Hz with no triangle-count cap (GUI-4.2 / R2)
+      hover_timer_.restart();
+      const auto hit = pick_at(event->pos());
+      emit cursor_world_moved(hit.hit, hit.hit_point);
+      const std::uint32_t next_hover = hit.hit ? hit.volume_id : 0;
+      hover_pos_ = event->pos();
+      if (next_hover != 0) {
+        const QString vname = QString::fromStdString(vol_names_[next_hover]);
+        const QString vmat = vol_materials_[next_hover].empty()
+                                 ? "<unassigned>"
+                                 : QString::fromStdString(vol_materials_[next_hover]);
+        hover_tooltip_ = QString("#%1 %2 [%3]").arg(next_hover).arg(vname, vmat);
+      } else {
+        hover_tooltip_.clear();
+      }
+      if (next_hover != hovered_volume_) {
+        hovered_volume_ = next_hover;
+        recolor_mesh_vertices();
+      }
+      update();
     }
-    if (next_hover != hovered_volume_) {
-      hovered_volume_ = next_hover;
-      recolor_mesh_vertices();
-    }
-    update();
   }
 }
 
 void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
+  if (clip_dragging_) {
+    clip_dragging_ = false;
+    setCursor(hit_test_clip_gizmo(event->pos()) ? Qt::OpenHandCursor
+              : (pick_mode_ == PickMode::Measure ? Qt::CrossCursor : Qt::ArrowCursor));
+    return;
+  }
   if (box_selecting_) {
     box_selecting_ = false;
     const QRect rc = box_select_rect_.normalized();
@@ -313,6 +428,10 @@ void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
 
 void ViewportWidget::wheelEvent(QWheelEvent* event) {
   const float steps = static_cast<float>(event->angleDelta().y()) / 120.0f;
+  if ((event->modifiers() & Qt::AltModifier) && clip_axis_ != ClipAxis::None) {
+    set_clip_plane(clip_axis_, clip_pos_ + steps * 0.02f);
+    return;
+  }
   const QPoint mouse_pos = event->position().toPoint();
   const auto hit = pick_at(mouse_pos);
   if (hit.hit) {

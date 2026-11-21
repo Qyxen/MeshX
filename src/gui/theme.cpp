@@ -2,15 +2,20 @@
 #include "cad2dagmc/gui/theme.hpp"
 
 #include <QApplication>
-#include <QDir>
 #include <QFile>
+#include <QFont>
 #include <QStyleFactory>
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
-inline void ensure_gui_qrc_registered() {
-  Q_INIT_RESOURCE(gui);
+static void ensure_gui_resources() {
+  static bool initialized = false;
+  if (!initialized) {
+    Q_INIT_RESOURCE(gui);
+    initialized = true;
+  }
 }
 
 namespace cad2dagmc::gui {
@@ -39,7 +44,7 @@ QPalette build_palette(ThemeMode mode) {
 }
 
 QString build_stylesheet(ThemeMode mode) {
-  ensure_gui_qrc_registered();
+  ensure_gui_resources();
   const Tokens& t = tokens_for(mode);
   QFile f(":/styles/app.qss");
   QString qss;
@@ -82,6 +87,11 @@ void apply_application_theme(ThemeMode mode) {
     if (auto* st = QStyleFactory::create("Fusion")) {
       QApplication::setStyle(st);
     }
+    QFont base_font = QApplication::font();
+    const double pt = (base_font.pointSizeF() > 0.0) ? base_font.pointSizeF() : 10.0;
+    base_font.setPointSizeF(std::max(8.0, pt - 1.0));
+    base_font.setWeight(QFont::Normal);
+    QApplication::setFont(base_font);
     fusion_set = true;
   }
   qApp->setPalette(build_palette(mode));

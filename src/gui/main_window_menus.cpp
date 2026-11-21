@@ -222,7 +222,7 @@ void MainWindow::setup_menus_and_toolbar() {
   });
   help_menu->addAction("About cad2dagmc", this, [this] {
     QMessageBox::about(this, "About cad2dagmc",
-                       "<b>cad2dagmc 0.1.0</b><br>CAD to Watertight DAGMC (.h5m) Converter.");
+                       "cad2dagmc 0.1.0<br>CAD to Watertight DAGMC (.h5m) Converter.");
   });
 }
 

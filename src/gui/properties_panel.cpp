@@ -27,7 +27,7 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   root->setSpacing(6);
 
   title_lbl_ = new QLabel("Inspector — Project Summary", this);
-  title_lbl_->setStyleSheet("font-weight: 600;");
+  title_lbl_->setProperty("role", "accent");
   root->addWidget(title_lbl_);
 
   stack_ = new QStackedWidget(this);

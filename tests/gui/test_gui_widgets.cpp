@@ -264,6 +264,7 @@ void test_main_window_smoke() {
   MainWindow win;
   // GUI-1.7: verify offscreen Light and Dark theme rendering via QWidget::grab()
   win.execute_command("theme light", false);
+  GUI_REQUIRE(!QApplication::font().bold());
   const QPixmap grab_light = win.grab();
   GUI_REQUIRE(!grab_light.isNull() && grab_light.width() >= 1100);
   win.execute_command("theme dark", false);
@@ -327,6 +328,15 @@ void test_main_window_smoke() {
   win.execute_command("meshsize 0.125 2.5", false);
   GUI_REQUIRE(std::abs(win.pipeline_settings().min_size - 0.125) < 1e-9);
   GUI_REQUIRE(std::abs(win.pipeline_settings().max_size - 2.5) < 1e-9);
+
+  // Verify dynamic clipping (high-res slider, Clip: View mode, and live readout)
+  win.execute_command("clip x 0.425", false);
+  GUI_REQUIRE(win.viewport()->clip_axis() == ClipAxis::X);
+  GUI_REQUIRE(std::abs(win.viewport()->clip_position() - 0.425f) < 1e-4f);
+  win.execute_command("clip view 0.35", false);
+  GUI_REQUIRE(win.viewport()->clip_axis() == ClipAxis::View);
+  GUI_REQUIRE(std::abs(win.viewport()->clip_position() - 0.35f) < 1e-4f);
+  win.execute_command("clip off", false);
 
   const auto proj_dir = tmp_dir / "saved_proj.cad2dagmc";
   std::filesystem::create_directories(proj_dir);

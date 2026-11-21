@@ -194,6 +194,7 @@ double ViewportWidget::active_clip_world_coord() const {
   if (clip_axis_ == ClipAxis::X) return mesh_bbox_.lo.x + clip_pos_ * (mesh_bbox_.hi.x - mesh_bbox_.lo.x);
   if (clip_axis_ == ClipAxis::Y) return mesh_bbox_.lo.y + clip_pos_ * (mesh_bbox_.hi.y - mesh_bbox_.lo.y);
   if (clip_axis_ == ClipAxis::Z) return mesh_bbox_.lo.z + clip_pos_ * (mesh_bbox_.hi.z - mesh_bbox_.lo.z);
+  if (clip_axis_ == ClipAxis::View) return (clip_pos_ - 0.5) * mesh_bbox_.diagonal();
   return 0.0;
 }
 
@@ -201,7 +202,8 @@ void ViewportWidget::set_clip_plane(ClipAxis axis, float normalized_pos) {
   clip_axis_ = axis;
   clip_pos_ = std::clamp(normalized_pos, 0.0f, 1.0f);
   clip_gizmo_dirty_ = true;
-  hud_->set_clip_state(static_cast<int>(axis), static_cast<int>(clip_pos_ * 100.0f), active_clip_world_coord());
+  hud_->set_clip_state(static_cast<int>(axis), static_cast<int>(std::lround(clip_pos_ * 1000.0f)),
+                       active_clip_world_coord());
   layout_hud();
   update();
 }

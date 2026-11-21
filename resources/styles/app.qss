@@ -5,20 +5,22 @@ QMainWindow {
 }
 QWidget {
   color: @text_primary@;
+  font-weight: normal;
 }
 QLabel {
   background: transparent;
   color: @text_primary@;
+  font-weight: normal;
 }
 QLabel[role="muted"] { color: @text_muted@; }
-QLabel[role="accent"] { color: @status_info@; font-weight: 600; }
+QLabel[role="accent"] { color: @status_info@; }
 QLabel[role="mono"] { color: @text_muted@; font-family: monospace; }
-QLabel[role="group"] { color: @text_muted@; font-weight: 600; }
+QLabel[role="group"] { color: @text_muted@; }
 QLabel[role="kpi-title"] { color: @text_muted@; }
-QLabel[role="kpi-val"] { color: @text_primary@; font-weight: 700; }
-QLabel[role="pass"] { color: @status_pass@; font-weight: 700; }
-QLabel[role="warn"] { color: @status_warn@; font-weight: 600; }
-QLabel[role="error"] { color: @status_error@; font-weight: 700; }
+QLabel[role="kpi-val"] { color: @text_primary@; }
+QLabel[role="pass"] { color: @status_pass@; }
+QLabel[role="warn"] { color: @status_warn@; }
+QLabel[role="error"] { color: @status_error@; }
 
 QCheckBox {
   background: transparent;
@@ -87,7 +89,7 @@ QToolButton {
   border-radius: 6px;
   padding: 4px 9px;
   color: @text_primary@;
-  font-weight: 500;
+  font-weight: normal;
 }
 QToolButton:hover {
   background-color: @bg_hover@;
@@ -97,13 +99,13 @@ QToolButton:checked {
   background-color: @accent_primary@;
   border-color: @accent_primary@;
   color: @text_on_accent@;
-  font-weight: 600;
+  font-weight: normal;
 }
 QToolButton[primary="true"] {
   background-color: @accent_primary@;
   border-color: @accent_primary@;
   color: @text_on_accent@;
-  font-weight: 600;
+  font-weight: normal;
 }
 QToolButton[primary="true"]:hover {
   background-color: @accent_hover@;
@@ -118,6 +120,12 @@ QFrame#RibbonGroup {
   background-color: transparent;
   border-right: 1px solid @border_subtle@;
   padding-right: 4px;
+}
+QFrame#ViewportHud QToolButton {
+  padding: 2px 7px;
+}
+QFrame#ViewportHud QComboBox {
+  padding: 2px 6px;
 }
 QTabWidget#RibbonTabs::pane {
   border: none;
@@ -145,7 +153,7 @@ QPushButton#StepCardToggle {
   border: none;
   padding: 6px 8px;
   text-align: left;
-  font-weight: 600;
+  font-weight: normal;
   color: @text_primary@;
 }
 QPushButton#StepCardToggle:hover {
@@ -163,7 +171,7 @@ QGroupBox {
   border-radius: 7px;
   margin-top: 10px;
   padding: 10px 8px 8px 8px;
-  font-weight: 600;
+  font-weight: normal;
 }
 QGroupBox::title {
   subcontrol-origin: margin;
@@ -199,7 +207,7 @@ QPushButton {
   border-radius: 6px;
   padding: 5px 12px;
   color: @text_primary@;
-  font-weight: 500;
+  font-weight: normal;
 }
 QPushButton:hover {
   background-color: @bg_hover@;
@@ -213,7 +221,7 @@ QPushButton[primary="true"] {
   background-color: @accent_primary@;
   border-color: @accent_primary@;
   color: @text_on_accent@;
-  font-weight: 600;
+  font-weight: normal;
 }
 QPushButton[primary="true"]:hover {
   background-color: @accent_hover@;
@@ -234,7 +242,7 @@ QTabBar::tab {
   border-top-left-radius: 5px;
   border-top-right-radius: 5px;
   color: @text_muted@;
-  font-weight: 500;
+  font-weight: normal;
 }
 QTabBar::tab:hover {
   background-color: @bg_hover@;
@@ -243,7 +251,7 @@ QTabBar::tab:hover {
 QTabBar::tab:selected {
   background-color: @bg_surface@;
   color: @status_info@;
-  font-weight: 600;
+  font-weight: normal;
   border-top: 2px solid @focus_ring@;
   border-bottom-color: @bg_surface@;
 }
@@ -264,7 +272,7 @@ QHeaderView::section {
   border-right: 1px solid @border_subtle@;
   border-bottom: 1px solid @border_subtle@;
   padding: 5px 7px;
-  font-weight: 600;
+  font-weight: normal;
   color: @text_muted@;
 }
 QSplitter::handle {

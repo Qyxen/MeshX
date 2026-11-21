@@ -35,7 +35,7 @@ constexpr CommandEntry kCommands[] = {
     {"xray", "xray [on|off]", "Toggle X-ray transparency", false},
     {"view", "view <iso|front|back|left|right|top|bottom>", "Set standard camera view", false},
     {"colorby", "colorby <volume|material|status|bc>", "Color mesh by volume, material, status, or BC", false},
-    {"clip", "clip <off|x|y|z> [0..1]", "Toggle section/clipping plane", false},
+    {"clip", "clip <off|x|y|z|view> [0..1]", "Toggle dynamic section/clipping plane", false},
     {"grid", "grid [on|off]", "Toggle ground reference grid", false},
     {"ortho", "ortho [on|off]", "Toggle orthographic projection", false},
     {"select", "select <id...>", "Select volumes by ID", false},
@@ -163,7 +163,8 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     else if (ax == "x") viewport_->set_clip_plane(ClipAxis::X, pos);
     else if (ax == "y") viewport_->set_clip_plane(ClipAxis::Y, pos);
     else if (ax == "z") viewport_->set_clip_plane(ClipAxis::Z, pos);
-    else { finish_sync(false, "Usage: clip <off|x|y|z> [0..1]"); return; }
+    else if (ax == "view" || ax == "camera") viewport_->set_clip_plane(ClipAxis::View, pos);
+    else { finish_sync(false, "Usage: clip <off|x|y|z|view> [0..1]"); return; }
     finish_sync(true);
     return;
   }
@@ -480,7 +481,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
           on_step_finished(pipeline_state_, StepId::Export, true, secs, path.toStdString());
           command_dock_->log_info("Exported DAGMC file: " + path);
           if (toast_) toast_->show_message("Exported " + path, false);
-          statusBar()->showMessage("Exported " + path, 4000);
+          show_status_text("Exported " + path);
           if (!from_console) command_dock_->echo_command(trimmed, true);
         });
     return;

@@ -39,6 +39,7 @@ class ViewportHud : public QFrame {
   SegmentedControl* render_seg_ = nullptr;
   QComboBox* color_combo_ = nullptr;
   QComboBox* clip_combo_ = nullptr;
+  QWidget* clip_row_ = nullptr;
   QSlider* clip_slider_ = nullptr;
   QLabel* clip_coord_lbl_ = nullptr;
   QToolButton* clip_flip_btn_ = nullptr;

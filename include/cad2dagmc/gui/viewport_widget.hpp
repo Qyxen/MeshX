@@ -38,6 +38,7 @@ enum class ClipAxis {
   X = 1,
   Y = 2,
   Z = 3,
+  View = 4,
 };
 
 enum class PickMode {
@@ -71,6 +72,8 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void set_color_by(ColorByMode mode);
   void set_clip_plane(ClipAxis axis, float normalized_pos);
   void flip_clip_plane();
+  ClipAxis clip_axis() const { return clip_axis_; }
+  float clip_position() const { return clip_pos_; }
   void set_show_grid(bool show);
   void set_graveyard_preview(bool enabled, double margin_fraction = 0.20, double thickness = 5.0);
   void set_orthographic(bool ortho);
@@ -124,6 +127,8 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   PickResult pick_at(const QPoint& pos) const;
   std::array<double, 4> active_clip_plane() const;
   double active_clip_world_coord() const;
+  bool hit_test_clip_gizmo(const QPoint& pos) const;
+  void drag_clip_plane(const QPoint& from, const QPoint& to);
   void show_context_menu(const QPoint& global_pos);
 
   render::OrbitCamera camera_;
@@ -159,7 +164,9 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   ColorByMode color_by_ = ColorByMode::Volume;
   ClipAxis clip_axis_ = ClipAxis::None;
   float clip_pos_ = 0.5f;
+  float clip_drag_start_pos_ = 0.5f;
   bool clip_flipped_ = false;
+  bool clip_dragging_ = false;
   bool show_grid_ = true;
   bool dark_theme_ = false;
   QPoint press_mouse_;
