@@ -48,4 +48,7 @@ std::size_t total_tetrahedra(const FacetModel& model);
 // Extract open half-edge coordinate pairs across all volumes.
 std::vector<std::pair<Vec3, Vec3>> collect_open_edge_segments(const FacetModel& model);
 
+// Derive conformal boundary + shared interface FacetSurfaces directly from volume tets.
+void skin_tet_volumes_to_surfaces(FacetModel& model);
+
 }  // namespace cad2dagmc

@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/facet/gmsh_facet.hpp"
 
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -15,6 +20,123 @@ void skip_ints(std::istream& in, std::size_t count) {
     int tmp = 0;
     in >> tmp;
   }
+}
+
+std::string strip_quotes(std::string s) {
+  const std::size_t q0 = s.find('"');
+  const std::size_t q1 = s.rfind('"');
+  if (q0 != std::string::npos && q1 != std::string::npos && q1 > q0) {
+    return s.substr(q0 + 1, q1 - q0 - 1);
+  }
+  std::istringstream pss(s);
+  pss >> s;
+  return s;
+}
+
+Result<std::filesystem::path> convert_msh_via_gmsh_to_ascii_v4(const std::filesystem::path& src) {
+  const std::string gmsh_bin = find_gmsh_executable();
+  if (gmsh_bin.empty()) {
+    return Result<std::filesystem::path>::err(
+        ErrorCode::UnsupportedFormat,
+        "Binary or legacy Gmsh .msh requires 'gmsh' installed to convert to ASCII v4.1");
+  }
+  const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+  const std::filesystem::path dst =
+      std::filesystem::temp_directory_path() /
+      ("cad2dagmc_conv_" + std::to_string(::getpid()) + "_" + std::to_string(stamp) + ".msh");
+  const pid_t pid = ::fork();
+  if (pid < 0) return Result<std::filesystem::path>::err(ErrorCode::IoError, "Fork failed for gmsh .msh conversion");
+  if (pid == 0) {
+    std::string in_s = src.string();
+    std::string out_s = dst.string();
+    char* const argv[] = {
+        const_cast<char*>(gmsh_bin.c_str()), const_cast<char*>(in_s.c_str()),
+        const_cast<char*>("-save"),         const_cast<char*>("-format"),
+        const_cast<char*>("msh4"),          const_cast<char*>("-string"),
+        const_cast<char*>("Mesh.Binary=0;"),const_cast<char*>("-o"),
+        const_cast<char*>(out_s.c_str()),   const_cast<char*>("-v"),
+        const_cast<char*>("1"),             nullptr};
+    ::execvp(gmsh_bin.c_str(), argv);
+    _exit(127);
+  }
+  int status = 0;
+  ::waitpid(pid, &status, 0);
+  if (!WIFEXITED(status) || WEXITSTATUS(status) != 0 || !std::filesystem::exists(dst)) {
+    std::error_code ec;
+    std::filesystem::remove(dst, ec);
+    return Result<std::filesystem::path>::err(ErrorCode::IoError, "Failed to convert binary .msh via gmsh");
+  }
+  return Result<std::filesystem::path>::ok(dst);
+}
+
+Result<GmshMshData> parse_gmsh_msh2_stream(std::ifstream& in) {
+  GmshMshData data;
+  std::unordered_map<std::uint64_t, std::uint32_t> node_map;
+  std::unordered_map<int, std::size_t> surf_idx_by_tag, vol_idx_by_tag;
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.empty()) continue;
+    if (line.back() == '\r') line.pop_back();
+    if (line == "$PhysicalNames") {
+      std::size_t n = 0; in >> n;
+      for (std::size_t i = 0; i < n; ++i) {
+        int d = 0, pt = 0; std::string nm; in >> d >> pt; std::getline(in, nm);
+        nm = strip_quotes(nm);
+        if (d == 2) data.phys_names_2d[pt] = nm;
+        else if (d == 3) data.phys_names_3d[pt] = nm;
+      }
+    } else if (line == "$Nodes") {
+      std::size_t n = 0; in >> n; data.nodes.reserve(n);
+      for (std::size_t i = 0; i < n; ++i) {
+        std::uint64_t id = 0; Vec3 pt{}; in >> id >> pt.x >> pt.y >> pt.z;
+        node_map[id] = static_cast<std::uint32_t>(data.nodes.size());
+        data.nodes.push_back(pt);
+      }
+    } else if (line == "$Elements") {
+      std::size_t n = 0; in >> n; std::getline(in, line);
+      for (std::size_t i = 0; i < n; ++i) {
+        std::getline(in, line);
+        std::istringstream ess(line);
+        std::uint64_t eid = 0; int etype = 0, ntags = 0;
+        if (!(ess >> eid >> etype >> ntags)) continue;
+        int phys = 0, ent = 0;
+        for (int t = 0; t < ntags; ++t) {
+          int tv = 0; ess >> tv;
+          if (t == 0) phys = tv; else if (t == 1) ent = tv;
+        }
+        if (etype == 2) {
+          std::uint64_t n0 = 0, n1 = 0, n2 = 0;
+          if (ess >> n0 >> n1 >> n2) {
+            const int stag = (ent != 0) ? ent : (phys != 0 ? phys : 1);
+            auto [it, ins] = surf_idx_by_tag.emplace(stag, data.surfaces.size());
+            if (ins) data.surfaces.push_back(GmshSurfaceEntity{stag, phys, {}, {}});
+            auto i0 = node_map.find(n0), i1 = node_map.find(n1), i2 = node_map.find(n2);
+            if (i0 != node_map.end() && i1 != node_map.end() && i2 != node_map.end()) {
+              data.surfaces[it->second].tris.push_back({i0->second, i1->second, i2->second});
+            }
+          }
+        } else if (etype == 4) {
+          std::uint64_t n0 = 0, n1 = 0, n2 = 0, n3 = 0;
+          if (ess >> n0 >> n1 >> n2 >> n3) {
+            const int vtag = (ent != 0) ? ent : (phys != 0 ? phys : 1);
+            auto [it, ins] = vol_idx_by_tag.emplace(vtag, data.volumes.size());
+            if (ins) data.volumes.push_back(GmshVolumeEntity{vtag, phys, {}, {}, {}});
+            auto i0 = node_map.find(n0), i1 = node_map.find(n1), i2 = node_map.find(n2), i3 = node_map.find(n3);
+            if (i0 != node_map.end() && i1 != node_map.end() && i2 != node_map.end() && i3 != node_map.end()) {
+              data.volumes[it->second].tets.push_back({i0->second, i1->second, i2->second, i3->second});
+            }
+          }
+        }
+      }
+    }
+  }
+  bool has_elems = false;
+  for (const auto& s : data.surfaces) if (!s.tris.empty()) has_elems = true;
+  for (const auto& v : data.volumes) if (!v.tets.empty()) has_elems = true;
+  if (data.nodes.empty() || !has_elems) {
+    return Result<GmshMshData>::err(ErrorCode::FacetingError, "Gmsh v2 .msh contains no triangles or tets");
+  }
+  return Result<GmshMshData>::ok(std::move(data));
 }
 
 }  // namespace
@@ -39,10 +161,21 @@ Result<GmshMshData> parse_gmsh_msh4(std::string_view msh_path) {
     if (line == "$MeshFormat") {
       double ver = 0.0;
       int ftype = 0, dsize = 0;
-      if (!(in >> ver >> ftype >> dsize) || ftype != 0 || ver < 4.0) {
-        return Result<GmshMshData>::err(
-            ErrorCode::UnsupportedFormat,
-            "Expected ASCII Gmsh .msh v4.x format");
+      if (!(in >> ver >> ftype >> dsize)) {
+        return Result<GmshMshData>::err(ErrorCode::UnsupportedFormat, "Malformed Gmsh $MeshFormat");
+      }
+      if (ftype == 0 && ver >= 2.0 && ver < 4.0) {
+        std::getline(in, line);
+        return parse_gmsh_msh2_stream(in);
+      }
+      if (ftype != 0 || ver < 4.0) {
+        in.close();
+        auto conv = convert_msh_via_gmsh_to_ascii_v4(std::filesystem::path(msh_path));
+        if (conv.is_err()) return Result<GmshMshData>::err(conv.error().code, conv.error().message);
+        auto res = parse_gmsh_msh4(conv.value().string());
+        std::error_code ec;
+        std::filesystem::remove(conv.value(), ec);
+        return res;
       }
       std::getline(in, line);
     } else if (line == "$PhysicalNames") {
@@ -55,14 +188,7 @@ Result<GmshMshData> parse_gmsh_msh4(std::string_view msh_path) {
         std::string pname;
         in >> dim >> ptag;
         std::getline(in, pname);
-        const std::size_t q0 = pname.find('"');
-        const std::size_t q1 = pname.rfind('"');
-        if (q0 != std::string::npos && q1 != std::string::npos && q1 > q0) {
-          pname = pname.substr(q0 + 1, q1 - q0 - 1);
-        } else {
-          std::istringstream pss(pname);
-          pss >> pname;
-        }
+        pname = strip_quotes(pname);
         if (dim == 2) data.phys_names_2d[ptag] = pname;
         else if (dim == 3) data.phys_names_3d[ptag] = pname;
       }
@@ -205,9 +331,12 @@ Result<GmshMshData> parse_gmsh_msh4(std::string_view msh_path) {
     }
   }
 
-  if (data.nodes.empty() || data.surfaces.empty()) {
+  bool has_tris_or_tets = false;
+  for (const auto& s : data.surfaces) if (!s.tris.empty()) has_tris_or_tets = true;
+  for (const auto& v : data.volumes) if (!v.tets.empty()) has_tris_or_tets = true;
+  if (data.nodes.empty() || !has_tris_or_tets) {
     return Result<GmshMshData>::err(ErrorCode::FacetingError,
-                                    "Gmsh .msh contains no surface triangles");
+                                    "Gmsh .msh contains no surface triangles or tetrahedra");
   }
   return Result<GmshMshData>::ok(std::move(data));
 }

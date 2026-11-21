@@ -331,9 +331,9 @@ Result<FacetModel> import_faceted_file(std::string_view filepath,
         for (const auto& tet : gv.tets) {
           fv.tets.push_back({nremap[tet[0]], nremap[tet[1]], nremap[tet[2]], nremap[tet[3]]});
         }
-        if (!fv.surf_indices.empty()) {
+        if (!fv.surf_indices.empty() || !fv.tets.empty()) {
           model.volumes.push_back(std::move(fv));
-          if (volume_signed_volume(model, vi) < 0.0) {
+          if (!model.volumes.back().surf_indices.empty() && volume_signed_volume(model, vi) < 0.0) {
             for (std::uint32_t si : model.volumes[vi].surf_indices) {
               if (model.surfaces[si].rev_vol < 0) {
                 for (auto& t : model.surfaces[si].tris) std::swap(t[1], t[2]);
@@ -341,6 +341,13 @@ Result<FacetModel> import_faceted_file(std::string_view filepath,
             }
           }
         }
+      }
+      bool need_skin = false;
+      for (const auto& v : model.volumes) {
+        if (v.surf_indices.empty() && !v.tets.empty()) { need_skin = true; break; }
+      }
+      if (need_skin || (model.surfaces.empty() && total_tetrahedra(model) > 0)) {
+        skin_tet_volumes_to_surfaces(model);
       }
       if (!model.volumes.empty()) return Result<FacetModel>::ok(std::move(model));
     }
