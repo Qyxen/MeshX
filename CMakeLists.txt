@@ -91,15 +91,16 @@ target_link_libraries(cad2dagmc_facet
   PRIVATE TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKTopAlgo TKMesh cad2dagmc_warnings
 )
 
-# DAGMC data model + native HDF5 writer (depends on facet + HDF5)
+# DAGMC data model, materials/BCs/graveyard, and native HDF5 writer
 add_library(cad2dagmc_dagmc STATIC
   src/dagmc/dagmc_model.cpp
+  src/dagmc/materials.cpp
   src/dagmc/h5m_writer.cpp
 )
 add_library(cad2dagmc::dagmc ALIAS cad2dagmc_dagmc)
 target_link_libraries(cad2dagmc_dagmc
   PUBLIC cad2dagmc::facet
-  PRIVATE HDF5::HDF5 cad2dagmc_warnings
+  PRIVATE TKernel TKMath TKBRep TKG3d TKGeomBase HDF5::HDF5 cad2dagmc_warnings
 )
 
 # Facade API (OCCT handles never cross this boundary)

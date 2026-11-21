@@ -16,6 +16,7 @@ struct FacetSurface {
   std::vector<std::array<std::uint32_t, 3>> tris;  // 0-based indices into nodes
   std::int32_t fwd_vol = -1;  // 0-based index into volumes, or -1 (exterior)
   std::int32_t rev_vol = -1;  // 0-based index into volumes, or -1 (exterior)
+  std::string bc;             // Optional boundary condition (e.g. "Reflecting")
 };
 
 struct FacetVolume {

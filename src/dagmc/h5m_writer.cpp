@@ -293,6 +293,9 @@ Status write_h5m(const DagmcModel& model, std::string_view filepath) {
     for (std::uint32_t vi : model.groups[gi].vol_indices) {
       set_contents.push_back(set_start + S + vi);
     }
+    for (std::uint32_t si : model.groups[gi].surf_indices) {
+      set_contents.push_back(set_start + si);
+    }
     c_end = static_cast<std::int64_t>(set_contents.size()) - 1;
     write_row(S + V + gi);
   }
@@ -366,6 +369,24 @@ Status write_h5m(const DagmcModel& model, std::string_view filepath) {
   write_scalar_attr(g_tstt, "max_id", H5T_STD_U64LE, H5T_NATIVE_UINT64, &max_id);
   H5Tclose(elemtypes_dt);
   H5Gclose(g_tstt);
+
+  // 5. Provenance metadata under /cad2dagmc (ignored by MOAB/DAGMC).
+  hid_t g_prov = H5Gcreate2(file, "/cad2dagmc", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  if (g_prov >= 0) {
+    auto write_str_attr = [&](const char* attr_name, const std::string& val) {
+      hid_t stype = H5Tcopy(H5T_C_S1);
+      H5Tset_size(stype, val.size() + 1);
+      write_scalar_attr(g_prov, attr_name, stype, stype, val.c_str());
+      H5Tclose(stype);
+    };
+    write_str_attr("version", model.provenance.tool_version);
+    write_str_attr("working_unit", model.provenance.working_unit);
+    write_str_attr("source_unit", model.provenance.source_unit);
+    write_scalar_attr(g_prov, "unit_scale", H5T_IEEE_F64LE, H5T_NATIVE_DOUBLE,
+                      &model.provenance.unit_scale);
+    H5Gclose(g_prov);
+  }
+
   H5Fclose(file);
   return Status::ok();
 }
