@@ -220,7 +220,7 @@ WelcomeOverlay::WelcomeOverlay(QWidget* parent) : QFrame(parent) {
   lay->setSpacing(10);
 
   auto* title = new QLabel("cad2dagmc — 3D Workspace", this);
-  title->setStyleSheet("font-size: 10pt; font-weight: normal;");
+  title->setStyleSheet("font-size: 9.5pt; font-weight: normal;");
   title->setAlignment(Qt::AlignCenter);
 
   auto* sub = new QLabel(

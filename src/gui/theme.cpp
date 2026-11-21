@@ -89,7 +89,7 @@ void apply_application_theme(ThemeMode mode) {
     }
     QFont base_font = QApplication::font();
     const double pt = (base_font.pointSizeF() > 0.0) ? base_font.pointSizeF() : 10.0;
-    base_font.setPointSizeF(std::max(7.5, pt - 1.5));
+    base_font.setPointSizeF(std::max(7.5, std::min(8.0, pt - 2.0)));
     base_font.setWeight(QFont::Normal);
     QApplication::setFont(base_font);
     fusion_set = true;

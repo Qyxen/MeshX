@@ -33,8 +33,8 @@ QFont compact_mono_font() {
   QFont f = QFontDatabase::systemFont(QFontDatabase::FixedFont);
   const double app_pt = QApplication::font().pointSizeF();
   const double base = (f.pointSizeF() > 0.0) ? f.pointSizeF() : 10.0;
-  const double target = (app_pt > 0.0) ? std::min(app_pt, base - 1.5) : (base - 1.5);
-  f.setPointSizeF(std::max(7.5, target));
+  const double target = (app_pt > 0.0) ? std::min(app_pt, base - 2.0) : (base - 2.0);
+  f.setPointSizeF(std::max(7.5, std::min(8.0, target)));
   f.setWeight(QFont::Normal);
   return f;
 }
