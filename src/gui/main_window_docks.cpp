@@ -183,7 +183,7 @@ void MainWindow::setup_docks() {
   // Right Dock: PIPELINE & INSPECTOR (7 Left-Aligned Collapsible Step Cards + Stacked Inspector)
   pipe_dock_ = new QDockWidget("PIPELINE & INSPECTOR", this);
   pipe_dock_->setObjectName("PipelineDock");
-  pipe_dock_->setMinimumWidth(295);
+  pipe_dock_->setMinimumWidth(235);
   pipe_dock_->setTitleBarWidget(new DockTitleBar("PIPELINE & INSPECTOR", pipe_dock_));
   auto* scroll = new QScrollArea(pipe_dock_);
   scroll->setWidgetResizable(true);
@@ -418,7 +418,7 @@ void MainWindow::setup_docks() {
           [this](std::uint32_t, Vec3 location) { viewport_->focus_point(location); });
   cmd_dock_->setWidget(command_dock_);
   addDockWidget(Qt::BottomDockWidgetArea, cmd_dock_);
-  resizeDocks({tree_dock_, pipe_dock_}, {330, 310}, Qt::Horizontal);
+  resizeDocks({tree_dock_, pipe_dock_}, {310, 260}, Qt::Horizontal);
 }
 
 }  // namespace cad2dagmc::gui

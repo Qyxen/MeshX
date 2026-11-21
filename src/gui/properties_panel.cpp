@@ -22,6 +22,7 @@ void update_valid_badge(QLabel* lbl, const QString& text) {
 }  // namespace
 
 PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
+  setMinimumWidth(215);
   auto* root = new QVBoxLayout(this);
   root->setContentsMargins(8, 8, 8, 8);
   root->setSpacing(6);
@@ -31,6 +32,7 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   root->addWidget(title_lbl_);
 
   stack_ = new QStackedWidget(this);
+  stack_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   root->addWidget(stack_, 1);
 
   // Page 0: Project Summary (No Selection)
@@ -84,14 +86,18 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   v1_surfs_lbl_ = new QLabel("—", p1);
 
   auto* mesh1_row = new QHBoxLayout();
+  auto init_sb = [](QDoubleSpinBox* sb, const char* prefix) {
+    sb->setDecimals(4);
+    sb->setRange(0.0, 1e5);
+    sb->setPrefix(prefix);
+    sb->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    sb->setMinimumWidth(52);
+    sb->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  };
   v1_min_sb_ = new QDoubleSpinBox(p1);
-  v1_min_sb_->setDecimals(4);
-  v1_min_sb_->setRange(0.0, 1e5);
-  v1_min_sb_->setPrefix("min:");
+  init_sb(v1_min_sb_, "min:");
   v1_max_sb_ = new QDoubleSpinBox(p1);
-  v1_max_sb_->setDecimals(4);
-  v1_max_sb_->setRange(0.0, 1e5);
-  v1_max_sb_->setPrefix("max:");
+  init_sb(v1_max_sb_, "max:");
   auto* v1_mesh_btn = new QPushButton("Set", p1);
   mesh1_row->addWidget(v1_min_sb_, 1);
   mesh1_row->addWidget(v1_max_sb_, 1);
@@ -133,13 +139,9 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   });
   auto* meshm_row = new QHBoxLayout();
   vm_min_sb_ = new QDoubleSpinBox(p2);
-  vm_min_sb_->setDecimals(4);
-  vm_min_sb_->setRange(0.0, 1e5);
-  vm_min_sb_->setPrefix("min:");
+  init_sb(vm_min_sb_, "min:");
   vm_max_sb_ = new QDoubleSpinBox(p2);
-  vm_max_sb_->setDecimals(4);
-  vm_max_sb_->setRange(0.0, 1e5);
-  vm_max_sb_->setPrefix("max:");
+  init_sb(vm_max_sb_, "max:");
   auto* vm_mesh_btn = new QPushButton("Set All", p2);
   meshm_row->addWidget(vm_min_sb_, 1);
   meshm_row->addWidget(vm_max_sb_, 1);
@@ -182,13 +184,9 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   });
   auto* meshs_row = new QHBoxLayout();
   sf_min_sb_ = new QDoubleSpinBox(p3);
-  sf_min_sb_->setDecimals(4);
-  sf_min_sb_->setRange(0.0, 1e5);
-  sf_min_sb_->setPrefix("min:");
+  init_sb(sf_min_sb_, "min:");
   sf_max_sb_ = new QDoubleSpinBox(p3);
-  sf_max_sb_->setDecimals(4);
-  sf_max_sb_->setRange(0.0, 1e5);
-  sf_max_sb_->setPrefix("max:");
+  init_sb(sf_max_sb_, "max:");
   auto* sf_mesh_btn = new QPushButton("Set", p3);
   meshs_row->addWidget(sf_min_sb_, 1);
   meshs_row->addWidget(sf_max_sb_, 1);
