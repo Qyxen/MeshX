@@ -14,6 +14,7 @@
 #include <QPushButton>
 #include <QTextCursor>
 #include <QTextStream>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -157,40 +158,36 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   tabs_->setTabPosition(QTabWidget::South);
   tabs_->setProperty("south", true);
 
-  // 1. Console tab (REPL + toolbar with Copy, Clear, Save Log, Searchable History — GUI-5.2)
-  auto* cmd_page = new QWidget(tabs_);
-  auto* cmd_lay = new QVBoxLayout(cmd_page);
-  cmd_lay->setContentsMargins(0, 0, 0, 0);
-  cmd_lay->setSpacing(2);
-
-  auto* cmd_bar = new QHBoxLayout();
-  cmd_bar->setContentsMargins(6, 3, 6, 2);
-  history_combo_ = new QComboBox(cmd_page);
-  history_combo_->setEditable(true);
-  history_combo_->setPlaceholderText("History replay...");
-  history_combo_->setMinimumWidth(130);
-  connect(history_combo_, &QComboBox::textActivated, this, [this](const QString& cmd) {
-    if (!cmd.trimmed().isEmpty()) emit command_requested(cmd.trimmed());
-  });
-  auto* btn_copy = new QPushButton("Copy Log", cmd_page);
-  auto* btn_clear = new QPushButton("Clear (Ctrl+L)", cmd_page);
-  auto* btn_save_log = new QPushButton("Save Log...", cmd_page);
-  cmd_bar->addWidget(new QLabel("Replay:", cmd_page));
-  cmd_bar->addWidget(history_combo_, 1);
-  cmd_bar->addSpacing(6);
-  cmd_bar->addWidget(btn_copy);
-  cmd_bar->addWidget(btn_clear);
-  cmd_bar->addWidget(btn_save_log);
-
-  repl_ = new CommandReplEdit(cmd_page);
+  // 1. Console tab (clean terminal REPL; actions live on the tab corner bar)
+  repl_ = new CommandReplEdit(tabs_);
   repl_->set_completions(known_command_names());
+  repl_->setToolTip("Type a command at cad2dagmc> (Tab=complete, Up/Down=history, Ctrl+L=clear, 'help')");
   connect(repl_, &CommandReplEdit::command_submitted, this,
           &CommandDockWidget::command_requested);
-  connect(btn_copy, &QPushButton::clicked, this, [this] {
+  tabs_->addTab(repl_, "Console");
+
+  auto* corner = new QWidget(tabs_);
+  auto* c_lay = new QHBoxLayout(corner);
+  c_lay->setContentsMargins(0, 2, 4, 2);
+  c_lay->setSpacing(3);
+  auto make_cbtn = [&](const QString& text, const QString& tip) {
+    auto* b = new QToolButton(corner);
+    b->setText(text);
+    b->setToolTip(tip);
+    b->setAccessibleName(tip);
+    b->setFixedHeight(20);
+    c_lay->addWidget(b);
+    return b;
+  };
+  auto* btn_copy = make_cbtn("Copy", "Copy console log");
+  auto* btn_clear = make_cbtn("Clear", "Clear console (Ctrl+L)");
+  auto* btn_save_log = make_cbtn("Save", "Save console log...");
+  auto* btn_hide = make_cbtn("×", "Hide console (F12)");
+  connect(btn_copy, &QToolButton::clicked, this, [this] {
     QApplication::clipboard()->setText(repl_->toPlainText());
   });
-  connect(btn_clear, &QPushButton::clicked, repl_, &CommandReplEdit::clear_console);
-  connect(btn_save_log, &QPushButton::clicked, this, [this] {
+  connect(btn_clear, &QToolButton::clicked, repl_, &CommandReplEdit::clear_console);
+  connect(btn_save_log, &QToolButton::clicked, this, [this] {
     const QString path = QFileDialog::getSaveFileName(
         this, "Save Console Log", "cad2dagmc_console.log", "Log Files (*.log *.txt)");
     if (path.isEmpty()) return;
@@ -200,17 +197,8 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
       out << repl_->toPlainText();
     }
   });
-
-  auto* hint = new QLabel(
-      "  Hint: type a command directly at cad2dagmc> "
-      "(Tab=complete, Up/Down=history, Ctrl+L=clear, 'help' for commands)",
-      cmd_page);
-  hint->setProperty("role", "muted");
-  hint->setWordWrap(true);
-  cmd_lay->addLayout(cmd_bar);
-  cmd_lay->addWidget(repl_, 1);
-  cmd_lay->addWidget(hint);
-  tabs_->addTab(cmd_page, "Console");
+  connect(btn_hide, &QToolButton::clicked, this, &CommandDockWidget::close_requested);
+  tabs_->setCornerWidget(corner, Qt::BottomRightCorner);
 
   // 2. Problems tab (GUI-5.3)
   diagnostics_ = new DiagnosticsPanel(tabs_);
@@ -280,13 +268,28 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   error_view_->setFont(compact_mono_font());
   tabs_->addTab(error_view_, "Errors");
 
-  history_list_ = new QListWidget(tabs_);
+  auto* hist_page = new QWidget(tabs_);
+  auto* h_lay = new QVBoxLayout(hist_page);
+  h_lay->setContentsMargins(4, 4, 4, 4);
+  h_lay->setSpacing(4);
+  auto* h_bar = new QHBoxLayout();
+  history_combo_ = new QComboBox(hist_page);
+  history_combo_->setEditable(true);
+  history_combo_->setPlaceholderText("History replay...");
+  connect(history_combo_, &QComboBox::textActivated, this, [this](const QString& cmd) {
+    if (!cmd.trimmed().isEmpty()) emit command_requested(cmd.trimmed());
+  });
+  h_bar->addWidget(new QLabel("Replay:", hist_page));
+  h_bar->addWidget(history_combo_, 1);
+  history_list_ = new QListWidget(hist_page);
   history_list_->setFont(compact_mono_font());
   connect(history_list_, &QListWidget::itemDoubleClicked, this,
           [this](QListWidgetItem* item) {
             if (item) emit command_requested(item->text());
           });
-  tabs_->addTab(history_list_, "History");
+  h_lay->addLayout(h_bar);
+  h_lay->addWidget(history_list_, 1);
+  tabs_->addTab(hist_page, "History");
 
   main_lay->addWidget(tabs_);
 }

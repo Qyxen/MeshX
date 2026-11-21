@@ -403,11 +403,14 @@ void MainWindow::setup_docks() {
   pipe_dock_->setWidget(right_split);
   addDockWidget(Qt::RightDockWidgetArea, pipe_dock_);
 
-  // Bottom Dock: COMMAND LINE & DIAGNOSTICS
+  // Bottom Dock: COMMAND LINE & DIAGNOSTICS (compact, no bulky top chrome)
   cmd_dock_ = new QDockWidget("COMMAND LINE & DIAGNOSTICS", this);
   cmd_dock_->setObjectName("CommandLineDock");
-  cmd_dock_->setTitleBarWidget(new DockTitleBar("COMMAND LINE & DIAGNOSTICS", cmd_dock_));
+  auto* empty_cmd_hdr = new QWidget(cmd_dock_);
+  empty_cmd_hdr->setFixedHeight(0);
+  cmd_dock_->setTitleBarWidget(empty_cmd_hdr);
   command_dock_ = new CommandDockWidget(cmd_dock_);
+  connect(command_dock_, &CommandDockWidget::close_requested, cmd_dock_, &QDockWidget::close);
   connect(command_dock_, &CommandDockWidget::command_requested, this,
           [this](const QString& cmd) { execute_command(cmd, true); });
   connect(command_dock_, &CommandDockWidget::script_requested, this, &MainWindow::enqueue_commands);
