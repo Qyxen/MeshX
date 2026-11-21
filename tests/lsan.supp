@@ -1,0 +1,6 @@
+# OCCT static process-lifetime singletons (Interface_Static, XCAFApp_Application)
+leak:libTKXSBase
+leak:libTKSTEP
+leak:libTKIGES
+leak:libTKLCAF
+leak:libTKXCAF

@@ -17,17 +17,21 @@ find_package(OpenCASCADE CONFIG REQUIRED)
 find_package(HDF5 REQUIRED COMPONENTS C)
 find_package(nlohmann_json QUIET)
 
-# Workaround for Debian/Ubuntu OCCT packages that list libtbb.so in OCCT target
-# INTERFACE_LINK_LIBRARIES even when only libtbb.so.12 (runtime) is installed.
+# Workaround for Debian/Ubuntu OCCT packages that list optional dev libs
+# (libtbb.so, fontconfig) in INTERFACE_LINK_LIBRARIES when only runtime libs exist.
 foreach(_occt_tgt IN LISTS OpenCASCADE_LIBRARIES)
   if(TARGET ${_occt_tgt})
     get_target_property(_libs ${_occt_tgt} INTERFACE_LINK_LIBRARIES)
     if(_libs)
       set(_cleaned_libs "")
       foreach(_lib IN LISTS _libs)
-        if(NOT (_lib MATCHES "libtbb.*\\.so$" AND NOT EXISTS "${_lib}"))
-          list(APPEND _cleaned_libs "${_lib}")
+        if(_lib MATCHES "libtbb.*\\.so$" AND NOT EXISTS "${_lib}")
+          continue()
         endif()
+        if(_lib STREQUAL "fontconfig" OR _lib STREQUAL "freetype" OR _lib STREQUAL "X11")
+          continue()
+        endif()
+        list(APPEND _cleaned_libs "${_lib}")
       endforeach()
       set_target_properties(${_occt_tgt} PROPERTIES INTERFACE_LINK_LIBRARIES "${_cleaned_libs}")
     endif()
@@ -54,23 +58,30 @@ target_include_directories(cad2dagmc_core PUBLIC
 )
 target_link_libraries(cad2dagmc_core PRIVATE cad2dagmc_warnings)
 
-# OCCT-first geometry model, queries, and persistence (depends on core + OCCT)
+# OCCT-first geometry model, import, healing, queries, and persistence
 add_library(cad2dagmc_geom STATIC
   src/geom/model.cpp
   src/geom/queries.cpp
   src/geom/persistence.cpp
+  src/geom/cad_import.cpp
+  src/geom/healer.cpp
 )
 add_library(cad2dagmc::geom ALIAS cad2dagmc_geom)
 target_include_directories(cad2dagmc_geom SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
 target_link_libraries(cad2dagmc_geom
   PUBLIC cad2dagmc::core
-  PRIVATE TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKGeomAlgo TKTopAlgo cad2dagmc_warnings
+  PRIVATE
+    TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKGeomAlgo TKTopAlgo TKShHealing
+    TKCDF TKLCAF TKCAF TKXCAF TKXSBase TKSTEPBase TKSTEPAttr TKSTEP209 TKSTEP
+    TKXDESTEP TKIGES TKXDEIGES
+    cad2dagmc_warnings
 )
 
-# Shared-edge watertight OCCT faceting (depends on geom + OCCT)
+# Shared-edge watertight OCCT faceting + faceted file import
 add_library(cad2dagmc_facet STATIC
   src/facet/faceted_model.cpp
   src/facet/shared_edge_facet.cpp
+  src/facet/facet_import.cpp
 )
 add_library(cad2dagmc::facet ALIAS cad2dagmc_facet)
 target_include_directories(cad2dagmc_facet SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
@@ -89,6 +100,20 @@ target_link_libraries(cad2dagmc_dagmc
   PUBLIC cad2dagmc::facet
   PRIVATE HDF5::HDF5 cad2dagmc_warnings
 )
+
+# Facade API (OCCT handles never cross this boundary)
+add_library(cad2dagmc_api STATIC
+  src/api/inspect.cpp
+)
+add_library(cad2dagmc::api ALIAS cad2dagmc_api)
+target_link_libraries(cad2dagmc_api
+  PUBLIC cad2dagmc::core
+  PRIVATE cad2dagmc::dagmc cad2dagmc_warnings
+)
+
+# CLI executable (calls only cad2dagmc::api)
+add_executable(cad2dagmc src/cli/main.cpp)
+target_link_libraries(cad2dagmc PRIVATE cad2dagmc::api cad2dagmc_warnings)
 
 if(CAD2DAGMC_WITH_MOAB)
   find_package(MOAB REQUIRED)
