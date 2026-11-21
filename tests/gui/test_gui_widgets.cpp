@@ -272,6 +272,8 @@ void test_main_window_smoke() {
   if (auto* repl = win.findChild<CommandReplEdit*>()) {
     GUI_REQUIRE(repl->font().pointSizeF() <= 9.0 && !repl->font().bold());
   }
+  GUI_REQUIRE(win.corner(Qt::BottomLeftCorner) == Qt::LeftDockWidgetArea);
+  GUI_REQUIRE(win.corner(Qt::BottomRightCorner) == Qt::RightDockWidgetArea);
   const QPixmap grab_light = win.grab();
   GUI_REQUIRE(!grab_light.isNull() && grab_light.width() >= 1100);
   win.execute_command("theme dark", false);

@@ -419,6 +419,8 @@ void MainWindow::setup_docks() {
           [this](std::uint32_t, Vec3 location) { viewport_->focus_point(location); });
   cmd_dock_->setWidget(command_dock_);
   addDockWidget(Qt::BottomDockWidgetArea, cmd_dock_);
+  setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
+  setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
   resizeDocks({tree_dock_, pipe_dock_}, {305, 295}, Qt::Horizontal);
 }
 

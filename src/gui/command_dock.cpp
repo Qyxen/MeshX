@@ -168,7 +168,7 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   history_combo_ = new QComboBox(cmd_page);
   history_combo_->setEditable(true);
   history_combo_->setPlaceholderText("History replay...");
-  history_combo_->setMinimumWidth(200);
+  history_combo_->setMinimumWidth(130);
   connect(history_combo_, &QComboBox::textActivated, this, [this](const QString& cmd) {
     if (!cmd.trimmed().isEmpty()) emit command_requested(cmd.trimmed());
   });
@@ -176,8 +176,8 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   auto* btn_clear = new QPushButton("Clear (Ctrl+L)", cmd_page);
   auto* btn_save_log = new QPushButton("Save Log...", cmd_page);
   cmd_bar->addWidget(new QLabel("Replay:", cmd_page));
-  cmd_bar->addWidget(history_combo_);
-  cmd_bar->addStretch();
+  cmd_bar->addWidget(history_combo_, 1);
+  cmd_bar->addSpacing(6);
   cmd_bar->addWidget(btn_copy);
   cmd_bar->addWidget(btn_clear);
   cmd_bar->addWidget(btn_save_log);
@@ -206,6 +206,7 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
       "(Tab=complete, Up/Down=history, Ctrl+L=clear, 'help' for commands)",
       cmd_page);
   hint->setProperty("role", "muted");
+  hint->setWordWrap(true);
   cmd_lay->addLayout(cmd_bar);
   cmd_lay->addWidget(repl_, 1);
   cmd_lay->addWidget(hint);

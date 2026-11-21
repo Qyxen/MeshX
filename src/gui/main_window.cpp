@@ -98,7 +98,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   QSettings settings("cad2dagmc", "cad2dagmc-gui");
   apply_theme(settings.value("theme", "light").toString() == "dark" ? ThemeMode::Dark : ThemeMode::Light);
   if (settings.contains("geometry")) restoreGeometry(settings.value("geometry").toByteArray());
-  if (settings.contains("windowState_v5")) restoreState(settings.value("windowState_v5").toByteArray());
+  if (settings.contains("windowState_v6")) restoreState(settings.value("windowState_v6").toByteArray());
   else reset_workspace_layout();
   refresh_volume_tree();
   refresh_pipeline_cards();
@@ -127,7 +127,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
   QSettings settings("cad2dagmc", "cad2dagmc-gui");
   settings.setValue("theme", theme_ == ThemeMode::Dark ? "dark" : "light");
   settings.setValue("geometry", saveGeometry());
-  settings.setValue("windowState_v5", saveState());
+  settings.setValue("windowState_v6", saveState());
   QMainWindow::closeEvent(event);
 }
 
