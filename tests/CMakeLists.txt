@@ -37,6 +37,12 @@ target_link_libraries(test_verify
   PRIVATE cad2dagmc::verify TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
 )
 
+add_executable(test_api_pipeline unit/test_api_pipeline.cpp)
+target_link_libraries(test_api_pipeline
+  PRIVATE cad2dagmc::api TKPrim TKSTEP TKXSBase TKBRep TKMath TKernel cad2dagmc_warnings
+)
+target_include_directories(test_api_pipeline SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+
 add_executable(test_phase1_spike unit/test_phase1_spike.cpp)
 target_link_libraries(test_phase1_spike
   PRIVATE cad2dagmc::facet cad2dagmc::dagmc TKPrim TKBO TKBool TKTopAlgo TKBRep TKMath TKernel cad2dagmc_warnings
@@ -59,6 +65,8 @@ if(Catch2_FOUND)
   target_compile_definitions(test_h5m_io PRIVATE CAD2DAGMC_USE_CATCH2=1)
   target_link_libraries(test_verify PRIVATE Catch2::Catch2WithMain)
   target_compile_definitions(test_verify PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_link_libraries(test_api_pipeline PRIVATE Catch2::Catch2WithMain)
+  target_compile_definitions(test_api_pipeline PRIVATE CAD2DAGMC_USE_CATCH2=1)
   target_link_libraries(test_phase1_spike PRIVATE Catch2::Catch2WithMain)
   target_compile_definitions(test_phase1_spike PRIVATE CAD2DAGMC_USE_CATCH2=1)
 endif()
@@ -71,4 +79,5 @@ add_test(NAME materials_tags_tests COMMAND test_materials_tags)
 add_test(NAME faceting_tests COMMAND test_faceting)
 add_test(NAME h5m_io_tests COMMAND test_h5m_io)
 add_test(NAME verify_tests COMMAND test_verify)
+add_test(NAME api_pipeline_tests COMMAND test_api_pipeline)
 add_test(NAME phase1_spike_tests COMMAND test_phase1_spike)

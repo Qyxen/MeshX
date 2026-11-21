@@ -119,6 +119,8 @@ target_link_libraries(cad2dagmc_verify
 # Facade API (OCCT handles never cross this boundary)
 add_library(cad2dagmc_api STATIC
   src/api/inspect.cpp
+  src/api/project.cpp
+  src/api/recipe.cpp
 )
 add_library(cad2dagmc::api ALIAS cad2dagmc_api)
 target_link_libraries(cad2dagmc_api

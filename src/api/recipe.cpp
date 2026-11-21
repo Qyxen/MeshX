@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include "cad2dagmc/api/project.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <fstream>
+#include <string>
+
+#include "cad2dagmc/dagmc/h5m_reader.hpp"
+#include "cad2dagmc/verify/verify.hpp"
+
+namespace cad2dagmc::api {
+namespace {
+
+std::string trim(std::string_view s) {
+  std::size_t a = 0;
+  while (a < s.size() && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
+  std::size_t b = s.size();
+  while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
+  std::string out(s.substr(a, b - a));
+  if (out.size() >= 2 &&
+      ((out.front() == '"' && out.back() == '"') ||
+       (out.front() == '\'' && out.back() == '\''))) {
+    out = out.substr(1, out.size() - 2);
+  }
+  return out;
+}
+
+}  // namespace
+
+Result<Recipe> load_recipe_file(std::string_view filepath) {
+  std::ifstream in{std::string(filepath)};
+  if (!in) {
+    return Result<Recipe>::err(ErrorCode::IoError,
+                               "Cannot open recipe file: " + std::string(filepath));
+  }
+
+  Recipe r;
+  std::string line;
+  while (std::getline(in, line)) {
+    const std::size_t hash = line.find('#');
+    if (hash != std::string::npos) line.resize(hash);
+    const std::size_t colon = line.find(':');
+    if (colon == std::string::npos) continue;
+    const std::string key = trim(line.substr(0, colon));
+    const std::string val = trim(line.substr(colon + 1));
+    if (key.empty() || val.empty()) continue;
+
+    if (key == "units") r.units = val;
+    else if (key == "input") r.input_file = val;
+    else if (key == "heal") r.do_heal = (val == "true" || val == "1");
+    else if (key == "heal_tolerance") r.heal_tol = std::stod(val);
+    else if (key == "imprint") r.do_imprint = (val == "true" || val == "1");
+    else if (key == "fuzzy") r.imprint_fuzzy = (val == "auto") ? 0.0 : std::stod(val);
+    else if (key == "overlaps") r.overlaps = val;
+    else if (key == "material") {
+      const std::size_t eq = val.find('=');
+      if (eq != std::string::npos) {
+        r.material_globs.emplace_back(trim(val.substr(0, eq)),
+                                      trim(val.substr(eq + 1)));
+      }
+    } else if (key == "graveyard") r.add_graveyard = (val == "true" || val == "1");
+    else if (key == "graveyard_margin") r.graveyard_margin = std::stod(val);
+    else if (key == "graveyard_thickness") r.graveyard_thickness = std::stod(val);
+    else if (key == "deflection") r.deflection = std::stod(val);
+    else if (key == "angular_deg") r.angular_deg = std::stod(val);
+    else if (key == "ray_samples") r.ray_samples = static_cast<std::size_t>(std::stoull(val));
+    else if (key == "output") r.output_h5m = val;
+    else if (key == "output_vtk") r.output_vtk = val;
+    else if (key == "output_report") r.output_report_json = val;
+  }
+
+  if (r.input_file.empty() || r.output_h5m.empty()) {
+    return Result<Recipe>::err(ErrorCode::InvalidArgument,
+                               "Recipe must specify 'input:' and 'output:'");
+  }
+  return Result<Recipe>::ok(std::move(r));
+}
+
+Result<VerifySummary> run_recipe(const Recipe& r,
+                                 ProgressSink progress,
+                                 CancelToken cancel) {
+  const LengthUnit unit = parse_unit(r.units).value_or(LengthUnit::Centimeter);
+  Project proj(unit);
+
+  Status st = proj.import_cad(r.input_file);
+  if (st.is_err()) return Result<VerifySummary>::err(st.error().code, st.error().message);
+
+  if (r.do_heal && proj.has_geometry()) {
+    st = proj.heal(r.heal_tol);
+    if (st.is_err()) return Result<VerifySummary>::err(st.error().code, st.error().message);
+  }
+  if (r.do_imprint && proj.has_geometry()) {
+    st = proj.imprint(r.imprint_fuzzy, r.overlaps, progress, cancel);
+    if (st.is_err()) return Result<VerifySummary>::err(st.error().code, st.error().message);
+  }
+
+  proj.assign_from_cad_names();
+  for (const auto& [glob, mat] : r.material_globs) {
+    proj.assign_material_by_glob(glob, mat, true);
+  }
+  if (r.add_graveyard) {
+    proj.enable_graveyard(r.graveyard_margin, 0.0, r.graveyard_thickness);
+  }
+
+  if (proj.has_geometry()) {
+    st = proj.facet(r.deflection, r.angular_deg, progress, cancel);
+    if (st.is_err()) return Result<VerifySummary>::err(st.error().code, st.error().message);
+  }
+
+  auto vres = proj.verify(r.ray_samples, 500, /*require_materials=*/false);
+  if (vres.is_err()) return vres;
+
+  st = proj.export_dagmc(r.output_h5m, r.output_vtk, r.output_report_json);
+  if (st.is_err()) return Result<VerifySummary>::err(st.error().code, st.error().message);
+  return vres;
+}
+
+Result<VerifySummary> verify_h5m_file(std::string_view h5m_path,
+                                      std::size_t ray_samples,
+                                      std::string_view report_json_path) {
+  auto loaded = read_h5m(h5m_path);
+  if (loaded.is_err()) {
+    return Result<VerifySummary>::err(loaded.error().code, loaded.error().message);
+  }
+  verify::VerifyOptions opts;
+  opts.ray_samples = ray_samples;
+  verify::VerifyReport rep = verify::verify_dagmc_model(loaded.value(), opts);
+  if (!report_json_path.empty()) {
+    Status jst = verify::write_verify_report_json(rep, report_json_path);
+    if (jst.is_err()) {
+      return Result<VerifySummary>::err(jst.error().code, jst.error().message);
+    }
+  }
+  VerifySummary out;
+  out.passed = rep.passed;
+  out.watertight = rep.watertight;
+  out.total_volumes = rep.total_volumes;
+  out.total_surfaces = rep.total_surfaces;
+  out.total_triangles = rep.total_triangles;
+  out.total_open_edges = rep.total_open_edges;
+  out.total_ray_leaks = rep.total_ray_leaks;
+  out.total_faceted_overlaps = rep.total_faceted_overlaps;
+  out.text_report = verify::format_verify_report_text(rep);
+  return Result<VerifySummary>::ok(std::move(out));
+}
+
+Status retag_h5m_file(std::string_view in_path,
+                      std::string_view out_path,
+                      const std::map<std::string, std::string>& rename_materials,
+                      const std::map<std::uint32_t, std::string>& volume_materials) {
+  RetagOptions opts;
+  opts.rename_materials = rename_materials;
+  opts.volume_materials = volume_materials;
+  return retag_h5m(in_path, out_path, opts);
+}
+
+}  // namespace cad2dagmc::api
