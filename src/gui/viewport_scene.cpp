@@ -241,6 +241,45 @@ std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme) {
   return out;
 }
 
+std::vector<float> build_graveyard_wireframe(const BBox& bbox,
+                                             double margin_fraction,
+                                             double thickness) {
+  std::vector<float> out;
+  if (bbox.empty()) return out;
+
+  const Vec3 ext = bbox.hi - bbox.lo;
+  const double diag = std::max(1e-3, bbox.diagonal());
+  const Vec3 pad{std::max(ext.x * margin_fraction, diag * 0.05),
+                 std::max(ext.y * margin_fraction, diag * 0.05),
+                 std::max(ext.z * margin_fraction, diag * 0.05)};
+  const Vec3 in_lo = bbox.lo - pad;
+  const Vec3 in_hi = bbox.hi + pad;
+  const Vec3 thick{thickness, thickness, thickness};
+  const Vec3 out_lo = in_lo - thick;
+  const Vec3 out_hi = in_hi + thick;
+
+  auto append_box = [&](const Vec3& lo, const Vec3& hi, const Rgb& c) {
+    const std::array<Vec3, 8> p = {{
+        {lo.x, lo.y, lo.z}, {hi.x, lo.y, lo.z},
+        {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z},
+        {lo.x, lo.y, hi.z}, {hi.x, lo.y, hi.z},
+        {lo.x, hi.y, hi.z}, {hi.x, hi.y, hi.z},
+    }};
+    static constexpr int kEdges[12][2] = {
+        {0, 1}, {2, 3}, {4, 5}, {6, 7},
+        {0, 2}, {1, 3}, {4, 6}, {5, 7},
+        {0, 4}, {1, 5}, {2, 6}, {3, 7},
+    };
+    for (const auto& e : kEdges) {
+      push_line_vert(out, p[e[0]], c);
+      push_line_vert(out, p[e[1]], c);
+    }
+  };
+  append_box(in_lo, in_hi, Rgb{0.85f, 0.47f, 0.02f});
+  append_box(out_lo, out_hi, Rgb{0.96f, 0.62f, 0.04f});
+  return out;
+}
+
 PickResult pick_mesh_ray(const api::MeshBuffer& mesh,
                          const Vec3& ray_origin,
                          const Vec3& ray_dir,

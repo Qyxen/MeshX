@@ -52,6 +52,11 @@ ViewportVertexBuffers build_scene_buffers(
 // Builds a subtle ground reference grid centered under the model bounding box.
 std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme);
 
+// Builds inner + outer wireframe boxes previewing the DAGMC graveyard shell.
+std::vector<float> build_graveyard_wireframe(const BBox& bbox,
+                                             double margin_fraction,
+                                             double thickness);
+
 // Exact Möller-Trumbore ray-triangle picking against visible, unclipped triangles.
 PickResult pick_mesh_ray(const api::MeshBuffer& mesh,
                          const Vec3& ray_origin,

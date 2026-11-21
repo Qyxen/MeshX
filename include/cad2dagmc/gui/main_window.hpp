@@ -18,6 +18,7 @@
 
 #include "cad2dagmc/api/project.hpp"
 #include "cad2dagmc/gui/command_dock.hpp"
+#include "cad2dagmc/gui/materials_panel.hpp"
 #include "cad2dagmc/gui/pipeline_worker.hpp"
 #include "cad2dagmc/gui/properties_panel.hpp"
 #include "cad2dagmc/gui/theme.hpp"
@@ -64,10 +65,13 @@ class MainWindow : public QMainWindow {
   void on_facet();
   void on_verify();
   void on_export_h5m();
+  void on_save_recipe();
+  void on_export_python();
   void on_run_all();
   void on_toggle_theme();
 
   api::Project project_;
+  QString last_import_path_;
   ThemeMode theme_ = ThemeMode::Light;
   PipelineWorker* worker_ = nullptr;
   QStringList pending_commands_;
@@ -75,6 +79,7 @@ class MainWindow : public QMainWindow {
   ViewportWidget* viewport_ = nullptr;
   QTreeWidget* volume_tree_ = nullptr;
   QLineEdit* tree_filter_ = nullptr;
+  MaterialsPanel* materials_panel_ = nullptr;
   PropertiesPanel* props_panel_ = nullptr;
   CommandDockWidget* command_dock_ = nullptr;
   QProgressBar* progress_bar_ = nullptr;

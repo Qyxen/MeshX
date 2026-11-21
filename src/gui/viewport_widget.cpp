@@ -49,6 +49,8 @@ ViewportWidget::~ViewportWidget() {
   if (edge_vao_) glDeleteVertexArrays(1, &edge_vao_);
   if (grid_vbo_) glDeleteBuffers(1, &grid_vbo_);
   if (grid_vao_) glDeleteVertexArrays(1, &grid_vao_);
+  if (graveyard_vbo_) glDeleteBuffers(1, &graveyard_vbo_);
+  if (graveyard_vao_) glDeleteVertexArrays(1, &graveyard_vao_);
   doneCurrent();
 }
 
@@ -95,6 +97,7 @@ void ViewportWidget::rebuild_mesh_vertices() {
   mesh_bbox_ = bufs.bbox;
   buffers_dirty_ = true;
   grid_dirty_ = true;
+  graveyard_dirty_ = true;
 }
 
 void ViewportWidget::set_selected_volumes(const std::set<std::uint32_t>& vols) {
@@ -191,6 +194,16 @@ void ViewportWidget::set_show_grid(bool show) {
   update();
 }
 
+void ViewportWidget::set_graveyard_preview(bool enabled,
+                                           double margin_fraction,
+                                           double thickness) {
+  show_graveyard_ = enabled;
+  graveyard_margin_ = margin_fraction;
+  graveyard_thickness_ = thickness;
+  graveyard_dirty_ = true;
+  update();
+}
+
 void ViewportWidget::set_orthographic(bool ortho) {
   camera_.set_orthographic(ortho);
   hud_->set_ortho_checked(ortho);
@@ -250,6 +263,7 @@ void ViewportWidget::initializeGL() {
   setup_vao(tri_vao_, tri_vbo_);
   setup_vao(edge_vao_, edge_vbo_);
   setup_vao(grid_vao_, grid_vbo_);
+  setup_vao(graveyard_vao_, graveyard_vbo_);
 }
 
 void ViewportWidget::upload_buffers() {
@@ -271,6 +285,15 @@ void ViewportWidget::upload_buffers() {
     glBufferData(GL_ARRAY_BUFFER,
                  static_cast<GLsizeiptr>(grid_vertex_data_.size() * sizeof(float)),
                  grid_vertex_data_.data(), GL_STATIC_DRAW);
+  }
+  if (graveyard_dirty_) {
+    graveyard_dirty_ = false;
+    graveyard_vertex_data_ =
+        build_graveyard_wireframe(mesh_bbox_, graveyard_margin_, graveyard_thickness_);
+    glBindBuffer(GL_ARRAY_BUFFER, graveyard_vbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(graveyard_vertex_data_.size() * sizeof(float)),
+                 graveyard_vertex_data_.data(), GL_STATIC_DRAW);
   }
 }
 
@@ -392,6 +415,16 @@ void ViewportWidget::paintGL() {
       shader_->setUniformValue("u_alpha", 1.0f);
       shader_->setUniformValue("u_unlit", 1);
       glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(edge_vertex_data_.size() / 9));
+      glBindVertexArray(0);
+    }
+
+    if (show_graveyard_ && !graveyard_vertex_data_.empty()) {
+      glBindVertexArray(graveyard_vao_);
+      glLineWidth(1.8f);
+      shader_->setUniformValue("u_clip_enabled", 0);
+      shader_->setUniformValue("u_alpha", 1.0f);
+      shader_->setUniformValue("u_unlit", 1);
+      glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(graveyard_vertex_data_.size() / 9));
       glBindVertexArray(0);
     }
 

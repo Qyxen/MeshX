@@ -50,6 +50,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void set_color_by(ColorByMode mode);
   void set_clip_plane(ClipAxis axis, float normalized_pos);
   void set_show_grid(bool show);
+  void set_graveyard_preview(bool enabled, double margin_fraction = 0.20, double thickness = 5.0);
   void set_orthographic(bool ortho);
   void set_wireframe(bool enabled);
   void set_xray(bool enabled);
@@ -101,8 +102,13 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   std::vector<float> tri_vertex_data_;
   std::vector<float> edge_vertex_data_;
   std::vector<float> grid_vertex_data_;
+  std::vector<float> graveyard_vertex_data_;
   bool buffers_dirty_ = false;
   bool grid_dirty_ = true;
+  bool graveyard_dirty_ = false;
+  bool show_graveyard_ = false;
+  double graveyard_margin_ = 0.20;
+  double graveyard_thickness_ = 5.0;
 
   RenderMode render_mode_ = RenderMode::ShadedEdges;
   ColorByMode color_by_ = ColorByMode::Volume;
@@ -126,6 +132,8 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   GLuint edge_vbo_ = 0;
   GLuint grid_vao_ = 0;
   GLuint grid_vbo_ = 0;
+  GLuint graveyard_vao_ = 0;
+  GLuint graveyard_vbo_ = 0;
   std::unique_ptr<QOpenGLShaderProgram> bg_shader_;
   std::unique_ptr<QOpenGLShaderProgram> shader_;
 };

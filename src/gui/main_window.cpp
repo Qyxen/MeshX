@@ -6,7 +6,9 @@
 #include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QFile>
 #include <QFileDialog>
+#include <QTextStream>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QInputDialog>
@@ -136,6 +138,9 @@ void MainWindow::setup_menus_and_toolbar() {
   file_menu->addAction(act_import_);
   file_menu->addAction(act_export_);
   file_menu->addSeparator();
+  file_menu->addAction("Save Recipe (.yaml)...", this, &MainWindow::on_save_recipe);
+  file_menu->addAction("Export Python Script (.py)...", this, &MainWindow::on_export_python);
+  file_menu->addSeparator();
   file_menu->addAction("Quit", this, &QWidget::close);
 
   QMenu* view_menu = menuBar()->addMenu("&View");
@@ -204,6 +209,7 @@ void MainWindow::refresh_volume_tree() {
     item->setText(3, QString::number(v.volume, 'g', 5));
   }
   volume_tree_->blockSignals(false);
+  if (materials_panel_) materials_panel_->refresh(project_.volumes());
 }
 
 void MainWindow::refresh_viewport() {
@@ -268,6 +274,7 @@ void MainWindow::run_next_queued_command() {
 }
 
 void MainWindow::open_cad_file(const QString& path) {
+  last_import_path_ = path;
   const QString cmd = "import " + quote_command_arg(path);
   run_async_task(
       "Importing " + path + "...",
@@ -344,6 +351,64 @@ void MainWindow::on_export_h5m() {
   if (!path.isEmpty()) {
     execute_command("export " + quote_command_arg(path), false);
   }
+}
+
+void MainWindow::on_save_recipe() {
+  const QString path = QFileDialog::getSaveFileName(
+      this, "Save Pipeline Recipe", "recipe.yaml", "YAML Recipe (*.yaml *.yml)");
+  if (path.isEmpty()) return;
+  QFile f(path);
+  if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    command_dock_->log_error("Cannot write recipe file: " + path);
+    return;
+  }
+  QTextStream out(&f);
+  out << "units: cm\n";
+  out << "input: " << (last_import_path_.isEmpty() ? "model.step" : last_import_path_) << "\n";
+  out << "heal:\n  enabled: true\n  tolerance: " << heal_tol_->value() << "\n";
+  out << "imprint:\n  enabled: true\n  fuzzy: " << imprint_fuzzy_->value() << "\n";
+  out << "  overlaps: " << overlap_policy_->currentText() << "\n";
+  out << "graveyard:\n  enabled: " << (graveyard_cb_->isChecked() ? "true" : "false")
+      << "\n  margin: 0.20\n  thickness: 5.0\n";
+  out << "facet:\n  deflection: " << deflection_->value()
+      << "\n  angular_deg: " << angular_deg_->value() << "\n";
+  out << "verify:\n  ray_samples: " << ray_samples_->value() << "\n";
+  out << "output:\n  h5m: model.h5m\n";
+  command_dock_->log_info("Saved recipe: " + path);
+}
+
+void MainWindow::on_export_python() {
+  const QString path = QFileDialog::getSaveFileName(
+      this, "Export Python Script", "convert_dagmc.py", "Python Script (*.py)");
+  if (path.isEmpty()) return;
+  QFile f(path);
+  if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    command_dock_->log_error("Cannot write Python script: " + path);
+    return;
+  }
+  QTextStream out(&f);
+  out << "#!/usr/bin/env python3\nimport cad2dagmc\n\n";
+  out << "proj = cad2dagmc.Project(units=\"cm\")\n";
+  out << "proj.import_cad(\""
+      << (last_import_path_.isEmpty() ? "model.step" : last_import_path_) << "\")\n";
+  out << "proj.heal(tolerance=" << heal_tol_->value() << ")\n";
+  out << "proj.imprint(fuzzy=" << imprint_fuzzy_->value()
+      << ", overlaps=\"" << overlap_policy_->currentText() << "\")\n";
+  for (const auto& v : project_.volumes()) {
+    if (!v.material.empty()) {
+      out << "proj.assign_material([" << v.id << "], \""
+          << QString::fromStdString(v.material) << "\")\n";
+    }
+  }
+  if (graveyard_cb_->isChecked()) {
+    out << "proj.enable_graveyard(margin_fraction=0.20, thickness=5.0)\n";
+  }
+  out << "proj.facet(deflection=" << deflection_->value()
+      << ", angular_deg=" << angular_deg_->value() << ")\n";
+  out << "report = proj.verify(ray_samples=" << ray_samples_->value() << ")\n";
+  out << "print(report.text_report)\n";
+  out << "proj.export_dagmc(\"model.h5m\")\n";
+  command_dock_->log_info("Exported Python script: " + path);
 }
 
 void MainWindow::on_run_all() {
