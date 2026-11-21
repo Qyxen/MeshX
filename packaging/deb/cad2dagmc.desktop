@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=cad2dagmc
+Comment=Convert CAD geometry into watertight DAGMC .h5m models
+Exec=cad2dagmc-gui %f
+Terminal=false
+Categories=Science;Engineering;
+MimeType=model/step;model/iges;model/stl;

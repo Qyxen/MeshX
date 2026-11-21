@@ -142,12 +142,33 @@ target_link_libraries(cad2dagmc_c PRIVATE cad2dagmc::api cad2dagmc_warnings)
 add_executable(cad2dagmc src/cli/main.cpp)
 target_link_libraries(cad2dagmc PRIVATE cad2dagmc::api cad2dagmc_warnings)
 
+# Toolkit-independent 3D camera / render helpers (depends only on core)
+add_library(cad2dagmc_render STATIC
+  src/render/camera.cpp
+)
+add_library(cad2dagmc::render ALIAS cad2dagmc_render)
+target_link_libraries(cad2dagmc_render
+  PUBLIC cad2dagmc::core
+  PRIVATE cad2dagmc_warnings
+)
+
 if(CAD2DAGMC_WITH_MOAB)
   find_package(MOAB REQUIRED)
 endif()
 
 if(CAD2DAGMC_WITH_GUI)
   find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
+  set(CMAKE_AUTOMOC ON)
+  add_executable(cad2dagmc-gui
+    include/cad2dagmc/gui/viewport_widget.hpp
+    include/cad2dagmc/gui/main_window.hpp
+    src/gui/viewport_widget.cpp
+    src/gui/main_window.cpp
+    src/gui/main.cpp
+  )
+  target_link_libraries(cad2dagmc-gui
+    PRIVATE cad2dagmc::api cad2dagmc::render Qt6::Widgets Qt6::OpenGLWidgets cad2dagmc_warnings
+  )
 endif()
 
 if(CAD2DAGMC_WITH_PYTHON)

@@ -16,6 +16,15 @@
       }
     },
     {
+      "name": "gui",
+      "displayName": "Development with Qt6 GUI",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/gui",
+      "cacheVariables": {
+        "CAD2DAGMC_WITH_GUI": "ON"
+      }
+    },
+    {
       "name": "release",
       "displayName": "Release",
       "binaryDir": "${sourceDir}/build/release",
@@ -45,6 +54,7 @@
   ],
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev" },
+    { "name": "gui", "configurePreset": "gui" },
     { "name": "release", "configurePreset": "release" },
     { "name": "asan", "configurePreset": "asan" },
     { "name": "tsan", "configurePreset": "tsan" }
