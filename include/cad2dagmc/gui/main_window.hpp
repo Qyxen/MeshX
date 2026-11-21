@@ -146,7 +146,6 @@ class MainWindow : public QMainWindow {
   QDockWidget* pipe_dock_ = nullptr;
   QDockWidget* cmd_dock_ = nullptr;
   QTabWidget* explorer_tabs_ = nullptr;
-  QTreeWidget* category_tree_ = nullptr;
   QTreeView* volume_tree_ = nullptr;
   ProjectTreeModel* tree_model_ = nullptr;
   ProjectTreeFilterProxy* tree_proxy_ = nullptr;
@@ -159,11 +158,6 @@ class MainWindow : public QMainWindow {
   QToolButton* btn_pick_vol_ = nullptr;
   QToolButton* btn_pick_surf_ = nullptr;
   QToolButton* btn_pick_meas_ = nullptr;
-  QButtonGroup* mode_group_ = nullptr;
-  QStackedWidget* cmd_mode_stack_ = nullptr;
-  QLabel* cmd_mode_title_ = nullptr;
-  Badge* cmd_mode_badge_ = nullptr;
-  QLabel* cmd_mode_summary_ = nullptr;
 
   std::array<CollapsibleCard*, 7> step_cards_{};
   SegmentedControl* facet_preset_seg_ = nullptr;
@@ -191,15 +185,7 @@ class MainWindow : public QMainWindow {
   QAction* act_run_ = nullptr;
   QAction* act_verify_ = nullptr;
   QAction* act_export_ = nullptr;
-  QAction* act_shaded_edges_ = nullptr;
-  QAction* act_shaded_ = nullptr;
   QAction* act_fit_ = nullptr;
-  QAction* act_iso_ = nullptr;
-  QAction* act_front_ = nullptr;
-  QAction* act_right_ = nullptr;
-  QAction* act_top_ = nullptr;
-  QAction* act_grid_ = nullptr;
-  QAction* act_ortho_ = nullptr;
   QAction* act_wire_ = nullptr;
   QAction* act_xray_ = nullptr;
   QAction* act_theme_ = nullptr;

@@ -211,29 +211,34 @@ void ViewportLeftToolbar::set_pick_mode(int mode) {
 
 WelcomeOverlay::WelcomeOverlay(QWidget* parent) : QFrame(parent) {
   setObjectName("ViewportHud");
-  setFixedWidth(440);
+  setMinimumWidth(460);
   auto* lay = new QVBoxLayout(this);
-  lay->setContentsMargins(20, 18, 20, 18);
+  lay->setContentsMargins(24, 18, 24, 18);
   lay->setSpacing(10);
 
-  auto* title = new QLabel("cad2dagmc — 3D Engineering Workspace", this);
+  auto* title = new QLabel("cad2dagmc — 3D Workspace", this);
   title->setStyleSheet("font-size: 13pt; font-weight: 700;");
   title->setAlignment(Qt::AlignCenter);
 
   auto* sub = new QLabel(
-      "Drop a STEP, IGES, BREP, H5M, VTK, or STL file anywhere in the viewport", this);
+      "Drop a STEP, IGES, BREP, H5M, VTK, or STL file here — or click Import", this);
   sub->setProperty("role", "muted");
   sub->setAlignment(Qt::AlignCenter);
   sub->setWordWrap(true);
 
   auto* btn_row = new QHBoxLayout();
-  auto* btn_imp = new QPushButton("Import CAD / Mesh (Ctrl+I)...", this);
+  btn_row->setSpacing(10);
+  auto* btn_imp = new QPushButton("Import CAD / Mesh...", this);
   btn_imp->setProperty("primary", true);
-  auto* btn_open = new QPushButton("Open Project (Ctrl+O)...", this);
+  btn_imp->setMinimumWidth(180);
+  auto* btn_open = new QPushButton("Open Project...", this);
+  btn_open->setMinimumWidth(160);
   connect(btn_imp, &QPushButton::clicked, this, &WelcomeOverlay::import_clicked);
   connect(btn_open, &QPushButton::clicked, this, &WelcomeOverlay::open_project_clicked);
+  btn_row->addStretch();
   btn_row->addWidget(btn_imp);
   btn_row->addWidget(btn_open);
+  btn_row->addStretch();
 
   auto* rec_box = new QWidget(this);
   recent_lay_ = new QVBoxLayout(rec_box);

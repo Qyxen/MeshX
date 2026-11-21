@@ -98,7 +98,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   QSettings settings("cad2dagmc", "cad2dagmc-gui");
   apply_theme(settings.value("theme", "light").toString() == "dark" ? ThemeMode::Dark : ThemeMode::Light);
   if (settings.contains("geometry")) restoreGeometry(settings.value("geometry").toByteArray());
-  if (settings.contains("windowState_v2")) restoreState(settings.value("windowState_v2").toByteArray());
+  if (settings.contains("windowState_v3")) restoreState(settings.value("windowState_v3").toByteArray());
   else reset_workspace_layout();
   refresh_volume_tree();
   refresh_pipeline_cards();
@@ -127,7 +127,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
   QSettings settings("cad2dagmc", "cad2dagmc-gui");
   settings.setValue("theme", theme_ == ThemeMode::Dark ? "dark" : "light");
   settings.setValue("geometry", saveGeometry());
-  settings.setValue("windowState_v2", saveState());
+  settings.setValue("windowState_v3", saveState());
   QMainWindow::closeEvent(event);
 }
 
@@ -173,7 +173,7 @@ void MainWindow::set_busy(bool busy, const QString& label, bool cancellable, boo
   cancel_btn_->setVisible(busy && cancellable);
   progress_bar_->setRange(0, (!busy || determinate) ? 100 : 0);
   if (busy && determinate) progress_bar_->setValue(0);
-  if (busy) show_status_text(label);
+  show_status_text(busy ? label : "Ready");
 }
 
 void MainWindow::run_async_task(const QString& label,
@@ -254,6 +254,7 @@ void MainWindow::open_cad_file(const QString& path) {
         command_dock_->echo_command(cmd, true);
         command_dock_->log_info(QString("Imported %1 (%2 volumes)")
                                     .arg(path).arg(snapshot_.volumes.size()));
+        show_status_text(QString("Loaded %1 volume(s)").arg(snapshot_.volumes.size()));
         if (snapshot_.has_geometry) {
           next_facet_is_preview_ = true;
           pending_commands_.prepend("facet");

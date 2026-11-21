@@ -3,7 +3,6 @@
 
 #include <QHash>
 #include <QPainter>
-#include <QPainterPath>
 #include <QPixmap>
 
 #include <cstdint>
@@ -19,26 +18,13 @@ std::uint64_t cache_key(IconId id, const QColor& c, int size) {
          static_cast<std::uint64_t>(c.rgba());
 }
 
-void draw_cube_faces(QPainter& p,
-                     const QColor& top_c,
-                     const QColor& left_c,
-                     const QColor& right_c,
-                     const QPen& pen) {
-  QPolygonF top({{12, 3.2}, {20.2, 7.8}, {12, 12.4}, {3.8, 7.8}});
-  QPolygonF left({{3.8, 7.8}, {12, 12.4}, {12, 20.8}, {3.8, 16.2}});
-  QPolygonF right({{20.2, 7.8}, {12, 12.4}, {12, 20.8}, {20.2, 16.2}});
-  p.setPen(pen);
-  p.setBrush(top_c);
+void draw_cube_outline(QPainter& p) {
+  QPolygonF top({{12, 3.5}, {20, 8}, {12, 12.5}, {4, 8}});
+  QPolygonF left({{4, 8}, {12, 12.5}, {12, 20.5}, {4, 16}});
+  QPolygonF right({{20, 8}, {12, 12.5}, {12, 20.5}, {20, 16}});
   p.drawPolygon(top);
-  p.setBrush(left_c);
   p.drawPolygon(left);
-  p.setBrush(right_c);
   p.drawPolygon(right);
-}
-
-QColor with_alpha(QColor c, int a) {
-  c.setAlpha(a);
-  return c;
 }
 
 }  // namespace
@@ -59,205 +45,185 @@ QIcon make_icon(IconId id, const QColor& color, int size) {
   p.setRenderHint(QPainter::Antialiasing, true);
   p.scale(size / 24.0, size / 24.0);
 
-  const Tokens& tok = active_tokens();
-  const QColor c_blue(tok.status_info);
-  const QColor c_teal(tok.status_bc);
-  const QColor c_green(tok.status_pass);
-  const QColor c_amber(tok.status_warn);
-  const QColor c_red(tok.status_error);
-  const QColor c_acc(tok.accent_primary);
-
-  QPen pen(color, 1.65, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+  QPen pen(color, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
   p.setPen(pen);
   p.setBrush(Qt::NoBrush);
 
+  const Tokens& tok = active_tokens();
+  QColor fill_subtle = color;
+  fill_subtle.setAlpha(60);
+
   switch (id) {
-    case IconId::AppLogo:
-      draw_cube_faces(p, c_acc, c_teal, c_green, QPen(color, 1.3));
+    case IconId::AppLogo: {
+      QPolygonF top({{12, 3}, {20, 7.5}, {12, 12}, {4, 7.5}});
+      QPolygonF left({{4, 7.5}, {12, 12}, {12, 21}, {4, 16.5}});
+      QPolygonF right({{20, 7.5}, {12, 12}, {12, 21}, {20, 16.5}});
+      p.setBrush(QColor(tok.accent_primary));
+      p.setPen(QPen(QColor(tok.accent_hover), 1.3));
+      p.drawPolygon(top);
+      p.setBrush(QColor(tok.status_info));
+      p.drawPolygon(left);
+      p.setBrush(QColor(tok.status_pass));
+      p.drawPolygon(right);
+      p.setPen(QPen(QColor(tok.text_on_accent), 1.2));
+      p.drawLine(QPointF(12, 12), QPointF(20, 16.5));
+      p.drawLine(QPointF(20, 7.5), QPointF(12, 21));
       break;
+    }
     case IconId::Import:
-      p.setBrush(with_alpha(c_blue, 55));
-      p.drawRoundedRect(QRectF(3.5, 13, 17, 7.5), 2, 2);
-      p.setPen(QPen(c_blue, 2.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      p.drawLine(QPointF(12, 3), QPointF(12, 14.5));
-      p.drawPolyline(QPolygonF({{8, 10.5}, {12, 14.5}, {16, 10.5}}));
+      p.drawRoundedRect(QRectF(4, 13, 16, 7), 2, 2);
+      p.drawLine(QPointF(12, 3), QPointF(12, 14));
+      p.drawPolyline(QPolygonF({{8.5, 10.5}, {12, 14}, {15.5, 10.5}}));
       break;
     case IconId::Export:
-      p.setBrush(with_alpha(c_green, 55));
-      p.drawRoundedRect(QRectF(3.5, 13, 17, 7.5), 2, 2);
-      p.setPen(QPen(c_green, 2.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      p.drawLine(QPointF(12, 14.5), QPointF(12, 3));
-      p.drawPolyline(QPolygonF({{8, 7}, {12, 3}, {16, 7}}));
+      p.drawRoundedRect(QRectF(4, 13, 16, 7), 2, 2);
+      p.drawLine(QPointF(12, 14), QPointF(12, 3));
+      p.drawPolyline(QPolygonF({{8.5, 6.5}, {12, 3}, {15.5, 6.5}}));
       break;
     case IconId::Open:
-      p.setBrush(with_alpha(c_amber, 140));
-      p.setPen(QPen(color, 1.5));
-      p.drawPolygon(QPolygonF({{2.5, 7}, {9.5, 7}, {11.5, 9}, {21.5, 9}, {21.5, 19.5}, {2.5, 19.5}}));
+      p.drawPolyline(QPolygonF({{3, 8}, {3, 19}, {21, 19}, {21, 9}, {11, 9}, {9, 6}, {3, 6}, {3, 8}}));
       break;
     case IconId::Save:
-      p.setBrush(with_alpha(c_blue, 110));
-      p.drawRoundedRect(QRectF(3.5, 3.5, 17, 17), 2, 2);
-      p.setBrush(QColor(tok.bg_surface));
-      p.drawRect(QRectF(7.5, 3.5, 9, 5.5));
-      p.drawRect(QRectF(6.5, 13, 11, 7.5));
+      p.drawRoundedRect(QRectF(4, 4, 16, 16), 2, 2);
+      p.drawRect(QRectF(8, 4, 8, 5));
+      p.drawRect(QRectF(7, 13, 10, 7));
       break;
     case IconId::Recipe:
-      p.setBrush(with_alpha(c_teal, 50));
-      p.drawRoundedRect(QRectF(4.5, 3, 15, 18), 2, 2);
-      p.drawLine(QPointF(8, 8), QPointF(16, 8));
+      p.drawRoundedRect(QRectF(5, 3.5, 14, 17), 2, 2);
+      p.drawLine(QPointF(8, 8.5), QPointF(16, 8.5));
       p.drawLine(QPointF(8, 12), QPointF(16, 12));
-      p.drawLine(QPointF(8, 16), QPointF(13, 16));
+      p.drawLine(QPointF(8, 15.5), QPointF(13, 15.5));
       break;
     case IconId::Script:
-      p.setBrush(with_alpha(c_blue, 50));
-      p.drawRoundedRect(QRectF(3, 4, 18, 16), 2, 2);
-      p.setPen(QPen(c_acc, 2.0));
-      p.drawPolyline(QPolygonF({{7, 9}, {10.5, 12}, {7, 15}}));
-      p.drawLine(QPointF(12, 15), QPointF(17, 15));
+      p.drawRoundedRect(QRectF(3.5, 4.5, 17, 15), 2, 2);
+      p.drawPolyline(QPolygonF({{7, 9.5}, {10, 12}, {7, 14.5}}));
+      p.drawLine(QPointF(12, 14.5), QPointF(16.5, 14.5));
       break;
     case IconId::RunAll:
     case IconId::Play:
-      p.setBrush(c_green);
-      p.setPen(QPen(color, 1.3));
-      p.drawPolygon(QPolygonF({{6.5, 4.5}, {19.5, 12}, {6.5, 19.5}}));
+      p.setBrush(color);
+      p.drawPolygon(QPolygonF({{7, 5}, {19, 12}, {7, 19}}));
       break;
     case IconId::Heal:
-      p.setBrush(with_alpha(c_green, 65));
-      p.drawRoundedRect(QRectF(3.5, 3.5, 17, 17), 4, 4);
-      p.setPen(QPen(c_green, 2.2, Qt::SolidLine, Qt::RoundCap));
-      p.drawLine(QPointF(12, 7.5), QPointF(12, 16.5));
-      p.drawLine(QPointF(7.5, 12), QPointF(16.5, 12));
+      p.drawRoundedRect(QRectF(4, 4, 16, 16), 4, 4);
+      p.drawLine(QPointF(12, 8), QPointF(12, 16));
+      p.drawLine(QPointF(8, 12), QPointF(16, 12));
       break;
     case IconId::Imprint:
-      p.setBrush(with_alpha(c_blue, 130));
-      p.drawRoundedRect(QRectF(3, 5, 11, 11), 1.5, 1.5);
-      p.setBrush(with_alpha(c_amber, 150));
-      p.drawRoundedRect(QRectF(10, 8, 11, 11), 1.5, 1.5);
+      p.drawRoundedRect(QRectF(3.5, 6, 10, 10), 1.5, 1.5);
+      p.drawRoundedRect(QRectF(10.5, 8, 10, 10), 1.5, 1.5);
       break;
     case IconId::Materials:
-      p.setBrush(with_alpha(c_amber, 170));
-      p.drawEllipse(QPointF(8.5, 9.5), 5, 5);
-      p.setBrush(with_alpha(c_teal, 170));
-      p.drawEllipse(QPointF(15.5, 9.5), 5, 5);
-      p.setBrush(with_alpha(c_green, 170));
-      p.drawEllipse(QPointF(12, 15.2), 5, 5);
+      p.drawEllipse(QPointF(9, 10), 5, 5);
+      p.drawEllipse(QPointF(15, 10), 5, 5);
+      p.drawEllipse(QPointF(12, 15), 5, 5);
       break;
     case IconId::Boundary:
-      p.setPen(QPen(c_teal, 2.2));
-      p.drawLine(QPointF(5, 3.5), QPointF(5, 20.5));
-      p.setPen(QPen(c_amber, 1.8));
-      p.drawPolyline(QPolygonF({{18, 6}, {9, 12}, {18, 18}}));
+      p.drawLine(QPointF(5, 4), QPointF(5, 20));
+      p.drawPolyline(QPolygonF({{17, 6}, {9, 12}, {17, 18}}));
+      p.drawPolyline(QPolygonF({{14, 15}, {17, 18}, {13.5, 18.5}}));
       break;
     case IconId::Graveyard:
-      p.setBrush(with_alpha(c_amber, 45));
       p.drawRect(QRectF(3, 3, 18, 18));
-      p.setBrush(with_alpha(c_blue, 110));
-      p.drawRect(QRectF(7.5, 7.5, 9, 9));
+      p.drawRect(QRectF(7, 7, 10, 10));
       break;
-    case IconId::Facet: {
-      QPolygonF hex({{12, 2.8}, {20.2, 7.4}, {20.2, 16.6}, {12, 21.2}, {3.8, 16.6}, {3.8, 7.4}});
-      p.setBrush(with_alpha(c_teal, 110));
-      p.drawPolygon(hex);
-      p.drawLine(QPointF(12, 2.8), QPointF(12, 21.2));
-      p.drawLine(QPointF(3.8, 7.4), QPointF(20.2, 16.6));
-      p.drawLine(QPointF(20.2, 7.4), QPointF(3.8, 16.6));
+    case IconId::Facet:
+      p.drawPolygon(QPolygonF({{12, 3}, {20, 7.5}, {20, 16.5}, {12, 21}, {4, 16.5}, {4, 7.5}}));
+      p.drawLine(QPointF(12, 3), QPointF(12, 21));
+      p.drawLine(QPointF(4, 7.5), QPointF(20, 16.5));
+      p.drawLine(QPointF(20, 7.5), QPointF(4, 16.5));
       break;
-    }
     case IconId::Verify:
-      p.setBrush(with_alpha(c_green, 70));
-      p.drawEllipse(QPointF(12, 12), 9, 9);
-      p.setPen(QPen(c_green, 2.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      p.drawPolyline(QPolygonF({{7.8, 12.2}, {10.8, 15.4}, {16.5, 8.8}}));
+      p.drawEllipse(QPointF(12, 12), 8.5, 8.5);
+      p.drawPolyline(QPolygonF({{8.2, 12.2}, {11, 15}, {16.2, 9.2}}));
       break;
     case IconId::PickVolume:
-      draw_cube_faces(p, with_alpha(c_blue, 190), with_alpha(c_blue, 130),
-                      with_alpha(c_blue, 90), QPen(color, 1.4));
+      p.setBrush(fill_subtle);
+      draw_cube_outline(p);
       break;
     case IconId::PickSurface:
-      draw_cube_faces(p, Qt::transparent, Qt::transparent,
-                      with_alpha(c_amber, 210), QPen(color, 1.4));
+      draw_cube_outline(p);
+      p.setBrush(color);
+      p.drawPolygon(QPolygonF({{20, 8}, {12, 12.5}, {12, 20.5}, {20, 16}}));
       break;
     case IconId::Measure:
-      p.setPen(QPen(c_amber, 2.0));
-      p.drawLine(QPointF(3.5, 18.5), QPointF(20.5, 5.5));
-      p.drawLine(QPointF(3.5, 14), QPointF(7, 18.5));
-      p.drawLine(QPointF(9, 11), QPointF(12, 14.5));
-      p.drawLine(QPointF(14.5, 7), QPointF(17.5, 10.5));
+      p.drawLine(QPointF(4, 18), QPointF(20, 6));
+      p.drawLine(QPointF(4, 14), QPointF(7, 18));
+      p.drawLine(QPointF(9, 11), QPointF(11.5, 14));
+      p.drawLine(QPointF(14, 7.5), QPointF(16.5, 10.5));
       break;
     case IconId::Shaded:
-      draw_cube_faces(p, with_alpha(c_teal, 180), with_alpha(c_teal, 130),
-                      with_alpha(c_teal, 85), QPen(color, 1.4));
+      p.setBrush(fill_subtle);
+      p.drawEllipse(QPointF(12, 12), 8, 8);
       break;
     case IconId::Wireframe:
-      p.setPen(QPen(c_blue, 1.5));
-      draw_cube_faces(p, Qt::transparent, Qt::transparent, Qt::transparent, QPen(c_blue, 1.5));
+      p.drawRect(QRectF(4, 7, 11, 11));
+      p.drawRect(QRectF(9, 4, 11, 11));
+      p.drawLine(QPointF(4, 7), QPointF(9, 4));
+      p.drawLine(QPointF(15, 7), QPointF(20, 4));
+      p.drawLine(QPointF(15, 18), QPointF(20, 15));
+      p.drawLine(QPointF(4, 18), QPointF(9, 15));
       break;
     case IconId::XRay:
-      draw_cube_faces(p, with_alpha(c_teal, 55), with_alpha(c_teal, 40),
-                      with_alpha(c_teal, 30), QPen(c_teal, 1.3, Qt::DashLine));
+      p.drawEllipse(QPointF(12, 12), 8.5, 5.5);
+      p.drawEllipse(QPointF(12, 12), 2.5, 2.5);
       break;
     case IconId::FitView:
-      p.setPen(QPen(c_blue, 1.8));
-      p.drawPolyline(QPolygonF({{3.5, 9}, {3.5, 3.5}, {9, 3.5}}));
-      p.drawPolyline(QPolygonF({{15, 3.5}, {20.5, 3.5}, {20.5, 9}}));
-      p.drawPolyline(QPolygonF({{20.5, 15}, {20.5, 20.5}, {15, 20.5}}));
-      p.drawPolyline(QPolygonF({{9, 20.5}, {3.5, 20.5}, {3.5, 15}}));
-      p.setBrush(with_alpha(c_blue, 120));
-      p.drawRect(QRectF(8.5, 8.5, 7, 7));
+      p.drawPolyline(QPolygonF({{4, 9}, {4, 4}, {9, 4}}));
+      p.drawPolyline(QPolygonF({{15, 4}, {20, 4}, {20, 9}}));
+      p.drawPolyline(QPolygonF({{20, 15}, {20, 20}, {15, 20}}));
+      p.drawPolyline(QPolygonF({{9, 20}, {4, 20}, {4, 15}}));
+      p.drawRect(QRectF(9, 9, 6, 6));
       break;
     case IconId::ViewIso:
-      draw_cube_faces(p, with_alpha(c_amber, 160), with_alpha(c_blue, 150),
-                      with_alpha(c_green, 150), QPen(color, 1.4));
+      draw_cube_outline(p);
       break;
     case IconId::ViewFront:
-      draw_cube_faces(p, Qt::transparent, with_alpha(c_green, 200),
-                      Qt::transparent, QPen(color, 1.4));
+      draw_cube_outline(p);
+      p.setBrush(fill_subtle);
+      p.drawPolygon(QPolygonF({{4, 8}, {12, 12.5}, {12, 20.5}, {4, 16}}));
       break;
     case IconId::ViewRight:
-      draw_cube_faces(p, Qt::transparent, Qt::transparent,
-                      with_alpha(c_red, 200), QPen(color, 1.4));
+      draw_cube_outline(p);
+      p.setBrush(fill_subtle);
+      p.drawPolygon(QPolygonF({{20, 8}, {12, 12.5}, {12, 20.5}, {20, 16}}));
       break;
     case IconId::ViewTop:
-      draw_cube_faces(p, with_alpha(c_blue, 200), Qt::transparent,
-                      Qt::transparent, QPen(color, 1.4));
+      draw_cube_outline(p);
+      p.setBrush(fill_subtle);
+      p.drawPolygon(QPolygonF({{12, 3.5}, {20, 8}, {12, 12.5}, {4, 8}}));
       break;
     case IconId::Grid:
-      p.drawRect(QRectF(3.5, 3.5, 17, 17));
-      p.drawLine(QPointF(9.2, 3.5), QPointF(9.2, 20.5));
-      p.drawLine(QPointF(14.8, 3.5), QPointF(14.8, 20.5));
-      p.drawLine(QPointF(3.5, 9.2), QPointF(20.5, 9.2));
-      p.drawLine(QPointF(3.5, 14.8), QPointF(20.5, 14.8));
+      p.drawRect(QRectF(4, 4, 16, 16));
+      p.drawLine(QPointF(9.3, 4), QPointF(9.3, 20));
+      p.drawLine(QPointF(14.6, 4), QPointF(14.6, 20));
+      p.drawLine(QPointF(4, 9.3), QPointF(20, 9.3));
+      p.drawLine(QPointF(4, 14.6), QPointF(20, 14.6));
       break;
     case IconId::Ortho:
-      p.setBrush(with_alpha(c_blue, 60));
-      p.drawRect(QRectF(4.5, 4.5, 15, 15));
-      p.drawLine(QPointF(4.5, 12), QPointF(19.5, 12));
-      p.drawLine(QPointF(12, 4.5), QPointF(12, 19.5));
+      p.drawRect(QRectF(5, 5, 14, 14));
+      p.drawLine(QPointF(5, 12), QPointF(19, 12));
+      p.drawLine(QPointF(12, 5), QPointF(12, 19));
       break;
     case IconId::ClipPlane:
-      draw_cube_faces(p, with_alpha(c_blue, 90), with_alpha(c_blue, 60),
-                      Qt::transparent, QPen(color, 1.3));
-      p.setPen(QPen(c_red, 2.2));
-      p.drawLine(QPointF(2.5, 12), QPointF(21.5, 12));
+      draw_cube_outline(p);
+      p.drawLine(QPointF(3, 12), QPointF(21, 12));
       break;
     case IconId::EyeOn:
-      p.setBrush(with_alpha(c_blue, 60));
-      p.drawEllipse(QPointF(12, 12), 8.5, 5.2);
-      p.setBrush(c_blue);
-      p.drawEllipse(QPointF(12, 12), 2.4, 2.4);
+      p.drawEllipse(QPointF(12, 12), 8, 5);
+      p.setBrush(color);
+      p.drawEllipse(QPointF(12, 12), 2.2, 2.2);
       break;
     case IconId::EyeOff:
-      p.drawEllipse(QPointF(12, 12), 8.5, 5.2);
-      p.setPen(QPen(c_red, 2.0));
+      p.drawEllipse(QPointF(12, 12), 8, 5);
       p.drawLine(QPointF(4, 20), QPointF(20, 4));
       break;
     case IconId::ThemeToggle:
-      p.drawEllipse(QPointF(12, 12), 8, 8);
-      p.setBrush(c_amber);
-      p.drawChord(QRectF(4, 4, 16, 16), 90 * 16, 180 * 16);
+      p.drawEllipse(QPointF(12, 12), 7.5, 7.5);
+      p.setBrush(color);
+      p.drawChord(QRectF(4.5, 4.5, 15, 15), 90 * 16, 180 * 16);
       break;
     case IconId::Cancel:
-      p.setPen(QPen(c_red, 2.2));
       p.drawLine(QPointF(6, 6), QPointF(18, 18));
       p.drawLine(QPointF(18, 6), QPointF(6, 18));
       break;
@@ -267,7 +233,6 @@ QIcon make_icon(IconId id, const QColor& color, int size) {
       p.drawLine(QPointF(9.5, 4.5), QPointF(14.5, 4.5));
       break;
     case IconId::Eraser:
-      p.setBrush(with_alpha(c_amber, 130));
       p.drawPolygon(QPolygonF({{5, 16}, {13, 6}, {19, 11}, {11, 20}, {5, 19}}));
       p.drawLine(QPointF(11, 20), QPointF(20, 20));
       break;

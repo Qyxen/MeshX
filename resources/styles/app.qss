@@ -73,35 +73,19 @@ QMenu::separator {
 QToolBar {
   background-color: @bg_surface@;
   border-bottom: 1px solid @border_subtle@;
-  spacing: 3px;
-  padding: 2px 6px;
+  spacing: 6px;
+  padding: 5px 10px;
 }
 QToolBar::separator {
   background-color: @border_subtle@;
   width: 1px;
   margin: 4px 4px;
 }
-QToolBar QToolButton {
-  background-color: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  padding: 3px;
-  color: @text_primary@;
-}
-QToolBar QToolButton:hover {
-  background-color: @bg_hover@;
-  border-color: @focus_ring@;
-}
-QToolBar QToolButton:checked {
-  background-color: @accent_subtle@;
-  border: 1px solid @focus_ring@;
-  color: @text_primary@;
-}
 QToolButton {
   background-color: @bg_elevated@;
   border: 1px solid @border_subtle@;
-  border-radius: 4px;
-  padding: 3px 8px;
+  border-radius: 6px;
+  padding: 4px 9px;
   color: @text_primary@;
   font-weight: 500;
 }
@@ -110,9 +94,9 @@ QToolButton:hover {
   border-color: @focus_ring@;
 }
 QToolButton:checked {
-  background-color: @accent_subtle@;
-  border-color: @focus_ring@;
-  color: @text_primary@;
+  background-color: @accent_primary@;
+  border-color: @accent_primary@;
+  color: @text_on_accent@;
   font-weight: 600;
 }
 QToolButton[primary="true"] {
@@ -120,6 +104,10 @@ QToolButton[primary="true"] {
   border-color: @accent_primary@;
   color: @text_on_accent@;
   font-weight: 600;
+}
+QToolButton[primary="true"]:hover {
+  background-color: @accent_hover@;
+  border-color: @accent_hover@;
 }
 QToolButton[primary="true"]:hover {
   background-color: @accent_hover@;
@@ -144,30 +132,29 @@ QFrame#DockTitleBar {
 QFrame#StepCard {
   background-color: @bg_surface@;
   border: 1px solid @border_subtle@;
-  border-radius: 8px;
+  border-radius: 7px;
 }
-QToolButton#StepCardHeader {
+QFrame#StepCardHeader {
   background-color: @bg_elevated@;
-  border: none;
   border-bottom: 1px solid @border_subtle@;
-  border-top-left-radius: 7px;
-  border-top-right-radius: 7px;
-  padding: 7px 10px;
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+}
+QPushButton#StepCardToggle {
+  background: transparent;
+  border: none;
+  padding: 6px 8px;
   text-align: left;
   font-weight: 600;
   color: @text_primary@;
 }
-QToolButton#StepCardHeader:hover {
-  background-color: @bg_hover@;
-}
-QToolButton#StepCardHeader:checked {
-  background-color: @bg_elevated@;
-  color: @text_primary@;
+QPushButton#StepCardToggle:hover {
+  color: @accent_primary@;
 }
 QWidget#StepCardBody {
   background-color: @bg_surface@;
-  border-bottom-left-radius: 7px;
-  border-bottom-right-radius: 7px;
+  border-bottom-left-radius: 6px;
+  border-bottom-right-radius: 6px;
 }
 
 QGroupBox {
@@ -185,16 +172,16 @@ QGroupBox::title {
   color: @text_muted@;
 }
 
-QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox, QPlainTextEdit, QTreeWidget, QTableWidget, QListWidget {
+QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox, QPlainTextEdit, QTreeView, QTreeWidget, QTableView, QTableWidget, QListWidget {
   background-color: @bg_surface@;
   border: 1px solid @border_subtle@;
   border-radius: 5px;
-  padding: 4px 7px;
+  padding: 3px 6px;
   color: @text_primary@;
   selection-background-color: @accent_primary@;
   selection-color: @text_on_accent@;
 }
-QTreeWidget, QTableWidget, QListWidget {
+QTreeView, QTreeWidget, QTableView, QTableWidget, QListWidget {
   alternate-background-color: @alt_row@;
   gridline-color: @border_subtle@;
 }

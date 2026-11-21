@@ -56,10 +56,10 @@ const Tokens& light_tokens() {
       QColor(22, 163, 74),
       QColor(37, 99, 235),
       QColor(100, 116, 139),
-      Rgb{0.92f, 0.93f, 0.95f},  // viewport_bottom (Cubit-style high-contrast studio horizon)
-      Rgb{0.18f, 0.20f, 0.24f},  // viewport_top    (Cubit-style dark zenith)
-      Rgb{0.72f, 0.76f, 0.82f},
-      Rgb{0.56f, 0.62f, 0.70f},
+      Rgb{0.902f, 0.925f, 0.957f},  // viewport_bottom (clean light studio gradient)
+      Rgb{0.969f, 0.976f, 0.988f},  // viewport_top
+      Rgb{0.80f, 0.84f, 0.90f},
+      Rgb{0.66f, 0.72f, 0.80f},
       Rgb{0.18f, 0.22f, 0.28f},
   };
   return kLight;

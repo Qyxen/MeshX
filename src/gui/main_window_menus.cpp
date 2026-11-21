@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/gui/main_window.hpp"
 
-#include <QDir>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QSettings>
@@ -17,7 +16,6 @@
 namespace cad2dagmc::gui {
 
 void MainWindow::setup_menus_and_toolbar() {
-  // 1. Action Registry: single definition with shortcut + tooltip
   auto make_act = [this](const QString& text, const QString& key, const QString& tip) {
     auto* a = new QAction(text, this);
     if (!key.isEmpty()) a->setShortcut(QKeySequence(key));
@@ -25,11 +23,11 @@ void MainWindow::setup_menus_and_toolbar() {
     return a;
   };
 
-  act_import_ = make_act("Import CAD / Mesh...", "Ctrl+I", "Import STEP, IGES, BREP, H5M, VTK, or STL");
+  act_import_ = make_act("Import", "Ctrl+I", "Import STEP, IGES, BREP, H5M, VTK, or STL");
   connect(act_import_, &QAction::triggered, this, &MainWindow::on_import);
-  act_open_proj_ = make_act("Open Project...", "Ctrl+O", "Open a saved .cad2dagmc project folder");
+  act_open_proj_ = make_act("Open", "Ctrl+O", "Open a saved .cad2dagmc project folder");
   connect(act_open_proj_, &QAction::triggered, this, &MainWindow::on_open_project);
-  act_save_proj_ = make_act("Save Project", "Ctrl+S", "Save current project state and settings");
+  act_save_proj_ = make_act("Save", "Ctrl+S", "Save current project state and settings");
   connect(act_save_proj_, &QAction::triggered, this, &MainWindow::on_save_project);
   act_save_proj_as_ = make_act("Save Project As...", "Ctrl+Shift+S", "Save project to a new folder");
   connect(act_save_proj_as_, &QAction::triggered, this, &MainWindow::on_save_project_as);
@@ -43,19 +41,16 @@ void MainWindow::setup_menus_and_toolbar() {
   connect(act_run_, &QAction::triggered, this, &MainWindow::on_run_all);
   act_verify_ = make_act("Verify", "F7", "Run watertight, overlap, and ray verification");
   connect(act_verify_, &QAction::triggered, this, &MainWindow::on_verify);
-  act_export_ = make_act("Export .h5m...", "Ctrl+E", "Export watertight DAGMC .h5m model");
+  act_export_ = make_act("Export .h5m", "Ctrl+E", "Export watertight DAGMC .h5m model");
   connect(act_export_, &QAction::triggered, this, &MainWindow::on_export_h5m);
   act_cancel_ = make_act("Cancel Operation", "", "Cancel the running pipeline step");
   act_cancel_->setEnabled(false);
   connect(act_cancel_, &QAction::triggered, this, [this] { if (worker_) worker_->request_cancel(); });
 
-  act_shaded_edges_ = make_act("Shaded + Edges", "", "Display shaded faces with CAD feature edges");
-  connect(act_shaded_edges_, &QAction::triggered, this, [this] {
-    viewport_->set_render_mode(RenderMode::ShadedEdges);
-  });
-  act_shaded_ = make_act("Smooth Shaded", "", "Display smooth shaded faces");
-  connect(act_shaded_, &QAction::triggered, this, [this] {
-    viewport_->set_render_mode(RenderMode::Shaded);
+  act_fit_ = make_act("Fit View", "F", "Fit 3D camera to model bounding box");
+  connect(act_fit_, &QAction::triggered, this, [this] {
+    viewport_->fit_view();
+    command_dock_->echo_command("fit");
   });
   act_wire_ = make_act("Wireframe", "W", "Toggle wireframe display mode");
   act_wire_->setCheckable(true);
@@ -69,119 +64,62 @@ void MainWindow::setup_menus_and_toolbar() {
     viewport_->set_xray(on);
     command_dock_->echo_command(on ? "xray on" : "xray off");
   });
-
-  act_fit_ = make_act("Fit View", "F", "Fit 3D camera to model bounding box");
-  connect(act_fit_, &QAction::triggered, this, [this] {
-    viewport_->fit_view();
-    command_dock_->echo_command("fit");
-  });
-  act_iso_ = make_act("Isometric View", "", "Set isometric camera view");
-  connect(act_iso_, &QAction::triggered, this, [this] { execute_command("view iso", false); });
-  act_front_ = make_act("Front View (+X)", "1", "Set Front (+X) camera view");
-  connect(act_front_, &QAction::triggered, this, [this] { execute_command("view front", false); });
-  act_right_ = make_act("Right View (+Y)", "3", "Set Right (+Y) camera view");
-  connect(act_right_, &QAction::triggered, this, [this] { execute_command("view right", false); });
-  act_top_ = make_act("Top View (+Z)", "7", "Set Top (+Z) camera view");
-  connect(act_top_, &QAction::triggered, this, [this] { execute_command("view top", false); });
-  act_grid_ = make_act("Ground Grid", "G", "Toggle ground reference grid");
-  act_grid_->setCheckable(true);
-  act_grid_->setChecked(true);
-  connect(act_grid_, &QAction::toggled, viewport_, &ViewportWidget::set_show_grid);
-  act_ortho_ = make_act("Orthographic", "5", "Toggle orthographic / perspective projection");
-  act_ortho_->setCheckable(true);
-  connect(act_ortho_, &QAction::toggled, viewport_, &ViewportWidget::set_orthographic);
-
   act_theme_ = make_act("Dark Mode", "", "Switch between Light and Dark themes");
   connect(act_theme_, &QAction::triggered, this, &MainWindow::on_toggle_theme);
 
-  // 2. Coreform Cubit-style Compact Icon-Only Engineering Toolbar (36 px, 22x22 multi-tone icons)
-  setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
-  setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
-
-  QToolBar* tb = addToolBar("Engineering Toolbar");
+  // Clean TextBesideIcon main toolbar matching main branch aesthetic
+  QToolBar* tb = addToolBar("Main");
   tb->setObjectName("MainToolBar");
   tb->setMovable(false);
   tb->setFloatable(false);
-  tb->setToolButtonStyle(Qt::ToolButtonIconOnly);
-  tb->setIconSize(QSize(22, 22));
+  tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  tb->setIconSize(QSize(18, 18));
 
-  // File & History group
   tb->addAction(act_import_);
   tb->addAction(act_open_proj_);
   tb->addAction(act_save_proj_);
   tb->addSeparator();
-  tb->addAction(act_undo_);
-  tb->addAction(act_redo_);
+  tb->addAction(act_run_);
+  if (auto* b = tb->widgetForAction(act_run_)) b->setProperty("primary", true);
+  tb->addAction(act_verify_);
+  tb->addAction(act_export_);
   tb->addSeparator();
-
-  // Display Modes & Color-By group
-  tb->addAction(act_shaded_edges_);
-  tb->addAction(act_shaded_);
+  tb->addAction(act_fit_);
   tb->addAction(act_wire_);
   tb->addAction(act_xray_);
-  auto* color_cb = new QComboBox(tb);
-  color_cb->addItems({"Color: Volume", "Color: Material", "Color: Status", "Color: BC"});
-  color_cb->setFixedHeight(26);
-  color_cb->setToolTip("Color 3D mesh by Volume, Material, Watertight Status, or Boundary Condition");
-  connect(color_cb, &QComboBox::currentIndexChanged, this, [this](int idx) {
-    viewport_->set_color_by(static_cast<ColorByMode>(idx));
-  });
-  tb->addWidget(color_cb);
   tb->addSeparator();
 
-  // Camera, Grid, Ortho & Section Clipping group
-  tb->addAction(act_fit_);
-  tb->addAction(act_iso_);
-  tb->addAction(act_front_);
-  tb->addAction(act_right_);
-  tb->addAction(act_top_);
-  tb->addAction(act_grid_);
-  tb->addAction(act_ortho_);
-  auto* clip_cb = new QComboBox(tb);
-  clip_cb->addItems({"Clip: Off", "Clip: X", "Clip: Y", "Clip: Z"});
-  clip_cb->setFixedHeight(26);
-  clip_cb->setToolTip("Section / clipping plane");
-  connect(clip_cb, &QComboBox::currentIndexChanged, this, [this](int idx) {
-    viewport_->set_clip_plane(static_cast<ClipAxis>(idx), 0.5f);
-  });
-  tb->addWidget(clip_cb);
-  tb->addSeparator();
+  auto* pick_lbl = new QLabel("Pick:", tb);
+  pick_lbl->setProperty("role", "muted");
+  tb->addWidget(pick_lbl);
 
-  // Entity Selection / Pick Mode group (Volume | Surface | Measure)
   pick_group_ = new QButtonGroup(this);
   pick_group_->setExclusive(true);
-  auto make_pick_btn = [&](const QString& tip, int id) {
+  auto make_pick_btn = [&](const QString& text, const QString& tip, int id) {
     auto* b = new QToolButton(tb);
+    b->setText(text);
     b->setToolTip(tip);
-    b->setAccessibleName(tip);
     b->setCheckable(true);
-    b->setFixedSize(28, 28);
-    b->setIconSize(QSize(22, 22));
+    b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     pick_group_->addButton(b, id);
     tb->addWidget(b);
     return b;
   };
-  btn_pick_vol_ = make_pick_btn("Pick Volumes in 3D (V)", 0);
-  btn_pick_surf_ = make_pick_btn("Pick Surfaces in 3D (S)", 1);
-  btn_pick_meas_ = make_pick_btn("Measure 3D Point-to-Point Distance (M)", 2);
+  btn_pick_vol_ = make_pick_btn("Volume", "Pick volumes in 3D (V)", 0);
+  btn_pick_surf_ = make_pick_btn("Surface", "Pick surfaces in 3D (S)", 1);
+  btn_pick_meas_ = make_pick_btn("Measure", "Measure 3D distance (M)", 2);
   btn_pick_vol_->setChecked(true);
   connect(pick_group_, &QButtonGroup::idClicked, this, [this](int m) {
     viewport_->set_pick_mode(static_cast<PickMode>(m));
     update_status_badges();
   });
-  tb->addSeparator();
-
-  // Pipeline Execution group
-  tb->addAction(act_run_);
-  tb->addAction(act_verify_);
-  tb->addAction(act_export_);
 
   auto* spacer = new QWidget(tb);
   spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
   tb->addWidget(spacer);
   tb->addAction(act_theme_);
 
-  // 3. Complete Menus: File | Edit | View | Pipeline | Tools | Window | Help
+  // Menus
   QMenu* file_menu = menuBar()->addMenu("&File");
   file_menu->addAction(act_import_);
   file_menu->addAction(act_open_proj_);
@@ -217,31 +155,27 @@ void MainWindow::setup_menus_and_toolbar() {
 
   QMenu* view_menu = menuBar()->addMenu("&View");
   view_menu->addAction(act_fit_);
-  view_menu->addAction(act_shaded_edges_);
-  view_menu->addAction(act_shaded_);
   view_menu->addAction(act_wire_);
   view_menu->addAction(act_xray_);
   view_menu->addSeparator();
-  view_menu->addAction(act_iso_);
-  view_menu->addAction(act_front_);
-  view_menu->addAction(act_right_);
-  view_menu->addAction(act_top_);
-  view_menu->addAction(act_grid_);
-  view_menu->addAction(act_ortho_);
+  view_menu->addAction("Isometric", this, [this] { execute_command("view iso", false); });
+  view_menu->addAction("Front (+X)", this, [this] { execute_command("view front", false); });
+  view_menu->addAction("Right (+Y)", this, [this] { execute_command("view right", false); });
+  view_menu->addAction("Top (+Z)", this, [this] { execute_command("view top", false); });
   view_menu->addSeparator();
   view_menu->addAction("Color by Volume", this, [this] { execute_command("colorby volume", false); });
   view_menu->addAction("Color by Material", this, [this] { execute_command("colorby material", false); });
   view_menu->addAction("Color by Status", this, [this] { execute_command("colorby status", false); });
   view_menu->addAction("Color by BC", this, [this] { execute_command("colorby bc", false); });
   view_menu->addSeparator();
-  view_menu->addAction("Toggle Model Tree", QKeySequence("Ctrl+B"), this, [this] {
+  view_menu->addAction("Toggle Explorer", QKeySequence("Ctrl+B"), this, [this] {
     if (tree_dock_) tree_dock_->setVisible(!tree_dock_->isVisible());
   });
-  view_menu->addAction("Focus Model Tree Search", QKeySequence("Ctrl+F"), this, [this] {
+  view_menu->addAction("Focus Explorer Search", QKeySequence("Ctrl+F"), this, [this] {
     if (tree_dock_) tree_dock_->show();
     if (tree_filter_) tree_filter_->setFocus();
   });
-  view_menu->addAction("Toggle Command Line", QKeySequence(Qt::Key_F12), this, [this] {
+  view_menu->addAction("Toggle Console", QKeySequence(Qt::Key_F12), this, [this] {
     if (cmd_dock_) cmd_dock_->setVisible(!cmd_dock_->isVisible());
   });
   view_menu->addSeparator();
@@ -280,8 +214,8 @@ void MainWindow::setup_menus_and_toolbar() {
     QMessageBox::information(
         this, "Keyboard Shortcuts",
         "Ctrl+I / Ctrl+O / Ctrl+S : Import / Open Project / Save Project\n"
-        "Ctrl+E : Export .h5m\n"
-        "F5 / F7 / F12 : Run All / Verify / Toggle Command Line\n"
+        "Ctrl+E : Export .h5m | Ctrl+Z / Ctrl+Shift+Z : Undo / Redo\n"
+        "F5 / F7 / F12 : Run All / Verify / Toggle Console\n"
         "F / 1 / 3 / 7 / 5 : Fit / Front / Right / Top / Ortho\n"
         "W / X / G : Wireframe / X-Ray / Grid\n"
         "H / Shift+H / I : Hide / Show All / Isolate");
@@ -294,40 +228,24 @@ void MainWindow::setup_menus_and_toolbar() {
 
 void MainWindow::refresh_icons() {
   const QColor col = icon_color_for_theme(theme_);
+  const QColor on_acc(active_tokens().text_on_accent);
   setWindowIcon(make_icon(IconId::AppLogo, col, 32));
-  act_import_->setIcon(make_icon(IconId::Import, col, 22));
-  act_open_proj_->setIcon(make_icon(IconId::Open, col, 22));
-  act_save_proj_->setIcon(make_icon(IconId::Save, col, 22));
-  act_save_proj_as_->setIcon(make_icon(IconId::Save, col, 22));
-  act_undo_->setIcon(make_icon(IconId::Eraser, col, 22));
-  act_redo_->setIcon(make_icon(IconId::Play, col, 22));
-  act_shaded_edges_->setIcon(make_icon(IconId::ViewIso, col, 22));
-  act_shaded_->setIcon(make_icon(IconId::Shaded, col, 22));
-  act_wire_->setIcon(make_icon(IconId::Wireframe, col, 22));
-  act_xray_->setIcon(make_icon(IconId::XRay, col, 22));
-  act_fit_->setIcon(make_icon(IconId::FitView, col, 22));
-  act_iso_->setIcon(make_icon(IconId::ViewIso, col, 22));
-  act_front_->setIcon(make_icon(IconId::ViewFront, col, 22));
-  act_right_->setIcon(make_icon(IconId::ViewRight, col, 22));
-  act_top_->setIcon(make_icon(IconId::ViewTop, col, 22));
-  act_grid_->setIcon(make_icon(IconId::Grid, col, 22));
-  act_ortho_->setIcon(make_icon(IconId::Ortho, col, 22));
-  act_run_->setIcon(make_icon(IconId::RunAll, col, 22));
-  act_verify_->setIcon(make_icon(IconId::Verify, col, 22));
-  act_export_->setIcon(make_icon(IconId::Export, col, 22));
-  act_theme_->setIcon(make_icon(IconId::ThemeToggle, col, 22));
-  act_cancel_->setIcon(make_icon(IconId::Cancel, col, 22));
-  if (btn_pick_vol_) btn_pick_vol_->setIcon(make_icon(IconId::PickVolume, col, 22));
-  if (btn_pick_surf_) btn_pick_surf_->setIcon(make_icon(IconId::PickSurface, col, 22));
-  if (btn_pick_meas_) btn_pick_meas_->setIcon(make_icon(IconId::Measure, col, 22));
+  act_import_->setIcon(make_icon(IconId::Import, col));
+  act_open_proj_->setIcon(make_icon(IconId::Open, col));
+  act_save_proj_->setIcon(make_icon(IconId::Save, col));
+  act_save_proj_as_->setIcon(make_icon(IconId::Save, col));
+  act_run_->setIcon(make_icon(IconId::RunAll, on_acc));
+  act_verify_->setIcon(make_icon(IconId::Verify, col));
+  act_export_->setIcon(make_icon(IconId::Export, col));
+  act_fit_->setIcon(make_icon(IconId::FitView, col));
+  act_wire_->setIcon(make_icon(IconId::Wireframe, col));
+  act_xray_->setIcon(make_icon(IconId::XRay, col));
+  act_theme_->setIcon(make_icon(IconId::ThemeToggle, col));
+  act_cancel_->setIcon(make_icon(IconId::Cancel, col));
+  if (btn_pick_vol_) btn_pick_vol_->setIcon(make_icon(IconId::PickVolume, col));
+  if (btn_pick_surf_) btn_pick_surf_->setIcon(make_icon(IconId::PickSurface, col));
+  if (btn_pick_meas_) btn_pick_meas_->setIcon(make_icon(IconId::Measure, col));
   if (cancel_btn_) cancel_btn_->setIcon(make_icon(IconId::Cancel, col, 16));
-  if (mode_group_) {
-    const IconId kModeIcons[6] = {IconId::Import, IconId::Heal, IconId::Imprint,
-                                  IconId::Materials, IconId::Facet, IconId::Verify};
-    for (int i = 0; i < 6; ++i) {
-      if (auto* b = mode_group_->button(i)) b->setIcon(make_icon(kModeIcons[i], col, 24));
-    }
-  }
 }
 
 void MainWindow::add_recent_file(const QString& path) {
@@ -339,6 +257,7 @@ void MainWindow::add_recent_file(const QString& path) {
   while (list.size() > 8) list.removeLast();
   settings.setValue("recentFiles", list);
   rebuild_recent_menu();
+  if (viewport_ && viewport_->welcome_overlay()) viewport_->welcome_overlay()->refresh_recent_files();
 }
 
 void MainWindow::rebuild_recent_menu() {
@@ -360,17 +279,28 @@ void MainWindow::reset_workspace_layout() {
   if (tree_dock_) tree_dock_->show();
   if (pipe_dock_) pipe_dock_->show();
   if (cmd_dock_) cmd_dock_->show();
-  resizeDocks({tree_dock_, pipe_dock_}, {260, 290}, Qt::Horizontal);
-  resizeDocks({cmd_dock_}, {210}, Qt::Vertical);
+  resizeDocks({tree_dock_, pipe_dock_}, {270, 325}, Qt::Horizontal);
+  resizeDocks({cmd_dock_}, {175}, Qt::Vertical);
 }
 
 void MainWindow::setup_status_bar() {
-  status_msg_lbl_ = new QLabel(
-      QString("  Working Directory: %1  ").arg(QDir::currentPath()), this);
-  statusBar()->addWidget(status_msg_lbl_, 1);
+  auto* console_btn = new QToolButton(this);
+  console_btn->setText("Console (F12)");
+  console_btn->setToolTip("Show or hide the bottom Command Line & Diagnostics dock (F12)");
+  connect(console_btn, &QToolButton::clicked, this, [this] {
+    if (cmd_dock_) cmd_dock_->setVisible(!cmd_dock_->isVisible());
+  });
+  statusBar()->addWidget(console_btn);
 
   problems_lbl_ = new QLabel("  0 Errors | 0 Warnings  ", this);
   problems_lbl_->setProperty("role", "muted");
+  statusBar()->addWidget(problems_lbl_);
+
+  status_msg_lbl_ = new QLabel(
+      "  Ready — drop a CAD/H5M/VTK/STL file, click Import (Ctrl+I), or type 'help' below", this);
+  status_msg_lbl_->setProperty("role", "muted");
+  statusBar()->addWidget(status_msg_lbl_, 1);
+
   coords_lbl_ = new QLabel("  XYZ: (—, —, —)  ", this);
   coords_lbl_->setProperty("role", "mono");
   auto* units_lbl = new QLabel("  Units: cm  ", this);
@@ -383,7 +313,7 @@ void MainWindow::setup_status_bar() {
 
   progress_bar_ = new QProgressBar(this);
   progress_bar_->setRange(0, 100);
-  progress_bar_->setFixedWidth(180);
+  progress_bar_->setFixedWidth(160);
   progress_bar_->setVisible(false);
 
   cancel_btn_ = new QToolButton(this);
@@ -397,7 +327,6 @@ void MainWindow::setup_status_bar() {
     }
   });
 
-  statusBar()->addPermanentWidget(problems_lbl_);
   statusBar()->addPermanentWidget(coords_lbl_);
   statusBar()->addPermanentWidget(units_lbl);
   statusBar()->addPermanentWidget(sel_lbl_);
@@ -413,21 +342,14 @@ void MainWindow::show_status_text(const QString& msg) {
 
 void MainWindow::update_status_badges() {
   if (problems_lbl_) {
-    problems_lbl_->setText(QString("  %1 Error(s) | %2 Warning(s)  ")
-                               .arg(problem_errors_)
-                               .arg(problem_warnings_));
+    problems_lbl_->setText(QString("  %1 Error(s) | %2 Warning(s)  ").arg(problem_errors_).arg(problem_warnings_));
   }
   if (sel_lbl_) {
     const auto& s = app_state_.selection();
-    if (!s.surfaces.empty()) {
-      sel_lbl_->setText(QString("  Sel: Surface #%1  ").arg(*s.surfaces.begin()));
-    } else {
-      sel_lbl_->setText(QString("  Sel: %1 vol(s)  ").arg(s.volumes.size()));
-    }
+    if (!s.surfaces.empty()) sel_lbl_->setText(QString("  Sel: Surface #%1  ").arg(*s.surfaces.begin()));
+    else sel_lbl_->setText(QString("  Sel: %1 vol(s)  ").arg(s.volumes.size()));
   }
-  if (tris_lbl_) {
-    tris_lbl_->setText(QString("  %1 tris  ").arg(snapshot_.triangle_count));
-  }
+  if (tris_lbl_) tris_lbl_->setText(QString("  %1 tris  ").arg(snapshot_.triangle_count));
   if (watertight_badge_) {
     if (watertight_state_ == 1) watertight_badge_->set_status("Watertight: Yes", "pass");
     else if (watertight_state_ == 0) watertight_badge_->set_status("Watertight: No", "error");
@@ -440,9 +362,7 @@ void MainWindow::mark_dirty(bool dirty) { setWindowModified(dirty); }
 namespace {
 class LambdaUndoCommand : public QUndoCommand {
  public:
-  LambdaUndoCommand(const QString& text,
-                    std::function<void()> undo_fn,
-                    std::function<void()> redo_fn)
+  LambdaUndoCommand(const QString& text, std::function<void()> undo_fn, std::function<void()> redo_fn)
       : QUndoCommand(text), undo_fn_(std::move(undo_fn)), redo_fn_(std::move(redo_fn)) {}
   void undo() override { if (undo_fn_) undo_fn_(); }
   void redo() override {

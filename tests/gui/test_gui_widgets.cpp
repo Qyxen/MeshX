@@ -262,6 +262,7 @@ void test_main_window_smoke() {
   };
 
   MainWindow win;
+  win.resize(1360, 860);
   // GUI-1.7: verify offscreen Light and Dark theme rendering via QWidget::grab()
   win.execute_command("theme light", false);
   const QPixmap grab_light = win.grab();
@@ -273,6 +274,7 @@ void test_main_window_smoke() {
 
   win.open_cad_file(QString::fromStdString(stl_path.string()));
   wait_idle(win);
+  win.grab().save("/tmp/polished_loaded_v2.png");
   GUI_REQUIRE(win.snapshot().has_facets);
   GUI_REQUIRE(win.snapshot().volumes.size() == 1);
 

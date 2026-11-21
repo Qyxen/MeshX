@@ -29,11 +29,27 @@ ViewportWidget::ViewportWidget(QWidget* parent) : QOpenGLWidget(parent) {
   hover_timer_.start();
 
   hud_ = new ViewportHud(this);
-  hud_->setVisible(false);  // Top engineering toolbar drives display/view/clip (Cubit layout)
-  left_tb_ = new ViewportLeftToolbar(this);
-  left_tb_->setVisible(false);
+  connect(hud_, &ViewportHud::render_mode_changed, this, [this](int idx) {
+    set_render_mode(static_cast<RenderMode>(idx));
+  });
+  connect(hud_, &ViewportHud::color_by_changed, this, [this](int idx) {
+    set_color_by(static_cast<ColorByMode>(idx));
+  });
+  connect(hud_, &ViewportHud::clip_changed, this, [this](int axis, float pos) {
+    set_clip_plane(static_cast<ClipAxis>(axis), pos);
+    layout_hud();
+  });
+  connect(hud_, &ViewportHud::clip_flipped, this, &ViewportWidget::flip_clip_plane);
+  connect(hud_, &ViewportHud::grid_toggled, this, &ViewportWidget::set_show_grid);
+  connect(hud_, &ViewportHud::ortho_toggled, this, &ViewportWidget::set_orthographic);
+
   welcome_overlay_ = new WelcomeOverlay(this);
-  welcome_overlay_->setVisible(false);
+  connect(welcome_overlay_, &WelcomeOverlay::import_clicked, this,
+          &ViewportWidget::import_requested);
+  connect(welcome_overlay_, &WelcomeOverlay::open_project_clicked, this,
+          &ViewportWidget::open_project_requested);
+  connect(welcome_overlay_, &WelcomeOverlay::recent_file_clicked, this,
+          &ViewportWidget::recent_file_requested);
 }
 
 ViewportWidget::~ViewportWidget() {
@@ -51,7 +67,16 @@ ViewportWidget::~ViewportWidget() {
 }
 
 void ViewportWidget::layout_hud() {
-  // Unobstructed 3D canvas (Coreform Cubit layout — all controls live in the top toolbar)
+  if (hud_) {
+    hud_->adjustSize();
+    hud_->move(std::max(10, (width() - hud_->width()) / 2), 10);
+  }
+  if (welcome_overlay_) {
+    welcome_overlay_->adjustSize();
+    welcome_overlay_->move((width() - welcome_overlay_->width()) / 2,
+                           (height() - welcome_overlay_->height()) / 2);
+    welcome_overlay_->setVisible(cached_mesh_.triangles.empty());
+  }
 }
 
 void ViewportWidget::resizeEvent(QResizeEvent* event) {

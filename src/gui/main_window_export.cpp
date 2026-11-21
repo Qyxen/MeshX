@@ -346,35 +346,6 @@ void MainWindow::sync_widgets_from_settings() {
 
 void MainWindow::refresh_volume_tree() {
   if (!tree_model_ || !volume_tree_) return;
-  if (category_tree_) {
-    const QColor col = icon_color_for_theme(theme_);
-    category_tree_->clear();
-    auto* r_vols = new QTreeWidgetItem(category_tree_, {"Volumes", QString::number(snapshot_.volumes.size())});
-    r_vols->setIcon(0, make_icon(IconId::PickVolume, col, 16));
-    for (const auto& v : snapshot_.volumes) {
-      auto* c = new QTreeWidgetItem(r_vols, {QString::fromStdString(v.name), QString::number(v.id)});
-      c->setData(0, Qt::UserRole, 0);
-      c->setData(0, Qt::UserRole + 1, v.id);
-    }
-    auto* r_surfs = new QTreeWidgetItem(category_tree_, {"Surfaces", QString::number(snapshot_.surfaces.size())});
-    r_surfs->setIcon(0, make_icon(IconId::PickSurface, col, 16));
-    for (const auto& s : snapshot_.surfaces) {
-      auto* c = new QTreeWidgetItem(r_surfs, {QString("Surface %1").arg(s.id), QString::number(s.id)});
-      c->setData(0, Qt::UserRole, 1);
-      c->setData(0, Qt::UserRole + 1, s.id);
-    }
-    std::set<std::string> mats;
-    std::size_t bcs = 0;
-    for (const auto& v : snapshot_.volumes) if (!v.material.empty()) mats.insert(v.material);
-    for (const auto& s : snapshot_.surfaces) if (!s.bc.empty()) ++bcs;
-    auto* r_mats = new QTreeWidgetItem(category_tree_, {"Materials", QString::number(mats.size())});
-    r_mats->setIcon(0, make_icon(IconId::Materials, col, 16));
-    for (const auto& m : mats) new QTreeWidgetItem(r_mats, {QString::fromStdString(m), ""});
-    auto* r_bcs = new QTreeWidgetItem(category_tree_, {"Boundary Conditions", QString::number(bcs)});
-    r_bcs->setIcon(0, make_icon(IconId::Boundary, col, 16));
-    auto* r_gy = new QTreeWidgetItem(category_tree_, {"Graveyard Shell", settings_.graveyard ? "Enabled" : "Off"});
-    r_gy->setIcon(0, make_icon(IconId::Graveyard, col, 16));
-  }
   QSet<std::uint32_t> expanded_vols;
   for (int i = 0; i < tree_proxy_->rowCount(); ++i) {
     const QModelIndex p_idx = tree_proxy_->index(i, 0);
@@ -438,17 +409,8 @@ void MainWindow::refresh_pipeline_cards() {
       ms.status = (assigned == snapshot_.volumes.size()) ? StepStatus::Done : StepStatus::Warning;
     }
   }
-  if (cmd_mode_stack_ && cmd_mode_title_ && cmd_mode_badge_ && cmd_mode_summary_) {
-    static const char* kTitles[6] = {"1. Import Geometry", "2. Heal B-Rep Geometry", "3. Imprint & Merge Surfaces",
-                                     "4. Materials, BCs & Graveyard", "5. Faceting & Mesh Sizing", "6. Verify & Export DAGMC"};
-    const int idx = std::clamp(cmd_mode_stack_->currentIndex(), 0, 5);
-    cmd_mode_title_->setText(kTitles[idx]);
-    const StepState& st = pipeline_state_.steps[static_cast<std::size_t>(idx)];
-    cmd_mode_badge_->set_status(QString::fromLatin1(step_status_label(st.status, st.is_preview)),
-                                step_status_role(st.status, st.is_preview));
-    QString sum = st.summary.empty() ? "Configure parameters below" : QString::fromStdString(st.summary);
-    if (st.seconds > 0.001) sum += QString("  (%1 s)").arg(st.seconds, 0, 'f', 2);
-    cmd_mode_summary_->setText(sum);
+  for (std::size_t i = 0; i < step_cards_.size(); ++i) {
+    if (step_cards_[i]) step_cards_[i]->set_step_state(pipeline_state_.steps[i]);
   }
 }
 
