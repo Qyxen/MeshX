@@ -349,6 +349,11 @@ void ViewportWidget::paintGL() {
     shader_->bind();
     shader_->setUniformValue("u_mvp", m_proj * m_view);
     shader_->setUniformValue("u_eye", QVector3D(static_cast<float>(eye.x), static_cast<float>(eye.y), static_cast<float>(eye.z)));
+    const QVector3D cam_r(m_view(0, 0), m_view(0, 1), m_view(0, 2));
+    const QVector3D cam_u(m_view(1, 0), m_view(1, 1), m_view(1, 2));
+    const QVector3D cam_b(m_view(2, 0), m_view(2, 1), m_view(2, 2));
+    shader_->setUniformValue("u_key_dir", (cam_b * 0.78f + cam_r * 0.42f + cam_u * 0.46f).normalized());
+    shader_->setUniformValue("u_fill_dir", (cam_b * 0.35f - cam_r * 0.72f - cam_u * 0.30f).normalized());
     shader_->setUniformValue("u_use_override", 0);
 
     if (show_grid_ && !grid_vertex_data_.empty()) {
