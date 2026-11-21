@@ -16,6 +16,7 @@
 #include <QToolButton>
 
 #include "cad2dagmc/gui/command_exec.hpp"
+#include "cad2dagmc/gui/icons.hpp"
 
 namespace cad2dagmc::gui {
 
@@ -345,6 +346,35 @@ void MainWindow::sync_widgets_from_settings() {
 
 void MainWindow::refresh_volume_tree() {
   if (!tree_model_ || !volume_tree_) return;
+  if (category_tree_) {
+    const QColor col = icon_color_for_theme(theme_);
+    category_tree_->clear();
+    auto* r_vols = new QTreeWidgetItem(category_tree_, {"Volumes", QString::number(snapshot_.volumes.size())});
+    r_vols->setIcon(0, make_icon(IconId::PickVolume, col, 16));
+    for (const auto& v : snapshot_.volumes) {
+      auto* c = new QTreeWidgetItem(r_vols, {QString::fromStdString(v.name), QString::number(v.id)});
+      c->setData(0, Qt::UserRole, 0);
+      c->setData(0, Qt::UserRole + 1, v.id);
+    }
+    auto* r_surfs = new QTreeWidgetItem(category_tree_, {"Surfaces", QString::number(snapshot_.surfaces.size())});
+    r_surfs->setIcon(0, make_icon(IconId::PickSurface, col, 16));
+    for (const auto& s : snapshot_.surfaces) {
+      auto* c = new QTreeWidgetItem(r_surfs, {QString("Surface %1").arg(s.id), QString::number(s.id)});
+      c->setData(0, Qt::UserRole, 1);
+      c->setData(0, Qt::UserRole + 1, s.id);
+    }
+    std::set<std::string> mats;
+    std::size_t bcs = 0;
+    for (const auto& v : snapshot_.volumes) if (!v.material.empty()) mats.insert(v.material);
+    for (const auto& s : snapshot_.surfaces) if (!s.bc.empty()) ++bcs;
+    auto* r_mats = new QTreeWidgetItem(category_tree_, {"Materials", QString::number(mats.size())});
+    r_mats->setIcon(0, make_icon(IconId::Materials, col, 16));
+    for (const auto& m : mats) new QTreeWidgetItem(r_mats, {QString::fromStdString(m), ""});
+    auto* r_bcs = new QTreeWidgetItem(category_tree_, {"Boundary Conditions", QString::number(bcs)});
+    r_bcs->setIcon(0, make_icon(IconId::Boundary, col, 16));
+    auto* r_gy = new QTreeWidgetItem(category_tree_, {"Graveyard Shell", settings_.graveyard ? "Enabled" : "Off"});
+    r_gy->setIcon(0, make_icon(IconId::Graveyard, col, 16));
+  }
   QSet<std::uint32_t> expanded_vols;
   for (int i = 0; i < tree_proxy_->rowCount(); ++i) {
     const QModelIndex p_idx = tree_proxy_->index(i, 0);
@@ -367,16 +397,10 @@ void MainWindow::refresh_volume_tree() {
 void MainWindow::sync_selection_to_tree(const std::set<std::uint32_t>& selected) {
   if (!volume_tree_ || !volume_tree_->selectionModel()) return;
   auto* sm = volume_tree_->selectionModel();
-  sm->blockSignals(true);
-  sm->clearSelection();
+  sm->blockSignals(true); sm->clearSelection();
   for (std::uint32_t vid : selected) {
-    const QModelIndex src = tree_model_->index_for_volume(vid);
-    if (src.isValid()) {
-      const QModelIndex p = tree_proxy_->mapFromSource(src);
-      if (p.isValid()) {
-        sm->select(p, QItemSelectionModel::Select | QItemSelectionModel::Rows);
-      }
-    }
+    const QModelIndex p = tree_proxy_->mapFromSource(tree_model_->index_for_volume(vid));
+    if (p.isValid()) sm->select(p, QItemSelectionModel::Select | QItemSelectionModel::Rows);
   }
   sm->blockSignals(false);
 }
@@ -388,13 +412,9 @@ void MainWindow::sync_visibility_to_tree(const std::set<std::uint32_t>& hidden) 
 void MainWindow::update_properties_panel(const std::set<std::uint32_t>& selected) {
   if (!props_panel_) return;
   std::vector<api::VolumeSummary> vols;
-  for (const auto& v : snapshot_.volumes) {
-    if (selected.count(v.id) != 0) vols.push_back(v);
-  }
+  for (const auto& v : snapshot_.volumes) if (selected.count(v.id) != 0) vols.push_back(v);
   std::size_t adj = 0;
-  for (const auto& s : snapshot_.surfaces) {
-    if (selected.count(s.fwd_vol) != 0 || selected.count(s.rev_vol) != 0) ++adj;
-  }
+  for (const auto& s : snapshot_.surfaces) if (selected.count(s.fwd_vol) != 0 || selected.count(s.rev_vol) != 0) ++adj;
   props_panel_->set_selection(vols, adj, snapshot_.vol_mesh_sizes);
 }
 
@@ -402,32 +422,33 @@ void MainWindow::update_surface_properties(std::uint32_t surface_id) {
   if (!props_panel_) return;
   if (surface_id == 0) { props_panel_->set_selection({}, 0); return; }
   for (const auto& s : snapshot_.surfaces) {
-    if (s.id == surface_id) {
-      props_panel_->set_surface_selection(s, snapshot_.surf_mesh_sizes);
-      return;
-    }
+    if (s.id == surface_id) { props_panel_->set_surface_selection(s, snapshot_.surf_mesh_sizes); return; }
   }
 }
 
-void MainWindow::apply_tree_filter() {
-  if (tree_proxy_) tree_proxy_->invalidate();
-}
+void MainWindow::apply_tree_filter() { if (tree_proxy_) tree_proxy_->invalidate(); }
 
 void MainWindow::refresh_pipeline_cards() {
   if (!snapshot_.volumes.empty()) {
     std::size_t assigned = 0;
-    for (const auto& v : snapshot_.volumes) {
-      if (!v.material.empty()) ++assigned;
-    }
+    for (const auto& v : snapshot_.volumes) if (!v.material.empty()) ++assigned;
     auto& ms = pipeline_state_[StepId::Materials];
-    ms.summary = std::to_string(assigned) + " / " +
-                 std::to_string(snapshot_.volumes.size()) + " volumes assigned";
+    ms.summary = std::to_string(assigned) + " / " + std::to_string(snapshot_.volumes.size()) + " volumes assigned";
     if (ms.status != StepStatus::Stale) {
       ms.status = (assigned == snapshot_.volumes.size()) ? StepStatus::Done : StepStatus::Warning;
     }
   }
-  for (std::size_t i = 0; i < step_cards_.size(); ++i) {
-    if (step_cards_[i]) step_cards_[i]->set_step_state(pipeline_state_.steps[i]);
+  if (cmd_mode_stack_ && cmd_mode_title_ && cmd_mode_badge_ && cmd_mode_summary_) {
+    static const char* kTitles[6] = {"1. Import Geometry", "2. Heal B-Rep Geometry", "3. Imprint & Merge Surfaces",
+                                     "4. Materials, BCs & Graveyard", "5. Faceting & Mesh Sizing", "6. Verify & Export DAGMC"};
+    const int idx = std::clamp(cmd_mode_stack_->currentIndex(), 0, 5);
+    cmd_mode_title_->setText(kTitles[idx]);
+    const StepState& st = pipeline_state_.steps[static_cast<std::size_t>(idx)];
+    cmd_mode_badge_->set_status(QString::fromLatin1(step_status_label(st.status, st.is_preview)),
+                                step_status_role(st.status, st.is_preview));
+    QString sum = st.summary.empty() ? "Configure parameters below" : QString::fromStdString(st.summary);
+    if (st.seconds > 0.001) sum += QString("  (%1 s)").arg(st.seconds, 0, 'f', 2);
+    cmd_mode_summary_->setText(sum);
   }
 }
 
@@ -437,52 +458,35 @@ void MainWindow::rebuild_override_chips() {
     if (QWidget* w = item->widget()) w->deleteLater();
     delete item;
   }
-  const std::size_t n =
-      snapshot_.vol_mesh_sizes.size() + snapshot_.surf_mesh_sizes.size();
-  local_override_lbl_->setText(
-      QString("%1 active override(s) — edit in Inspector").arg(n));
+  const std::size_t n = snapshot_.vol_mesh_sizes.size() + snapshot_.surf_mesh_sizes.size();
+  local_override_lbl_->setText(QString("%1 active override(s) — edit in Properties").arg(n));
 
   auto add_chip = [this](const QString& label, const QString& clear_cmd) {
     auto* row = new QWidget(override_chips_box_);
     auto* h = new QHBoxLayout(row);
-    h->setContentsMargins(2, 1, 2, 1);
-    h->setSpacing(4);
-    auto* lbl = new QLabel(label, row);
-    lbl->setProperty("role", "mono");
-    auto* del_btn = new QToolButton(row);
-    del_btn->setText("×");
+    h->setContentsMargins(2, 1, 2, 1); h->setSpacing(4);
+    auto* lbl = new QLabel(label, row); lbl->setProperty("role", "mono");
+    auto* del_btn = new QToolButton(row); del_btn->setText("×");
     del_btn->setToolTip(tr("Remove this local mesh size override"));
     del_btn->setAccessibleName(tr("Remove this local mesh size override"));
-    connect(del_btn, &QToolButton::clicked, this,
-            [this, clear_cmd] { execute_command(clear_cmd, false); });
-    h->addWidget(lbl, 1);
-    h->addWidget(del_btn);
+    connect(del_btn, &QToolButton::clicked, this, [this, clear_cmd] { execute_command(clear_cmd, false); });
+    h->addWidget(lbl, 1); h->addWidget(del_btn);
     override_chips_lay_->addWidget(row);
   };
   for (const auto& [vid, ov] : snapshot_.vol_mesh_sizes) {
-    add_chip(QString("Vol #%1: min=%2 max=%3").arg(vid).arg(ov.min_size).arg(ov.max_size),
-             QString("meshsize vol %1 0 0").arg(vid));
+    add_chip(QString("Vol #%1: min=%2 max=%3").arg(vid).arg(ov.min_size).arg(ov.max_size), QString("meshsize vol %1 0 0").arg(vid));
   }
   for (const auto& [sid, ov] : snapshot_.surf_mesh_sizes) {
-    add_chip(QString("Surf #%1: min=%2 max=%3").arg(sid).arg(ov.min_size).arg(ov.max_size),
-             QString("meshsize surf %1 0 0").arg(sid));
+    add_chip(QString("Surf #%1: min=%2 max=%3").arg(sid).arg(ov.min_size).arg(ov.max_size), QString("meshsize surf %1 0 0").arg(sid));
   }
 }
 
 void MainWindow::run_from_step(StepId start_step) {
   QStringList cmds;
-  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Heal) && snapshot_.has_geometry) {
-    cmds.append("heal");
-  }
-  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Imprint) && snapshot_.has_geometry) {
-    cmds.append("imprint");
-  }
-  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Facet) && snapshot_.has_geometry) {
-    cmds.append("facet");
-  }
-  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Verify)) {
-    cmds.append("verify");
-  }
+  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Heal) && snapshot_.has_geometry) cmds.append("heal");
+  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Imprint) && snapshot_.has_geometry) cmds.append("imprint");
+  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Facet) && snapshot_.has_geometry) cmds.append("facet");
+  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Verify)) cmds.append("verify");
   if (!cmds.isEmpty()) enqueue_commands(cmds);
 }
 

@@ -31,7 +31,9 @@ QIcon swatch_icon_for(const std::string& mat,
 
 }  // namespace
 
-ProjectTreeModel::ProjectTreeModel(QObject* parent) : QAbstractItemModel(parent) {}
+ProjectTreeModel::ProjectTreeModel(QObject* parent) : QAbstractItemModel(parent) {
+  set_snapshot(ProjectSnapshot{}, {});
+}
 
 void ProjectTreeModel::set_snapshot(const ProjectSnapshot& snap,
                                     const std::set<std::uint32_t>& hidden_vols,

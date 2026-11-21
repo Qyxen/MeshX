@@ -311,7 +311,7 @@ void CommandDockWidget::echo_command(const QString& cmd, bool ok) {
   if (history_combo_ && history_combo_->findText(cmd) < 0) {
     history_combo_->insertItem(0, cmd);
   }
-  repl_->append_output(ts_prefix(ok ? "OK" : "FAIL") + cmd);
+  repl_->append_output(ts_prefix(ok ? "OK" : "FAIL") + "Finished Command: " + cmd);
 }
 
 }  // namespace cad2dagmc::gui

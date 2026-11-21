@@ -73,14 +73,35 @@ QMenu::separator {
 QToolBar {
   background-color: @bg_surface@;
   border-bottom: 1px solid @border_subtle@;
-  spacing: 6px;
-  padding: 4px 8px;
+  spacing: 3px;
+  padding: 2px 6px;
+}
+QToolBar::separator {
+  background-color: @border_subtle@;
+  width: 1px;
+  margin: 4px 4px;
+}
+QToolBar QToolButton {
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 3px;
+  color: @text_primary@;
+}
+QToolBar QToolButton:hover {
+  background-color: @bg_hover@;
+  border-color: @focus_ring@;
+}
+QToolBar QToolButton:checked {
+  background-color: @accent_subtle@;
+  border: 1px solid @focus_ring@;
+  color: @text_primary@;
 }
 QToolButton {
   background-color: @bg_elevated@;
   border: 1px solid @border_subtle@;
-  border-radius: 6px;
-  padding: 4px 9px;
+  border-radius: 4px;
+  padding: 3px 8px;
   color: @text_primary@;
   font-weight: 500;
 }
@@ -89,9 +110,10 @@ QToolButton:hover {
   border-color: @focus_ring@;
 }
 QToolButton:checked {
-  background-color: @accent_primary@;
-  border-color: @accent_primary@;
-  color: @text_on_accent@;
+  background-color: @accent_subtle@;
+  border-color: @focus_ring@;
+  color: @text_primary@;
+  font-weight: 600;
 }
 QToolButton[primary="true"] {
   background-color: @accent_primary@;

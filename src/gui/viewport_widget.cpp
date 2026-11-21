@@ -29,47 +29,11 @@ ViewportWidget::ViewportWidget(QWidget* parent) : QOpenGLWidget(parent) {
   hover_timer_.start();
 
   hud_ = new ViewportHud(this);
-  connect(hud_, &ViewportHud::render_mode_changed, this, [this](int idx) {
-    set_render_mode(static_cast<RenderMode>(idx));
-  });
-  connect(hud_, &ViewportHud::color_by_changed, this, [this](int idx) {
-    set_color_by(static_cast<ColorByMode>(idx));
-  });
-  connect(hud_, &ViewportHud::clip_changed, this, [this](int axis, float pos) {
-    set_clip_plane(static_cast<ClipAxis>(axis), pos);
-    layout_hud();
-  });
-  connect(hud_, &ViewportHud::clip_flipped, this, &ViewportWidget::flip_clip_plane);
-  connect(hud_, &ViewportHud::grid_toggled, this, &ViewportWidget::set_show_grid);
-  connect(hud_, &ViewportHud::ortho_toggled, this, &ViewportWidget::set_orthographic);
-
+  hud_->setVisible(false);  // Top engineering toolbar drives display/view/clip (Cubit layout)
   left_tb_ = new ViewportLeftToolbar(this);
-  connect(left_tb_, &ViewportLeftToolbar::pick_mode_requested, this, [this](int m) {
-    set_pick_mode(static_cast<PickMode>(m));
-    emit pick_mode_changed(m);
-  });
-  connect(left_tb_, &ViewportLeftToolbar::fit_requested, this, &ViewportWidget::fit_view);
-  connect(left_tb_, &ViewportLeftToolbar::view_iso_requested, this,
-          [this] { set_standard_view(45, 30); });
-  connect(left_tb_, &ViewportLeftToolbar::view_front_requested, this,
-          [this] { set_standard_view(0, 0); });
-  connect(left_tb_, &ViewportLeftToolbar::view_right_requested, this,
-          [this] { set_standard_view(90, 0); });
-  connect(left_tb_, &ViewportLeftToolbar::view_top_requested, this,
-          [this] { set_standard_view(0, 89); });
-  connect(left_tb_, &ViewportLeftToolbar::screenshot_requested, this, [this] {
-    const QString p = QFileDialog::getSaveFileName(
-        this, "Save Viewport PNG Screenshot", "viewport.png", "PNG Image (*.png)");
-    if (!p.isEmpty()) save_screenshot(p);
-  });
-
+  left_tb_->setVisible(false);
   welcome_overlay_ = new WelcomeOverlay(this);
-  connect(welcome_overlay_, &WelcomeOverlay::import_clicked, this,
-          &ViewportWidget::import_requested);
-  connect(welcome_overlay_, &WelcomeOverlay::open_project_clicked, this,
-          &ViewportWidget::open_project_requested);
-  connect(welcome_overlay_, &WelcomeOverlay::recent_file_clicked, this,
-          &ViewportWidget::recent_file_requested);
+  welcome_overlay_->setVisible(false);
 }
 
 ViewportWidget::~ViewportWidget() {
@@ -87,20 +51,7 @@ ViewportWidget::~ViewportWidget() {
 }
 
 void ViewportWidget::layout_hud() {
-  if (hud_) {
-    hud_->adjustSize();
-    hud_->move(std::max(54, (width() - hud_->width()) / 2), 10);
-  }
-  if (left_tb_) {
-    left_tb_->adjustSize();
-    left_tb_->move(10, std::max(54, (height() - left_tb_->height()) / 2));
-  }
-  if (welcome_overlay_) {
-    welcome_overlay_->adjustSize();
-    welcome_overlay_->move((width() - welcome_overlay_->width()) / 2,
-                           (height() - welcome_overlay_->height()) / 2);
-    welcome_overlay_->setVisible(cached_mesh_.triangles.empty());
-  }
+  // Unobstructed 3D canvas (Coreform Cubit layout — all controls live in the top toolbar)
 }
 
 void ViewportWidget::resizeEvent(QResizeEvent* event) {

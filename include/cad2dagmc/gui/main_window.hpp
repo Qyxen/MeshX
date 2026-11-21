@@ -13,10 +13,12 @@
 #include <QMenu>
 #include <QProgressBar>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QStringList>
 #include <QTabWidget>
 #include <QToolButton>
 #include <QTreeView>
+#include <QTreeWidget>
 #include <QUndoStack>
 #include <QVBoxLayout>
 
@@ -83,6 +85,7 @@ class MainWindow : public QMainWindow {
   void refresh_viewport_colors();
   void refresh_pipeline_cards();
   void rebuild_override_chips();
+  void show_status_text(const QString& msg);
   void sync_selection_to_tree(const std::set<std::uint32_t>& selected);
   void sync_visibility_to_tree(const std::set<std::uint32_t>& hidden);
   void update_properties_panel(const std::set<std::uint32_t>& selected);
@@ -143,6 +146,7 @@ class MainWindow : public QMainWindow {
   QDockWidget* pipe_dock_ = nullptr;
   QDockWidget* cmd_dock_ = nullptr;
   QTabWidget* explorer_tabs_ = nullptr;
+  QTreeWidget* category_tree_ = nullptr;
   QTreeView* volume_tree_ = nullptr;
   ProjectTreeModel* tree_model_ = nullptr;
   ProjectTreeFilterProxy* tree_proxy_ = nullptr;
@@ -155,12 +159,18 @@ class MainWindow : public QMainWindow {
   QToolButton* btn_pick_vol_ = nullptr;
   QToolButton* btn_pick_surf_ = nullptr;
   QToolButton* btn_pick_meas_ = nullptr;
+  QButtonGroup* mode_group_ = nullptr;
+  QStackedWidget* cmd_mode_stack_ = nullptr;
+  QLabel* cmd_mode_title_ = nullptr;
+  Badge* cmd_mode_badge_ = nullptr;
+  QLabel* cmd_mode_summary_ = nullptr;
 
   std::array<CollapsibleCard*, 7> step_cards_{};
   SegmentedControl* facet_preset_seg_ = nullptr;
   QWidget* override_chips_box_ = nullptr;
   QVBoxLayout* override_chips_lay_ = nullptr;
 
+  QLabel* status_msg_lbl_ = nullptr;
   QLabel* problems_lbl_ = nullptr;
   QLabel* coords_lbl_ = nullptr;
   QLabel* sel_lbl_ = nullptr;
@@ -176,10 +186,20 @@ class MainWindow : public QMainWindow {
   QAction* act_open_proj_ = nullptr;
   QAction* act_save_proj_ = nullptr;
   QAction* act_save_proj_as_ = nullptr;
+  QAction* act_undo_ = nullptr;
+  QAction* act_redo_ = nullptr;
   QAction* act_run_ = nullptr;
   QAction* act_verify_ = nullptr;
   QAction* act_export_ = nullptr;
+  QAction* act_shaded_edges_ = nullptr;
+  QAction* act_shaded_ = nullptr;
   QAction* act_fit_ = nullptr;
+  QAction* act_iso_ = nullptr;
+  QAction* act_front_ = nullptr;
+  QAction* act_right_ = nullptr;
+  QAction* act_top_ = nullptr;
+  QAction* act_grid_ = nullptr;
+  QAction* act_ortho_ = nullptr;
   QAction* act_wire_ = nullptr;
   QAction* act_xray_ = nullptr;
   QAction* act_theme_ = nullptr;

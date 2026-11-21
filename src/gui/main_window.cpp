@@ -98,11 +98,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   QSettings settings("cad2dagmc", "cad2dagmc-gui");
   apply_theme(settings.value("theme", "light").toString() == "dark" ? ThemeMode::Dark : ThemeMode::Light);
   if (settings.contains("geometry")) restoreGeometry(settings.value("geometry").toByteArray());
-  if (settings.contains("windowState")) restoreState(settings.value("windowState").toByteArray());
+  if (settings.contains("windowState_v2")) restoreState(settings.value("windowState_v2").toByteArray());
   else reset_workspace_layout();
+  refresh_volume_tree();
   refresh_pipeline_cards();
   update_status_badges();
-  statusBar()->showMessage("Ready — drop a CAD/H5M/VTK/STL file, click Import (Ctrl+I), or press F12 for Console");
 }
 
 MainWindow::~MainWindow() {
@@ -127,7 +127,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
   QSettings settings("cad2dagmc", "cad2dagmc-gui");
   settings.setValue("theme", theme_ == ThemeMode::Dark ? "dark" : "light");
   settings.setValue("geometry", saveGeometry());
-  settings.setValue("windowState", saveState());
+  settings.setValue("windowState_v2", saveState());
   QMainWindow::closeEvent(event);
 }
 
@@ -173,7 +173,7 @@ void MainWindow::set_busy(bool busy, const QString& label, bool cancellable, boo
   cancel_btn_->setVisible(busy && cancellable);
   progress_bar_->setRange(0, (!busy || determinate) ? 100 : 0);
   if (busy && determinate) progress_bar_->setValue(0);
-  if (busy) statusBar()->showMessage(label);
+  if (busy) show_status_text(label);
 }
 
 void MainWindow::run_async_task(const QString& label,
@@ -190,7 +190,7 @@ void MainWindow::run_async_task(const QString& label,
   connect(worker_, &PipelineWorker::progress_changed, this,
           [this](int pct, const QString& msg) {
             if (progress_bar_->maximum() > 0) progress_bar_->setValue(pct);
-            if (!msg.isEmpty()) statusBar()->showMessage(msg);
+            if (!msg.isEmpty()) show_status_text(msg);
           });
   connect(worker_, &PipelineWorker::finished_status, this,
           [this, on_done = std::move(on_done)](bool ok, const QString& err) {
