@@ -119,10 +119,23 @@ void test_viewport_scene_and_picking() {
   const std::map<std::uint32_t, std::string> bcs = {{11, "reflecting"}};
 
   for (ColorByMode mode : {ColorByMode::Volume, ColorByMode::Material,
-                           ColorByMode::Status, ColorByMode::BoundaryCondition}) {
+                           ColorByMode::Status, ColorByMode::BoundaryCondition,
+                           ColorByMode::QualityHeatmap}) {
     auto bufs = build_scene_buffers(mesh, mode, mats, bcs);
     GUI_REQUIRE(bufs.triangles.size() == 27);
+    GUI_REQUIRE(bufs.tri_quality.size() == 1);
   }
+  mesh.open_edges = {{{0, 0, 0}, {10, 0, 0}}};
+  mesh.issue_volume_ids = {7};
+  mesh.overlap_volume_ids = {7};
+  mesh.issue_markers = {{{2, 2, 0}, 2, 7}, {{1, 1, 0}, 1, 7}};
+  auto diag_bufs = build_scene_buffers(mesh, ColorByMode::Status, mats, bcs);
+  GUI_REQUIRE(diag_bufs.open_edges.size() == (2 + 12) * 9);  // 1 open edge + 2x3-axis crosshairs
+  GUI_REQUIRE(diag_bufs.triangles[6] > 0.8f);  // Error/issue volume turns red in Status mode
+  mesh.open_edges.clear();
+  mesh.issue_volume_ids.clear();
+  mesh.overlap_volume_ids.clear();
+  mesh.issue_markers.clear();
   auto hidden = build_scene_buffers(mesh, ColorByMode::Volume, mats, bcs, {}, {7}, 0);
   GUI_REQUIRE(hidden.triangles.empty());
 
@@ -135,11 +148,11 @@ void test_viewport_scene_and_picking() {
   auto bufs_edges = build_scene_buffers(mesh, ColorByMode::Volume, mats, bcs);
   GUI_REQUIRE(!bufs_edges.feature_edges.empty());
   GUI_REQUIRE(bufs_edges.tri_ids.size() == 6);
-  update_scene_colors_in_place(bufs_edges.triangles, bufs_edges.tri_ids, false,
-                               ColorByMode::Material, mats, bcs, {7}, {}, 0, 0);
+  update_scene_colors_in_place(bufs_edges.triangles, bufs_edges.tri_ids, bufs_edges.tri_quality,
+                               {}, {}, ColorByMode::Material, mats, bcs, {7}, {}, 0, 0);
   GUI_REQUIRE(bufs_edges.triangles[6] > 0.0f);
-  update_scene_colors_in_place(bufs_edges.triangles, bufs_edges.tri_ids, false,
-                               ColorByMode::Material, mats, bcs, {}, {7}, 0, 0);
+  update_scene_colors_in_place(bufs_edges.triangles, bufs_edges.tri_ids, bufs_edges.tri_quality,
+                               {}, {}, ColorByMode::Material, mats, bcs, {}, {7}, 0, 0);
   GUI_REQUIRE(bufs_edges.triangles[6] < -0.5f);  // Hidden volume marker
 
   const Bvh bvh = build_mesh_bvh(mesh);
@@ -342,6 +355,8 @@ void test_main_window_smoke() {
   win.viewport()->set_color_by(ColorByMode::Material);
   GUI_REQUIRE(win.viewport()->geometry_rebuild_count() == rebuilds_before);
   GUI_REQUIRE(win.viewport()->color_update_count() >= 3);
+  win.execute_command("colorby quality", false);
+  GUI_REQUIRE(win.viewport()->color_update_count() >= 4);
 
   win.execute_command("meshsize 0.125 2.5", false);
   GUI_REQUIRE(std::abs(win.pipeline_settings().min_size - 0.125) < 1e-9);

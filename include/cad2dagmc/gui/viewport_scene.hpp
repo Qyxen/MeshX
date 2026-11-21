@@ -20,6 +20,7 @@ enum class ColorByMode {
   Status = 2,
   BoundaryCondition = 3,
   CadColor = 4,
+  QualityHeatmap = 5,
 };
 
 struct ViewportVertexBuffers {
@@ -27,8 +28,9 @@ struct ViewportVertexBuffers {
   // Also supports legacy 9-float access via triangles (9 floats) for line buffers.
   std::vector<float> triangles;      // 9 floats/vert: pos(3) + normal(3) + rgb(3)
   std::vector<float> tri_ids;        // 2 floats/vert: vol_id, surf_id (for state-table shader)
+  std::vector<float> tri_quality;    // 1 float/tri: normalized aspect-ratio heat [0..1]
   std::vector<float> feature_edges;  // 9 floats/vert: surface boundary + sharp dihedral edges (GUI-4.3)
-  std::vector<float> open_edges;     // 9 floats/vert: red open edges
+  std::vector<float> open_edges;     // 9 floats/vert: red open edges + diagnostic issue crosshairs
   BBox bbox;
 };
 
@@ -64,7 +66,9 @@ ViewportVertexBuffers build_scene_buffers(
 void update_scene_colors_in_place(
     std::vector<float>& triangles,
     const std::vector<float>& tri_ids,
-    bool has_open_edges,
+    const std::vector<float>& tri_quality,
+    const std::set<std::uint32_t>& issue_volumes,
+    const std::set<std::uint32_t>& overlap_volumes,
     ColorByMode color_by,
     const std::map<std::uint32_t, std::string>& vol_materials,
     const std::map<std::uint32_t, std::string>& surf_bcs,

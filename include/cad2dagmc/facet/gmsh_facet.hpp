@@ -18,12 +18,14 @@ namespace cad2dagmc {
 
 struct GmshSurfaceEntity {
   int tag = 0;
+  int phys_tag = 0;
   BBox bbox;
   std::vector<std::array<std::uint32_t, 3>> tris;
 };
 
 struct GmshVolumeEntity {
   int tag = 0;
+  int phys_tag = 0;
   BBox bbox;
   std::vector<int> surface_tags;  // Unsigned Gmsh surface entity tags
   std::vector<std::array<std::uint32_t, 4>> tets;
@@ -33,6 +35,8 @@ struct GmshMshData {
   std::vector<Vec3> nodes;
   std::vector<GmshSurfaceEntity> surfaces;
   std::vector<GmshVolumeEntity> volumes;
+  std::unordered_map<int, std::string> phys_names_2d;
+  std::unordered_map<int, std::string> phys_names_3d;
 };
 
 // Locate external Gmsh executable (CAD2DAGMC_GMSH_BIN, standard paths, PATH).

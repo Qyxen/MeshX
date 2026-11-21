@@ -17,7 +17,7 @@ namespace {
 struct CommandEntry { const char* name; const char* usage; const char* summary; bool mutates_project; };
 
 constexpr CommandEntry kCommands[] = {
-    {"import", "import <path>", "Import CAD/DAGMC/mesh (STEP/IGES/BREP/H5M/VTK/STL/OBJ/OFF/PLY)", true},
+    {"import", "import <path>", "Import CAD/DAGMC/mesh (STEP/IGES/BREP/H5M/MSH/VTK/STL/OBJ/OFF/PLY)", true},
     {"heal", "heal [tol]", "Heal geometry (default tol from PipelineSettings)", true},
     {"imprint", "imprint [fuzzy] [policy]", "Imprint & merge (policy: error|priority|split|ignore)", true},
     {"material", "material <glob|id> [id] <mat>", "Assign material by volume name glob or volume ID", true},
@@ -152,7 +152,9 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     else if (m == "material") viewport_->set_color_by(ColorByMode::Material);
     else if (m == "status") viewport_->set_color_by(ColorByMode::Status);
     else if (m == "bc") viewport_->set_color_by(ColorByMode::BoundaryCondition);
-    else { finish_sync(false, "Usage: colorby <volume|material|status|bc>"); return; }
+    else if (m == "cad") viewport_->set_color_by(ColorByMode::CadColor);
+    else if (m == "quality") viewport_->set_color_by(ColorByMode::QualityHeatmap);
+    else { finish_sync(false, "Usage: colorby <volume|material|status|bc|cad|quality>"); return; }
     finish_sync(true); return;
   }
   if (cmd == "clip") {
@@ -439,6 +441,9 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
           watertight_state_ = summary_holder->watertight ? 1 : 0;
           on_step_finished(pipeline_state_, StepId::Verify, true, secs,
                            summary_holder->watertight ? "Watertight: YES" : "Issues found", !summary_holder->watertight);
+          if (!summary_holder->watertight || summary_holder->total_faceted_overlaps > 0) {
+            viewport_->set_color_by(ColorByMode::Status);
+          }
           update_status_badges(); refresh_volume_tree(); refresh_viewport(false);
           command_dock_->set_verify_summary(*summary_holder, snapshot_.volumes);
           command_dock_->log_info(QString::fromStdString(summary_holder->text_report));

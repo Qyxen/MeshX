@@ -45,6 +45,27 @@ Result<GmshMshData> parse_gmsh_msh4(std::string_view msh_path) {
             "Expected ASCII Gmsh .msh v4.x format");
       }
       std::getline(in, line);
+    } else if (line == "$PhysicalNames") {
+      std::size_t nnames = 0;
+      if (!(in >> nnames)) {
+        return Result<GmshMshData>::err(ErrorCode::IoError, "Malformed $PhysicalNames header");
+      }
+      for (std::size_t i = 0; i < nnames; ++i) {
+        int dim = 0, ptag = 0;
+        std::string pname;
+        in >> dim >> ptag;
+        std::getline(in, pname);
+        const std::size_t q0 = pname.find('"');
+        const std::size_t q1 = pname.rfind('"');
+        if (q0 != std::string::npos && q1 != std::string::npos && q1 > q0) {
+          pname = pname.substr(q0 + 1, q1 - q0 - 1);
+        } else {
+          std::istringstream pss(pname);
+          pss >> pname;
+        }
+        if (dim == 2) data.phys_names_2d[ptag] = pname;
+        else if (dim == 3) data.phys_names_3d[ptag] = pname;
+      }
     } else if (line == "$Entities") {
       std::size_t np = 0, nc = 0, ns = 0, nv = 0;
       if (!(in >> np >> nc >> ns >> nv)) {
@@ -71,7 +92,11 @@ Result<GmshMshData> parse_gmsh_msh4(std::string_view msh_path) {
         std::size_t nphys = 0, nb = 0;
         in >> s.tag >> s.bbox.lo.x >> s.bbox.lo.y >> s.bbox.lo.z
            >> s.bbox.hi.x >> s.bbox.hi.y >> s.bbox.hi.z >> nphys;
-        skip_ints(in, nphys);
+        for (std::size_t k = 0; k < nphys; ++k) {
+          int pt = 0;
+          in >> pt;
+          if (k == 0) s.phys_tag = pt;
+        }
         in >> nb;
         skip_ints(in, nb);
         surf_idx_by_tag[s.tag] = data.surfaces.size();
@@ -82,7 +107,11 @@ Result<GmshMshData> parse_gmsh_msh4(std::string_view msh_path) {
         std::size_t nphys = 0, nb = 0;
         in >> v.tag >> v.bbox.lo.x >> v.bbox.lo.y >> v.bbox.lo.z
            >> v.bbox.hi.x >> v.bbox.hi.y >> v.bbox.hi.z >> nphys;
-        skip_ints(in, nphys);
+        for (std::size_t k = 0; k < nphys; ++k) {
+          int pt = 0;
+          in >> pt;
+          if (k == 0) v.phys_tag = pt;
+        }
         in >> nb;
         v.surface_tags.resize(nb);
         for (std::size_t k = 0; k < nb; ++k) {
@@ -136,7 +165,7 @@ Result<GmshMshData> parse_gmsh_msh4(std::string_view msh_path) {
             auto it = surf_idx_by_tag.find(tag);
             if (it == surf_idx_by_tag.end()) {
               surf_idx_by_tag[tag] = data.surfaces.size();
-              data.surfaces.push_back(GmshSurfaceEntity{tag, {}, {}});
+              data.surfaces.push_back(GmshSurfaceEntity{tag, 0, {}, {}});
               it = surf_idx_by_tag.find(tag);
             }
             std::istringstream ess(rest);
@@ -154,7 +183,7 @@ Result<GmshMshData> parse_gmsh_msh4(std::string_view msh_path) {
             auto it = vol_idx_by_tag.find(tag);
             if (it == vol_idx_by_tag.end()) {
               vol_idx_by_tag[tag] = data.volumes.size();
-              data.volumes.push_back(GmshVolumeEntity{tag, {}, {}, {}});
+              data.volumes.push_back(GmshVolumeEntity{tag, 0, {}, {}, {}});
               it = vol_idx_by_tag.find(tag);
             }
             std::istringstream ess(rest);

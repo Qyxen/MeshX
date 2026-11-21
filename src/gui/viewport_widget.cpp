@@ -149,31 +149,26 @@ void ViewportWidget::rebuild_mesh_vertices() {
                                   selected_surface_);
   tri_vertex_data_ = std::move(bufs.triangles);
   tri_id_data_ = std::move(bufs.tri_ids);
+  tri_quality_data_ = std::move(bufs.tri_quality);
   feat_edge_vertex_data_ = std::move(bufs.feature_edges);
   edge_vertex_data_ = std::move(bufs.open_edges);
   mesh_bbox_ = bufs.bbox;
   if (!hidden_volumes_.empty()) {
-    update_scene_colors_in_place(tri_vertex_data_, tri_id_data_,
-                                 !cached_mesh_.open_edges.empty(), color_by_,
-                                 vol_materials_, surf_bcs_, selected_volumes_,
+    update_scene_colors_in_place(tri_vertex_data_, tri_id_data_, tri_quality_data_,
+                                 cached_mesh_.issue_volume_ids, cached_mesh_.overlap_volume_ids,
+                                 color_by_, vol_materials_, surf_bcs_, selected_volumes_,
                                  hidden_volumes_, hovered_volume_, selected_surface_);
   }
-  buffers_dirty_ = true;
-  colors_dirty_ = false;
-  grid_dirty_ = true;
-  graveyard_dirty_ = true;
-  clip_gizmo_dirty_ = true;
+  buffers_dirty_ = true; colors_dirty_ = false; grid_dirty_ = true;
+  graveyard_dirty_ = true; clip_gizmo_dirty_ = true;
 }
 
 void ViewportWidget::recolor_mesh_vertices() {
-  if (tri_vertex_data_.empty() || tri_id_data_.empty()) {
-    rebuild_mesh_vertices();
-    return;
-  }
+  if (tri_vertex_data_.empty() || tri_id_data_.empty()) { rebuild_mesh_vertices(); return; }
   ++color_update_count_;
-  update_scene_colors_in_place(tri_vertex_data_, tri_id_data_,
-                               !cached_mesh_.open_edges.empty(), color_by_,
-                               vol_materials_, surf_bcs_, selected_volumes_,
+  update_scene_colors_in_place(tri_vertex_data_, tri_id_data_, tri_quality_data_,
+                               cached_mesh_.issue_volume_ids, cached_mesh_.overlap_volume_ids,
+                               color_by_, vol_materials_, surf_bcs_, selected_volumes_,
                                hidden_volumes_, hovered_volume_, selected_surface_);
   colors_dirty_ = true;
 }
@@ -430,10 +425,12 @@ void ViewportWidget::paintGL() {
 
     if (!edge_vertex_data_.empty()) {
       glBindVertexArray(edge_vao_);
-      glLineWidth(2.5f);
+      glLineWidth(3.0f);
+      glDepthFunc(GL_LEQUAL);
       shader_->setUniformValue("u_alpha", 1.0f);
       shader_->setUniformValue("u_unlit", 1);
       glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(edge_vertex_data_.size() / 9));
+      glDepthFunc(GL_LESS);
       glBindVertexArray(0);
     }
 

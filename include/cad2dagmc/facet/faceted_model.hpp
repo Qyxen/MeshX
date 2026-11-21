@@ -45,4 +45,7 @@ double volume_signed_volume(const FacetModel& model, std::uint32_t vol_idx);
 // Total number of 3D tetrahedral elements across all volumes.
 std::size_t total_tetrahedra(const FacetModel& model);
 
+// Extract open half-edge coordinate pairs across all volumes.
+std::vector<std::pair<Vec3, Vec3>> collect_open_edge_segments(const FacetModel& model);
+
 }  // namespace cad2dagmc

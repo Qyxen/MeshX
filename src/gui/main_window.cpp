@@ -23,7 +23,7 @@ namespace {
 bool is_supported_cad_extension(const QString& path) {
   static const QStringList kExts = {
       "step", "stp", "iges", "igs", "brep", "h5m",
-      "vtk",  "stl", "obj",  "off", "ply"};
+      "msh",  "vtk", "stl",  "obj", "off",  "ply"};
   return kExts.contains(QFileInfo(path).suffix().toLower());
 }
 }  // namespace
@@ -288,9 +288,9 @@ void MainWindow::dropEvent(QDropEvent* event) {
 void MainWindow::on_import() {
   const QStringList paths = open_files_dialog(
       this, "Import CAD, Mesh, or DAGMC File(s)",
-      "All Supported (*.step *.stp *.iges *.igs *.brep *.h5m *.vtk *.stl *.obj *.off *.ply);;"
+      "All Supported (*.step *.stp *.iges *.igs *.brep *.h5m *.msh *.vtk *.stl *.obj *.off *.ply);;"
       "CAD B-Rep (*.step *.stp *.iges *.igs *.brep);;"
-      "Mesh & DAGMC (*.h5m *.vtk *.stl *.obj *.off *.ply);;All Files (*)");
+      "Mesh & DAGMC (*.h5m *.msh *.vtk *.stl *.obj *.off *.ply);;All Files (*)");
   QStringList cmds;
   for (const QString& p : paths) cmds.append("import " + quote_command_arg(p));
   if (!cmds.isEmpty()) enqueue_commands(cmds);

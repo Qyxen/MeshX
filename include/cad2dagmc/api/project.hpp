@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -60,6 +61,12 @@ struct MeshSizeOverride {
   double max_size = 0.0;
 };
 
+struct DiagnosticMarker {
+  Vec3 position;
+  std::uint8_t kind = 0;  // 0=open_edge, 1=ray_leak, 2=overlap
+  std::uint32_t entity_id = 0;
+};
+
 // Plain triangle mesh buffer for Python NumPy interop and the Qt6 3D viewport.
 struct MeshBuffer {
   std::vector<Vec3> nodes;
@@ -67,6 +74,9 @@ struct MeshBuffer {
   std::vector<std::uint32_t> tri_volume_ids;
   std::vector<std::uint32_t> tri_surface_ids;
   std::vector<std::pair<Vec3, Vec3>> open_edges;
+  std::set<std::uint32_t> issue_volume_ids;
+  std::set<std::uint32_t> overlap_volume_ids;
+  std::vector<DiagnosticMarker> issue_markers;
 };
 
 // Single facade used by CLI, Python, and GUI (ADR-7).

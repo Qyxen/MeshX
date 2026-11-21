@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/gui/viewport_overlay.hpp"
+#include "cad2dagmc/gui/viewport_scene.hpp"
 
 #include <QFont>
 #include <QPen>
@@ -297,6 +298,77 @@ std::optional<ViewCubeHit> hit_test_view_cube(const QPoint& pos,
     }
   }
   return std::nullopt;
+}
+
+namespace {
+void append_line_vert(std::vector<float>& buf, const Vec3& p, const Rgb& c) {
+  buf.push_back(static_cast<float>(p.x)); buf.push_back(static_cast<float>(p.y)); buf.push_back(static_cast<float>(p.z));
+  buf.push_back(0.0f); buf.push_back(0.0f); buf.push_back(1.0f);
+  buf.push_back(c.r); buf.push_back(c.g); buf.push_back(c.b);
+}
+}  // namespace
+
+std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme) {
+  std::vector<float> out;
+  const Vec3 ctr = bbox.empty() ? Vec3{0, 0, 0} : bbox.center();
+  const double diag = bbox.empty() ? 20.0 : std::max(1.0, bbox.diagonal());
+  const double z = bbox.empty() ? 0.0 : (bbox.lo.z - diag * 0.005);
+  const double half = std::pow(10.0, std::floor(std::log10(diag))) * 2.0;
+  const int steps = 10;
+  const double step = (2.0 * half) / steps;
+  const Tokens& tok = tokens_for(dark_theme ? ThemeMode::Dark : ThemeMode::Light);
+  for (int i = -steps / 2; i <= steps / 2; ++i) {
+    const Rgb c = (i == 0) ? tok.grid_major : tok.grid_minor;
+    const double off = i * step;
+    append_line_vert(out, {ctr.x - half, ctr.y + off, z}, c);
+    append_line_vert(out, {ctr.x + half, ctr.y + off, z}, c);
+    append_line_vert(out, {ctr.x + off, ctr.y - half, z}, c);
+    append_line_vert(out, {ctr.x + off, ctr.y + half, z}, c);
+  }
+  return out;
+}
+
+std::vector<float> build_graveyard_wireframe(const BBox& bbox, double margin_fraction, double thickness) {
+  std::vector<float> out;
+  if (bbox.empty()) return out;
+  const Vec3 ext = bbox.hi - bbox.lo;
+  const double diag = std::max(1e-3, bbox.diagonal());
+  const Vec3 pad{std::max(ext.x * margin_fraction, diag * 0.05),
+                 std::max(ext.y * margin_fraction, diag * 0.05),
+                 std::max(ext.z * margin_fraction, diag * 0.05)};
+  const Vec3 in_lo = bbox.lo - pad, in_hi = bbox.hi + pad;
+  const Vec3 thick{thickness, thickness, thickness};
+  auto append_box = [&](const Vec3& lo, const Vec3& hi, const Rgb& c) {
+    const std::array<Vec3, 8> p = {{{lo.x, lo.y, lo.z}, {hi.x, lo.y, lo.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z},
+                                    {lo.x, lo.y, hi.z}, {hi.x, lo.y, hi.z}, {lo.x, hi.y, hi.z}, {hi.x, hi.y, hi.z}}};
+    static constexpr int kEdges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3},
+                                          {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    for (const auto& e : kEdges) { append_line_vert(out, p[e[0]], c); append_line_vert(out, p[e[1]], c); }
+  };
+  append_box(in_lo, in_hi, Rgb{0.85f, 0.47f, 0.02f});
+  append_box(in_lo - thick, in_hi + thick, Rgb{0.96f, 0.62f, 0.04f});
+  return out;
+}
+
+std::vector<float> build_clip_gizmo_quad(const BBox& bbox, int axis, float normalized_pos) {
+  std::vector<float> out;
+  if (bbox.empty() || axis <= 0 || axis > 3) return out;
+  const Vec3 pad = (bbox.hi - bbox.lo) * 0.08, lo = bbox.lo - pad, hi = bbox.hi + pad;
+  const Rgb c{0.15f, 0.58f, 0.92f};
+  std::array<Vec3, 4> q;
+  if (axis == 1) {
+    const double x = bbox.lo.x + normalized_pos * (bbox.hi.x - bbox.lo.x);
+    q = {{{x, lo.y, lo.z}, {x, hi.y, lo.z}, {x, hi.y, hi.z}, {x, lo.y, hi.z}}};
+  } else if (axis == 2) {
+    const double y = bbox.lo.y + normalized_pos * (bbox.hi.y - bbox.lo.y);
+    q = {{{lo.x, y, lo.z}, {hi.x, y, lo.z}, {hi.x, y, hi.z}, {lo.x, y, hi.z}}};
+  } else {
+    const double z = bbox.lo.z + normalized_pos * (bbox.hi.z - bbox.lo.z);
+    q = {{{lo.x, lo.y, z}, {hi.x, lo.y, z}, {hi.x, hi.y, z}, {lo.x, hi.y, z}}};
+  }
+  const int kPairs[4][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}};
+  for (const auto& e : kPairs) { append_line_vert(out, q[e[0]], c); append_line_vert(out, q[e[1]], c); }
+  return out;
 }
 
 }  // namespace cad2dagmc::gui

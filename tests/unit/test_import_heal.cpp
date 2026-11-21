@@ -97,6 +97,28 @@ C2D_TEST("Phase 3.5: Faceted import (OFF + OBJ) welds and orients closed cube") 
   C2D_CHECK(count_volume_open_edges(fm, 0) == 0);
   C2D_APPROX(volume_signed_volume(fm, 0), 1.0, 1e-9);
   std::filesystem::remove(off_path);
+
+  // Also test Gmsh .msh v4.1 import with $PhysicalNames and open-edge extraction.
+  const auto msh_path = tmp_file("cad2dagmc_cube.msh");
+  {
+    std::ofstream out(msh_path);
+    out << "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n"
+        << "$PhysicalNames\n2\n2 1 \"boundary:Reflecting\"\n3 1 \"mat:tungsten\"\n$EndPhysicalNames\n"
+        << "$Entities\n0 0 1 1\n1 0 0 0 1 1 1 1 1 0\n1 0 0 0 1 1 1 1 1 1 1\n$EndEntities\n"
+        << "$Nodes\n1 8 1 8\n3 1 0 8\n1 2 3 4 5 6 7 8\n"
+        << "0 0 0\n1 0 0\n1 1 0\n0 1 0\n0 0 1\n1 0 1\n1 1 1\n0 1 1\n$EndNodes\n"
+        << "$Elements\n1 11 1 11\n2 1 2 11\n"
+        << "1 1 4 3\n2 1 3 2\n3 5 6 7\n4 5 7 8\n5 1 2 6\n6 1 6 5\n"
+        << "7 3 4 8\n8 3 8 7\n9 1 5 8\n10 1 8 4\n11 2 3 7\n$EndElements\n";  // intentionally missing 12th tri -> open edges
+  }
+  C2D_CHECK(probe_cad_format(msh_path.string()) == CadFormat::Msh);
+  auto msh_res = import_faceted_file(msh_path.string());
+  std::filesystem::remove(msh_path);
+  C2D_REQUIRE(msh_res.is_ok());
+  C2D_REQUIRE(msh_res.value().volumes.size() == 1);
+  C2D_CHECK(msh_res.value().volumes[0].material == "tungsten");
+  C2D_CHECK(msh_res.value().surfaces[0].bc == "Reflecting");
+  C2D_CHECK(!collect_open_edge_segments(msh_res.value()).empty());
 }
 
 C2D_TEST("Phase 3.9: Healer fixes inverted solids and removes duplicates") {

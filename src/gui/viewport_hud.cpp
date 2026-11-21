@@ -26,8 +26,8 @@ ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
 
   color_combo_ = new QComboBox(this);
   color_combo_->addItems({"Color: Vol", "Color: Mat", "Color: Status",
-                          "Color: BC", "Color: CAD"});
-  color_combo_->setToolTip("Color triangles by volume, material, watertight status, BC, or CAD color");
+                          "Color: BC", "Color: CAD", "Color: Quality"});
+  color_combo_->setToolTip("Color triangles by volume, material, status, BC, CAD color, or quality/overlap heatmap");
   color_combo_->setFixedHeight(24);
 
   clip_combo_ = new QComboBox(this);

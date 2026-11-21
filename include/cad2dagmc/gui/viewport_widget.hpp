@@ -144,6 +144,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
 
   std::vector<float> tri_vertex_data_;
   std::vector<float> tri_id_data_;
+  std::vector<float> tri_quality_data_;
   std::vector<float> feat_edge_vertex_data_;
   std::vector<float> edge_vertex_data_;
   std::vector<float> grid_vertex_data_;
