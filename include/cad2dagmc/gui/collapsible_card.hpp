@@ -44,11 +44,13 @@ class CollapsibleCard : public QFrame {
     update_header_text(expanded);
 
     badge_ = new Badge("Ready", "muted", hdr_row);
+    badge_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     hdr_lay->addWidget(header_, 1);
     hdr_lay->addWidget(badge_);
 
     summary_lbl_ = new QLabel(this);
     summary_lbl_->setProperty("role", "muted");
+    summary_lbl_->setWordWrap(true);
     summary_lbl_->setContentsMargins(12, 4, 10, 0);
     summary_lbl_->setVisible(false);
 

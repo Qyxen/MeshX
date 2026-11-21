@@ -274,7 +274,7 @@ void MainWindow::reset_workspace_layout() {
   if (tree_dock_) tree_dock_->show();
   if (pipe_dock_) pipe_dock_->show();
   if (cmd_dock_) cmd_dock_->show();
-  resizeDocks({tree_dock_, pipe_dock_}, {310, 260}, Qt::Horizontal);
+  resizeDocks({tree_dock_, pipe_dock_}, {305, 295}, Qt::Horizontal);
   resizeDocks({cmd_dock_}, {175}, Qt::Vertical);
 }
 

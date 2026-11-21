@@ -267,7 +267,7 @@ void test_main_window_smoke() {
   GUI_REQUIRE(!QApplication::font().bold());
   GUI_REQUIRE(QApplication::font().pointSizeF() <= 9.0);
   if (auto* pd = win.findChild<QDockWidget*>("PipelineDock")) {
-    GUI_REQUIRE(pd->width() <= 290);
+    GUI_REQUIRE(pd->width() >= 285 && pd->width() <= 315);
   }
   if (auto* repl = win.findChild<CommandReplEdit*>()) {
     GUI_REQUIRE(repl->font().pointSizeF() <= 9.0 && !repl->font().bold());

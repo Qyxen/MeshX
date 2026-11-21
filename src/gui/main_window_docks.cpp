@@ -183,7 +183,7 @@ void MainWindow::setup_docks() {
   // Right Dock: PIPELINE & INSPECTOR (7 Left-Aligned Collapsible Step Cards + Stacked Inspector)
   pipe_dock_ = new QDockWidget("PIPELINE & INSPECTOR", this);
   pipe_dock_->setObjectName("PipelineDock");
-  pipe_dock_->setMinimumWidth(235);
+  pipe_dock_->setMinimumWidth(285);
   pipe_dock_->setTitleBarWidget(new DockTitleBar("PIPELINE & INSPECTOR", pipe_dock_));
   auto* scroll = new QScrollArea(pipe_dock_);
   scroll->setWidgetResizable(true);
@@ -191,7 +191,7 @@ void MainWindow::setup_docks() {
   auto* panel = new QWidget(scroll);
   auto* lay = new QVBoxLayout(panel);
   lay->setSizeConstraint(QLayout::SetMinimumSize);
-  lay->setContentsMargins(6, 6, 6, 6);
+  lay->setContentsMargins(5, 6, 5, 6);
   lay->setSpacing(6);
 
   // 1. Import
@@ -311,6 +311,7 @@ void MainWindow::setup_docks() {
 
   local_override_lbl_ = new QLabel("0 active override(s) — edit in Inspector", step_cards_[4]);
   local_override_lbl_->setProperty("role", "muted");
+  local_override_lbl_->setWordWrap(true);
   override_chips_box_ = new QWidget(step_cards_[4]);
   override_chips_lay_ = new QVBoxLayout(override_chips_box_);
   override_chips_lay_->setContentsMargins(0, 0, 0, 0); override_chips_lay_->setSpacing(2);
@@ -418,7 +419,7 @@ void MainWindow::setup_docks() {
           [this](std::uint32_t, Vec3 location) { viewport_->focus_point(location); });
   cmd_dock_->setWidget(command_dock_);
   addDockWidget(Qt::BottomDockWidgetArea, cmd_dock_);
-  resizeDocks({tree_dock_, pipe_dock_}, {310, 260}, Qt::Horizontal);
+  resizeDocks({tree_dock_, pipe_dock_}, {305, 295}, Qt::Horizontal);
 }
 
 }  // namespace cad2dagmc::gui

@@ -44,7 +44,7 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   sum_tris_lbl_ = new QLabel("0", p0);
   sum_unassigned_lbl_ = new QLabel("0", p0);
   sum_overrides_lbl_ = new QLabel("0", p0);
-  f0->addRow("Units:", new QLabel("cm (DAGMC standard)", p0));
+  f0->addRow("Units:", new QLabel("cm (DAGMC)", p0));
   f0->addRow("Volumes:", sum_vols_lbl_);
   f0->addRow("Surfaces:", sum_surfs_lbl_);
   f0->addRow("Triangles:", sum_tris_lbl_);
