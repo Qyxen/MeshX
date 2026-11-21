@@ -92,11 +92,13 @@ target_link_libraries(cad2dagmc_facet
   PRIVATE TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKTopAlgo TKMesh cad2dagmc_warnings
 )
 
-# DAGMC data model, materials/BCs/graveyard, and native HDF5 writer
+# DAGMC data model, materials/BCs/graveyard, H5M reader/writer, companion I/O
 add_library(cad2dagmc_dagmc STATIC
   src/dagmc/dagmc_model.cpp
   src/dagmc/materials.cpp
   src/dagmc/h5m_writer.cpp
+  src/dagmc/h5m_reader.cpp
+  src/dagmc/companion_io.cpp
 )
 add_library(cad2dagmc::dagmc ALIAS cad2dagmc_dagmc)
 target_link_libraries(cad2dagmc_dagmc
