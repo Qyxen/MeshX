@@ -106,6 +106,16 @@ target_link_libraries(cad2dagmc_dagmc
   PRIVATE TKernel TKMath TKBRep TKG3d TKGeomBase HDF5::HDF5 cad2dagmc_warnings
 )
 
+# Verification & reporting (watertight, orientation, ray-parity, overlaps)
+add_library(cad2dagmc_verify STATIC
+  src/verify/verify.cpp
+)
+add_library(cad2dagmc::verify ALIAS cad2dagmc_verify)
+target_link_libraries(cad2dagmc_verify
+  PUBLIC cad2dagmc::dagmc
+  PRIVATE cad2dagmc_warnings
+)
+
 # Facade API (OCCT handles never cross this boundary)
 add_library(cad2dagmc_api STATIC
   src/api/inspect.cpp
@@ -113,7 +123,7 @@ add_library(cad2dagmc_api STATIC
 add_library(cad2dagmc::api ALIAS cad2dagmc_api)
 target_link_libraries(cad2dagmc_api
   PUBLIC cad2dagmc::core
-  PRIVATE cad2dagmc::dagmc cad2dagmc_warnings
+  PRIVATE cad2dagmc::verify cad2dagmc_warnings
 )
 
 # CLI executable (calls only cad2dagmc::api)
