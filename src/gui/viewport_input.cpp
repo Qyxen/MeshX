@@ -10,6 +10,7 @@
 
 #include <cmath>
 
+#include "cad2dagmc/gui/viewport_hud.hpp"
 #include "cad2dagmc/gui/viewport_overlay.hpp"
 
 namespace cad2dagmc::gui {
@@ -18,7 +19,7 @@ void ViewportWidget::set_selected_volumes(const std::set<std::uint32_t>& vols) {
   if (selected_volumes_ == vols && selected_surface_ == 0) return;
   selected_volumes_ = vols;
   selected_surface_ = 0;
-  rebuild_mesh_vertices();
+  recolor_mesh_vertices();
   update();
 }
 
@@ -26,12 +27,13 @@ void ViewportWidget::set_selected_surface(std::uint32_t surf_id) {
   if (selected_surface_ == surf_id) return;
   selected_surface_ = surf_id;
   selected_volumes_.clear();
-  rebuild_mesh_vertices();
+  recolor_mesh_vertices();
   update();
 }
 
 void ViewportWidget::set_pick_mode(PickMode mode) {
   pick_mode_ = mode;
+  if (left_tb_) left_tb_->set_pick_mode(static_cast<int>(mode));
   setCursor(mode == PickMode::Measure ? Qt::CrossCursor : Qt::ArrowCursor);
 }
 
@@ -43,7 +45,7 @@ void ViewportWidget::clear_measurement() {
 void ViewportWidget::set_hidden_volumes(const std::set<std::uint32_t>& vols) {
   if (hidden_volumes_ == vols) return;
   hidden_volumes_ = vols;
-  rebuild_mesh_vertices();
+  recolor_mesh_vertices();
   update();
 }
 
@@ -51,7 +53,7 @@ void ViewportWidget::hide_selected() {
   if (selected_volumes_.empty()) return;
   for (std::uint32_t id : selected_volumes_) hidden_volumes_.insert(id);
   selected_volumes_.clear();
-  rebuild_mesh_vertices();
+  recolor_mesh_vertices();
   update();
   emit visibility_changed(hidden_volumes_);
   emit selection_changed(selected_volumes_);
@@ -63,7 +65,7 @@ void ViewportWidget::isolate_selected() {
   for (const auto& [vid, _] : vol_materials_) {
     if (selected_volumes_.count(vid) == 0) hidden_volumes_.insert(vid);
   }
-  rebuild_mesh_vertices();
+  recolor_mesh_vertices();
   update();
   emit visibility_changed(hidden_volumes_);
 }
@@ -71,7 +73,7 @@ void ViewportWidget::isolate_selected() {
 void ViewportWidget::show_all_volumes() {
   if (hidden_volumes_.empty()) return;
   hidden_volumes_.clear();
-  rebuild_mesh_vertices();
+  recolor_mesh_vertices();
   update();
   emit visibility_changed(hidden_volumes_);
 }
@@ -93,13 +95,14 @@ void ViewportWidget::zoom_to_selection() {
 }
 
 std::array<double, 4> ViewportWidget::active_clip_plane() const {
+  const double s = clip_flipped_ ? 1.0 : -1.0;
   if (clip_axis_ == ClipAxis::X) {
-    return {-1.0, 0.0, 0.0, mesh_bbox_.lo.x + clip_pos_ * (mesh_bbox_.hi.x - mesh_bbox_.lo.x)};
+    return {s, 0.0, 0.0, -s * (mesh_bbox_.lo.x + clip_pos_ * (mesh_bbox_.hi.x - mesh_bbox_.lo.x))};
   }
   if (clip_axis_ == ClipAxis::Y) {
-    return {0.0, -1.0, 0.0, mesh_bbox_.lo.y + clip_pos_ * (mesh_bbox_.hi.y - mesh_bbox_.lo.y)};
+    return {0.0, s, 0.0, -s * (mesh_bbox_.lo.y + clip_pos_ * (mesh_bbox_.hi.y - mesh_bbox_.lo.y))};
   }
-  return {0.0, 0.0, -1.0, mesh_bbox_.lo.z + clip_pos_ * (mesh_bbox_.hi.z - mesh_bbox_.lo.z)};
+  return {0.0, 0.0, s, -s * (mesh_bbox_.lo.z + clip_pos_ * (mesh_bbox_.hi.z - mesh_bbox_.lo.z))};
 }
 
 bool ViewportWidget::screen_ray(const QPoint& pos, Vec3& origin, Vec3& dir) const {
@@ -138,13 +141,13 @@ PickResult ViewportWidget::pick_at(const QPoint& pos) const {
   if (!screen_ray(pos, orig, dir)) return {};
   const bool clip_on = (clip_axis_ != ClipAxis::None && !mesh_bbox_.empty());
   return pick_mesh_ray(cached_mesh_, orig, dir, hidden_volumes_, clip_on,
-                       active_clip_plane());
+                       active_clip_plane(), &mesh_bvh_);
 }
 
 void ViewportWidget::show_context_menu(const QPoint& global_pos) {
   QMenu menu(this);
   const bool has_sel = !selected_volumes_.empty();
-  auto* act_mat = menu.addAction("Assign Material...");
+  auto* act_mat = menu.addAction("Inspect / Assign Material...");
   act_mat->setEnabled(has_sel);
   auto* act_iso = menu.addAction("Isolate Selected (I)");
   act_iso->setEnabled(has_sel);
@@ -170,6 +173,10 @@ void ViewportWidget::mousePressEvent(QMouseEvent* event) {
       set_standard_view(hit->yaw_deg, hit->pitch_deg);
       return;
     }
+    if (event->modifiers() & Qt::ShiftModifier) {
+      box_selecting_ = true;
+      box_select_rect_ = QRect(event->pos(), event->pos());
+    }
   }
   press_mouse_ = event->pos();
   last_mouse_ = event->pos();
@@ -181,25 +188,78 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
   last_mouse_ = event->pos();
   if ((event->pos() - press_mouse_).manhattanLength() > 4) mouse_dragged_ = true;
 
+  if (box_selecting_) {
+    box_select_rect_.setBottomRight(event->pos());
+    update();
+    return;
+  }
   if (event->buttons() & Qt::LeftButton) {
     camera_.orbit(static_cast<float>(delta.x()), static_cast<float>(delta.y()));
     update();
   } else if (event->buttons() & (Qt::MiddleButton | Qt::RightButton)) {
     camera_.pan(static_cast<float>(delta.x()), static_cast<float>(delta.y()));
     update();
-  } else if (cached_mesh_.triangles.size() <= 40000) {
+  } else if (!cached_mesh_.triangles.empty() && hover_timer_.elapsed() >= 16) {
+    // BVH hover picking throttled to 60 Hz with no triangle-count cap (GUI-4.2 / R2)
+    hover_timer_.restart();
     const auto hit = pick_at(event->pos());
     emit cursor_world_moved(hit.hit, hit.hit_point);
     const std::uint32_t next_hover = hit.hit ? hit.volume_id : 0;
+    hover_pos_ = event->pos();
+    if (next_hover != 0) {
+      const QString vname = QString::fromStdString(vol_names_[next_hover]);
+      const QString vmat = vol_materials_[next_hover].empty()
+                               ? "<unassigned>"
+                               : QString::fromStdString(vol_materials_[next_hover]);
+      hover_tooltip_ = QString("#%1 %2 [%3]").arg(next_hover).arg(vname, vmat);
+    } else {
+      hover_tooltip_.clear();
+    }
     if (next_hover != hovered_volume_) {
       hovered_volume_ = next_hover;
-      rebuild_mesh_vertices();
-      update();
+      recolor_mesh_vertices();
     }
+    update();
   }
 }
 
 void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
+  if (box_selecting_) {
+    box_selecting_ = false;
+    const QRect rc = box_select_rect_.normalized();
+    if (rc.width() > 4 && rc.height() > 4 && width() > 0 && height() > 0) {
+      const float aspect = static_cast<float>(width()) / height();
+      const auto proj = camera_.projection_matrix(aspect);
+      const auto view = camera_.view_matrix();
+      QMatrix4x4 m_proj;
+      QMatrix4x4 m_view;
+      for (int c = 0; c < 4; ++c) {
+        for (int r = 0; r < 4; ++r) {
+          m_proj(r, c) = proj[c * 4 + r];
+          m_view(r, c) = view[c * 4 + r];
+        }
+      }
+      const QMatrix4x4 vp = m_proj * m_view;
+      std::set<std::uint32_t> sel =
+          (event->modifiers() & Qt::ControlModifier) ? selected_volumes_ : std::set<std::uint32_t>{};
+      for (std::size_t i = 0; i < cached_mesh_.triangles.size(); ++i) {
+        const std::uint32_t vid =
+            (i < cached_mesh_.tri_volume_ids.size()) ? cached_mesh_.tri_volume_ids[i] : 0;
+        if (vid == 0 || hidden_volumes_.count(vid) != 0) continue;
+        const Vec3& p = cached_mesh_.nodes[cached_mesh_.triangles[i][0]];
+        const QVector4D clip = vp * QVector4D(static_cast<float>(p.x), static_cast<float>(p.y),
+                                              static_cast<float>(p.z), 1.0f);
+        if (clip.w() <= 1e-6f) continue;
+        const int sx = static_cast<int>((clip.x() / clip.w() * 0.5f + 0.5f) * width());
+        const int sy = static_cast<int>((0.5f - clip.y() / clip.w() * 0.5f) * height());
+        if (rc.contains(sx, sy)) sel.insert(vid);
+      }
+      set_selected_volumes(sel);
+      emit selection_changed(selected_volumes_);
+    }
+    update();
+    return;
+  }
   if (mouse_dragged_) return;
   if (event->button() == Qt::LeftButton) {
     const auto hit = pick_at(event->pos());
@@ -219,7 +279,7 @@ void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
     if (pick_mode_ == PickMode::Surface) {
       selected_surface_ = hit.hit ? hit.surface_id : 0;
       selected_volumes_.clear();
-      rebuild_mesh_vertices();
+      recolor_mesh_vertices();
       update();
       emit surface_selected(selected_surface_);
       return;
@@ -236,14 +296,14 @@ void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
     } else if (!multi) {
       selected_volumes_.clear();
     }
-    rebuild_mesh_vertices();
+    recolor_mesh_vertices();
     update();
     emit selection_changed(selected_volumes_);
   } else if (event->button() == Qt::RightButton) {
     const auto hit = pick_at(event->pos());
     if (hit.hit && selected_volumes_.count(hit.volume_id) == 0) {
       selected_volumes_ = {hit.volume_id};
-      rebuild_mesh_vertices();
+      recolor_mesh_vertices();
       update();
       emit selection_changed(selected_volumes_);
     }
@@ -261,7 +321,6 @@ void ViewportWidget::wheelEvent(QWheelEvent* event) {
     return;
   }
 
-  // Cursor over empty space: intersect cursor ray with camera-facing target plane
   Vec3 orig;
   Vec3 dir;
   if (screen_ray(mouse_pos, orig, dir)) {
@@ -277,7 +336,6 @@ void ViewportWidget::wheelEvent(QWheelEvent* event) {
       }
     }
   }
-
   camera_.zoom(steps);
   update();
 }
@@ -285,6 +343,9 @@ void ViewportWidget::wheelEvent(QWheelEvent* event) {
 void ViewportWidget::keyPressEvent(QKeyEvent* event) {
   switch (event->key()) {
     case Qt::Key_F: fit_view(); return;
+    case Qt::Key_V: set_pick_mode(PickMode::Volume); emit pick_mode_changed(0); return;
+    case Qt::Key_S: set_pick_mode(PickMode::Surface); emit pick_mode_changed(1); return;
+    case Qt::Key_M: set_pick_mode(PickMode::Measure); emit pick_mode_changed(2); return;
     case Qt::Key_1: set_standard_view(0, 0); return;
     case Qt::Key_3: set_standard_view(90, 0); return;
     case Qt::Key_7: set_standard_view(0, 89); return;

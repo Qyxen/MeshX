@@ -129,7 +129,20 @@ void test_viewport_scene_and_picking() {
   auto gy = build_graveyard_wireframe(BBox{{0, 0, 0}, {10, 10, 10}}, 0.2, 5.0);
   GUI_REQUIRE(gy.size() == 24 * 2 * 9);
 
-  const PickResult hit = pick_mesh_ray(mesh, {2, 2, 5}, {0, 0, -1}, {}, false, {0, 0, 0, 0});
+  // GUI-4.1 / GUI-4.2 / GUI-4.3: feature edges, BVH ray picking, and in-place zero-rebuild recoloring
+  auto bufs_edges = build_scene_buffers(mesh, ColorByMode::Volume, mats, bcs);
+  GUI_REQUIRE(!bufs_edges.feature_edges.empty());
+  GUI_REQUIRE(bufs_edges.tri_ids.size() == 6);
+  update_scene_colors_in_place(bufs_edges.triangles, bufs_edges.tri_ids, false,
+                               ColorByMode::Material, mats, bcs, {7}, {}, 0, 0);
+  GUI_REQUIRE(bufs_edges.triangles[6] > 0.0f);
+  update_scene_colors_in_place(bufs_edges.triangles, bufs_edges.tri_ids, false,
+                               ColorByMode::Material, mats, bcs, {}, {7}, 0, 0);
+  GUI_REQUIRE(bufs_edges.triangles[6] < -0.5f);  // Hidden volume marker
+
+  const Bvh bvh = build_mesh_bvh(mesh);
+  GUI_REQUIRE(!bvh.empty());
+  const PickResult hit = pick_mesh_ray(mesh, {2, 2, 5}, {0, 0, -1}, {}, false, {0, 0, 0, 0}, &bvh);
   GUI_REQUIRE(hit.hit);
   GUI_REQUIRE(hit.volume_id == 7);
   GUI_REQUIRE(hit.surface_id == 11);
@@ -278,13 +291,17 @@ void test_main_window_smoke() {
   wait_idle(win);
   GUI_REQUIRE(std::filesystem::exists(h5m_path));
 
-  // GUI-2.1 / GUI-2.2 / GUI-2.7: test AppState selection/visibility + PipelineSettings + Project save/open
+  // GUI-2.1 / GUI-2.2 / GUI-2.7 / GUI-4.1: test AppState selection/visibility + zero vertex rebuilds
+  const std::size_t rebuilds_before = win.viewport()->geometry_rebuild_count();
   win.app_state()->select_volumes({1});
   GUI_REQUIRE(win.app_state()->selection().volumes.count(1) == 1);
   GUI_REQUIRE(win.viewport()->selected_volumes().count(1) == 1);
   win.app_state()->set_hidden({1});
   GUI_REQUIRE(win.app_state()->selection().hidden.count(1) == 1);
   GUI_REQUIRE(win.viewport()->hidden_volumes().count(1) == 1);
+  win.viewport()->set_color_by(ColorByMode::Material);
+  GUI_REQUIRE(win.viewport()->geometry_rebuild_count() == rebuilds_before);
+  GUI_REQUIRE(win.viewport()->color_update_count() >= 3);
 
   win.execute_command("meshsize 0.125 2.5", false);
   GUI_REQUIRE(std::abs(win.pipeline_settings().min_size - 0.125) < 1e-9);

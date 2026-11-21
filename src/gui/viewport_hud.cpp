@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/gui/viewport_hud.hpp"
 
+#include <QFileInfo>
 #include <QHBoxLayout>
+#include <QSettings>
+#include <QVBoxLayout>
 
 #include "cad2dagmc/gui/design_tokens.hpp"
+#include "cad2dagmc/gui/icons.hpp"
+#include "cad2dagmc/gui/theme.hpp"
 
 namespace cad2dagmc::gui {
 
@@ -17,20 +22,31 @@ ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
   render_seg_->setToolTip("Display mode (W = Wireframe, X = X-Ray)");
 
   color_combo_ = new QComboBox(this);
-  color_combo_->addItems({"Color: Volume", "Color: Material", "Color: Status", "Color: BC"});
-  color_combo_->setToolTip("Color triangles by volume, material, watertight status, or BC");
+  color_combo_->addItems({"Color: Volume", "Color: Material", "Color: Status",
+                          "Color: BC", "Color: CAD"});
+  color_combo_->setToolTip("Color triangles by volume, material, watertight status, BC, or CAD color");
   color_combo_->setFixedHeight(26);
 
   clip_combo_ = new QComboBox(this);
   clip_combo_->addItems({"Clip: Off", "Clip: X", "Clip: Y", "Clip: Z"});
-  clip_combo_->setToolTip("Interactive section/clipping plane");
+  clip_combo_->setToolTip("Interactive section/clipping plane with 3D gizmo");
   clip_combo_->setFixedHeight(26);
 
   clip_slider_ = new QSlider(Qt::Horizontal, this);
   clip_slider_->setRange(0, 100);
   clip_slider_->setValue(50);
-  clip_slider_->setFixedWidth(90);
+  clip_slider_->setFixedWidth(84);
   clip_slider_->setVisible(false);
+
+  clip_coord_lbl_ = new QLabel("0.0 cm", this);
+  clip_coord_lbl_->setProperty("role", "mono");
+  clip_coord_lbl_->setVisible(false);
+
+  clip_flip_btn_ = new QToolButton(this);
+  clip_flip_btn_->setText("Flip");
+  clip_flip_btn_->setToolTip("Flip clipping plane normal direction");
+  clip_flip_btn_->setFixedHeight(24);
+  clip_flip_btn_->setVisible(false);
 
   grid_btn_ = new QToolButton(this);
   grid_btn_->setText("Grid");
@@ -50,6 +66,8 @@ ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
   lay->addWidget(color_combo_);
   lay->addWidget(clip_combo_);
   lay->addWidget(clip_slider_);
+  lay->addWidget(clip_coord_lbl_);
+  lay->addWidget(clip_flip_btn_);
   lay->addWidget(grid_btn_);
   lay->addWidget(ortho_btn_);
 
@@ -58,13 +76,17 @@ ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
   connect(color_combo_, &QComboBox::currentIndexChanged, this,
           &ViewportHud::color_by_changed);
   connect(clip_combo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
-    clip_slider_->setVisible(idx != 0);
+    const bool on = (idx != 0);
+    clip_slider_->setVisible(on);
+    clip_coord_lbl_->setVisible(on);
+    clip_flip_btn_->setVisible(on);
     adjustSize();
     emit clip_changed(idx, clip_slider_->value() / 100.0f);
   });
   connect(clip_slider_, &QSlider::valueChanged, this, [this](int val) {
     emit clip_changed(clip_combo_->currentIndex(), val / 100.0f);
   });
+  connect(clip_flip_btn_, &QToolButton::clicked, this, &ViewportHud::clip_flipped);
   connect(grid_btn_, &QToolButton::toggled, this, &ViewportHud::grid_toggled);
   connect(ortho_btn_, &QToolButton::toggled, this, &ViewportHud::ortho_toggled);
 
@@ -79,9 +101,7 @@ void ViewportHud::set_dark_theme(bool dark) {
                     .arg(t.bg_surface, t.border_subtle));
 }
 
-void ViewportHud::set_render_index(int idx) {
-  render_seg_->set_current_index(idx);
-}
+void ViewportHud::set_render_index(int idx) { render_seg_->set_current_index(idx); }
 
 void ViewportHud::set_color_by_index(int idx) {
   color_combo_->blockSignals(true);
@@ -89,12 +109,16 @@ void ViewportHud::set_color_by_index(int idx) {
   color_combo_->blockSignals(false);
 }
 
-void ViewportHud::set_clip_state(int axis_idx, int slider_val) {
+void ViewportHud::set_clip_state(int axis_idx, int slider_val, double world_coord_cm) {
   clip_combo_->blockSignals(true);
   clip_slider_->blockSignals(true);
   clip_combo_->setCurrentIndex(axis_idx);
   clip_slider_->setValue(slider_val);
-  clip_slider_->setVisible(axis_idx != 0);
+  const bool on = (axis_idx != 0);
+  clip_slider_->setVisible(on);
+  clip_coord_lbl_->setVisible(on);
+  clip_flip_btn_->setVisible(on);
+  clip_coord_lbl_->setText(QString("%1 cm").arg(world_coord_cm, 0, 'f', 2));
   clip_combo_->blockSignals(false);
   clip_slider_->blockSignals(false);
   adjustSize();
@@ -110,6 +134,147 @@ void ViewportHud::set_ortho_checked(bool on) {
   ortho_btn_->blockSignals(true);
   ortho_btn_->setChecked(on);
   ortho_btn_->blockSignals(false);
+}
+
+ViewportLeftToolbar::ViewportLeftToolbar(QWidget* parent) : QFrame(parent) {
+  setObjectName("ViewportHud");
+  auto* lay = new QVBoxLayout(this);
+  lay->setContentsMargins(4, 6, 4, 6);
+  lay->setSpacing(4);
+
+  pick_grp_ = new QButtonGroup(this);
+  pick_grp_->setExclusive(true);
+
+  auto add_btn = [&](IconId icon, const QString& tip, int pick_id = -1) {
+    auto* b = new QToolButton(this);
+    b->setFixedSize(28, 28);
+    b->setToolTip(tip);
+    b->setAccessibleName(tip);
+    b->setProperty("icon_id", static_cast<int>(icon));
+    if (pick_id >= 0) {
+      b->setCheckable(true);
+      pick_grp_->addButton(b, pick_id);
+    }
+    buttons_.append(b);
+    lay->addWidget(b);
+    return b;
+  };
+
+  auto* b_vol = add_btn(IconId::PickVolume, "Pick Volumes (V)", 0);
+  add_btn(IconId::PickSurface, "Pick Surfaces (S)", 1);
+  add_btn(IconId::Measure, "Measure Distance (M)", 2);
+  b_vol->setChecked(true);
+
+  auto* sep = new QFrame(this);
+  sep->setFrameShape(QFrame::HLine);
+  lay->addWidget(sep);
+
+  connect(add_btn(IconId::FitView, "Fit View (F)"), &QToolButton::clicked,
+          this, &ViewportLeftToolbar::fit_requested);
+  connect(add_btn(IconId::ViewIso, "Isometric View"), &QToolButton::clicked,
+          this, &ViewportLeftToolbar::view_iso_requested);
+  connect(add_btn(IconId::ViewFront, "Front View (+X, 1)"), &QToolButton::clicked,
+          this, &ViewportLeftToolbar::view_front_requested);
+  connect(add_btn(IconId::ViewRight, "Right View (+Y, 3)"), &QToolButton::clicked,
+          this, &ViewportLeftToolbar::view_right_requested);
+  connect(add_btn(IconId::ViewTop, "Top View (+Z, 7)"), &QToolButton::clicked,
+          this, &ViewportLeftToolbar::view_top_requested);
+  connect(add_btn(IconId::Export, "Save Viewport PNG Screenshot"), &QToolButton::clicked,
+          this, &ViewportLeftToolbar::screenshot_requested);
+
+  connect(pick_grp_, &QButtonGroup::idClicked, this,
+          &ViewportLeftToolbar::pick_mode_requested);
+  set_dark_theme(false);
+  adjustSize();
+}
+
+void ViewportLeftToolbar::set_dark_theme(bool dark) {
+  const ThemeMode mode = dark ? ThemeMode::Dark : ThemeMode::Light;
+  const Tokens& t = tokens_for(mode);
+  setStyleSheet(QString("QFrame#ViewportHud { background-color: %1;"
+                        " border: 1px solid %2; border-radius: 9px; }")
+                    .arg(t.bg_surface, t.border_subtle));
+  const QColor col = icon_color_for_theme(mode);
+  for (QToolButton* b : buttons_) {
+    const auto id = static_cast<IconId>(b->property("icon_id").toInt());
+    b->setIcon(make_icon(id, col, 18));
+  }
+}
+
+void ViewportLeftToolbar::set_pick_mode(int mode) {
+  if (auto* b = pick_grp_->button(mode)) {
+    pick_grp_->blockSignals(true);
+    b->setChecked(true);
+    pick_grp_->blockSignals(false);
+  }
+}
+
+WelcomeOverlay::WelcomeOverlay(QWidget* parent) : QFrame(parent) {
+  setObjectName("ViewportHud");
+  setFixedWidth(440);
+  auto* lay = new QVBoxLayout(this);
+  lay->setContentsMargins(20, 18, 20, 18);
+  lay->setSpacing(10);
+
+  auto* title = new QLabel("cad2dagmc — 3D Engineering Workspace", this);
+  title->setStyleSheet("font-size: 13pt; font-weight: 700;");
+  title->setAlignment(Qt::AlignCenter);
+
+  auto* sub = new QLabel(
+      "Drop a STEP, IGES, BREP, H5M, VTK, or STL file anywhere in the viewport", this);
+  sub->setProperty("role", "muted");
+  sub->setAlignment(Qt::AlignCenter);
+  sub->setWordWrap(true);
+
+  auto* btn_row = new QHBoxLayout();
+  auto* btn_imp = new QPushButton("Import CAD / Mesh (Ctrl+I)...", this);
+  btn_imp->setProperty("primary", true);
+  auto* btn_open = new QPushButton("Open Project (Ctrl+O)...", this);
+  connect(btn_imp, &QPushButton::clicked, this, &WelcomeOverlay::import_clicked);
+  connect(btn_open, &QPushButton::clicked, this, &WelcomeOverlay::open_project_clicked);
+  btn_row->addWidget(btn_imp);
+  btn_row->addWidget(btn_open);
+
+  auto* rec_box = new QWidget(this);
+  recent_lay_ = new QVBoxLayout(rec_box);
+  recent_lay_->setContentsMargins(0, 4, 0, 0);
+  recent_lay_->setSpacing(3);
+
+  lay->addWidget(title);
+  lay->addWidget(sub);
+  lay->addLayout(btn_row);
+  lay->addWidget(rec_box);
+
+  set_dark_theme(false);
+  refresh_recent_files();
+}
+
+void WelcomeOverlay::set_dark_theme(bool dark) {
+  const Tokens& t = tokens_for(dark ? ThemeMode::Dark : ThemeMode::Light);
+  setStyleSheet(QString("QFrame#ViewportHud { background-color: %1;"
+                        " border: 1px solid %2; border-radius: 12px; }")
+                    .arg(t.bg_surface, t.border_subtle));
+}
+
+void WelcomeOverlay::refresh_recent_files() {
+  if (!recent_lay_) return;
+  while (QLayoutItem* item = recent_lay_->takeAt(0)) {
+    if (QWidget* w = item->widget()) w->deleteLater();
+    delete item;
+  }
+  QSettings settings("cad2dagmc", "cad2dagmc-gui");
+  const QStringList list = settings.value("recentFiles").toStringList();
+  for (int i = 0; i < std::min<int>(3, list.size()); ++i) {
+    const QString path = list[i];
+    auto* b = new QToolButton(this);
+    b->setText("Recent: " + QFileInfo(path).fileName());
+    b->setToolTip(path);
+    b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    connect(b, &QToolButton::clicked, this,
+            [this, path] { emit recent_file_clicked(path); });
+    recent_lay_->addWidget(b);
+  }
+  adjustSize();
 }
 
 }  // namespace cad2dagmc::gui

@@ -89,10 +89,11 @@ std::vector<ProjectedFace> build_visible_cube_faces(const QSize& size,
   return vis;
 }
 
-void draw_xyz_triad(QPainter& p,
-                    const QSize& size,
-                    const std::array<float, 16>& m,
-                    const Tokens& tok) {
+void draw_xyz_triad_and_scale(QPainter& p,
+                              const QSize& size,
+                              const std::array<float, 16>& m,
+                              const OverlayStats& st,
+                              const Tokens& tok) {
   const QPointF origin(48.0, size.height() - 48.0);
   const float r = 30.0f;
 
@@ -128,6 +129,26 @@ void draw_xyz_triad(QPainter& p,
     const QPointF lbl = project_dir(m, ax.x, ax.y, ax.z, origin, r + 9.0f);
     p.drawText(QRectF(lbl.x() - 7, lbl.y() - 7, 14, 14), Qt::AlignCenter, ax.name);
   }
+
+  // Scale bar next to triad (GUI-4.9)
+  if (st.world_units_per_px > 1e-6) {
+    const double raw_len = st.world_units_per_px * 80.0;
+    const double mag = std::pow(10.0, std::floor(std::log10(raw_len)));
+    double nice = mag;
+    if (raw_len / mag >= 5.0) nice = 5.0 * mag;
+    else if (raw_len / mag >= 2.0) nice = 2.0 * mag;
+    const int px_len = std::clamp(static_cast<int>(nice / st.world_units_per_px), 36, 140);
+    const int bx = 100;
+    const int by = size.height() - 18;
+    p.setPen(QPen(QColor(tok.text_muted), 1.8));
+    p.drawLine(bx, by, bx + px_len, by);
+    p.drawLine(bx, by - 4, bx, by + 4);
+    p.drawLine(bx + px_len, by - 4, bx + px_len, by + 4);
+    f.setBold(false);
+    p.setFont(f);
+    p.drawText(QRect(bx, by - 18, px_len, 14), Qt::AlignCenter,
+               QString("%1 cm").arg(nice, 0, 'g', 3));
+  }
 }
 
 void draw_shaded_view_cube(QPainter& p,
@@ -148,7 +169,6 @@ void draw_shaded_view_cube(QPainter& p,
     p.setBrush(fill);
     p.setPen(QPen(tok.cube_edge, 1.2));
     p.drawPolygon(pf.poly);
-
     p.setPen(QColor(tok.text_primary));
     p.drawText(QRectF(pf.center.x() - 22, pf.center.y() - 8, 44, 16),
                Qt::AlignCenter, pf.def->label);
@@ -162,7 +182,7 @@ void draw_shaded_view_cube(QPainter& p,
   f.setBold(false);
   p.setFont(f);
   p.setPen(QColor(tok.text_primary));
-  p.drawText(rc, Qt::AlignCenter, "Isometric");
+  p.drawText(rc, Qt::AlignCenter, "Home / Iso");
 }
 
 void draw_measure_overlay(QPainter& p, const OverlayStats& st, const Tokens& tok) {
@@ -196,10 +216,7 @@ void draw_stats_pill(QPainter& p,
                      const Tokens& tok) {
   const QString proj = st.orthographic ? "Ortho" : "Persp";
   QString text = QString("%1 vols  |  %2 surfs  |  %3 tris  |  %4")
-                     .arg(st.volumes)
-                     .arg(st.surfaces)
-                     .arg(st.triangles)
-                     .arg(proj);
+                     .arg(st.volumes).arg(st.surfaces).arg(st.triangles).arg(proj);
   if (st.open_edges > 0) {
     text += QString("  |  %1 open edges").arg(st.open_edges);
   }
@@ -229,33 +246,33 @@ void paint_viewport_overlays(QPainter& p,
   const Tokens& tok = tokens_for(stats.dark_theme ? ThemeMode::Dark : ThemeMode::Light);
   p.setRenderHint(QPainter::Antialiasing, true);
   draw_measure_overlay(p, stats, tok);
-  draw_xyz_triad(p, size, view_mat, tok);
+  draw_xyz_triad_and_scale(p, size, view_mat, stats, tok);
   draw_shaded_view_cube(p, size, view_mat, tok, stats.dark_theme);
   draw_stats_pill(p, size, stats, tok);
 
-  if (stats.triangles == 0) {
-    const int cw = 430;
-    const int ch = 84;
-    const QRect card((size.width() - cw) / 2, (size.height() - ch) / 2, cw, ch);
-    p.setBrush(tok.overlay_card_bg);
-    p.setPen(QPen(QColor(tok.border_subtle), 1.0));
-    p.drawRoundedRect(card, 12, 12);
+  // Box select marquee (GUI-4.9)
+  if (stats.has_box_select) {
+    QColor fill(tok.accent_primary);
+    fill.setAlpha(45);
+    p.setBrush(fill);
+    p.setPen(QPen(QColor(tok.accent_primary), 1.5, Qt::DashLine));
+    p.drawRect(stats.box_select_rect.normalized());
+  }
 
-    QFont title_f = p.font();
-    title_f.setPointSize(12);
-    title_f.setBold(true);
-    p.setFont(title_f);
+  // Hover tooltip badge (GUI-4.9)
+  if (!stats.hover_tooltip.isEmpty()) {
+    QFont f = p.font();
+    f.setPointSize(8);
+    f.setBold(false);
+    p.setFont(f);
+    const QFontMetrics fm(f);
+    const int w = fm.horizontalAdvance(stats.hover_tooltip) + 14;
+    const QRect rc(stats.hover_pos.x() + 14, stats.hover_pos.y() + 14, w, 20);
+    p.setBrush(tok.overlay_pill_bg);
+    p.setPen(QPen(QColor(tok.border_strong), 1.0));
+    p.drawRoundedRect(rc, 4, 4);
     p.setPen(QColor(tok.text_primary));
-    p.drawText(QRect(card.left(), card.top() + 14, cw, 24), Qt::AlignCenter,
-               "cad2dagmc — CAD to Watertight DAGMC");
-
-    QFont sub_f = p.font();
-    sub_f.setPointSize(9);
-    sub_f.setBold(false);
-    p.setFont(sub_f);
-    p.setPen(QColor(tok.text_muted));
-    p.drawText(QRect(card.left() + 12, card.top() + 44, cw - 24, 26), Qt::AlignCenter,
-               "Drop a STEP, IGES, BREP, H5M, VTK, or STL file here — or click Import");
+    p.drawText(rc, Qt::AlignCenter, stats.hover_tooltip);
   }
 }
 
@@ -265,9 +282,17 @@ std::optional<ViewCubeHit> hit_test_view_cube(const QPoint& pos,
   if (iso_pill_rect(size).contains(pos)) {
     return ViewCubeHit{45.0f, 30.0f, "Iso"};
   }
+  // Corner / edge ring around View Cube v2 snaps to 45 deg isometric views (GUI-4.7)
+  const QPointF ctr(size.width() - 58.0, 56.0);
   const auto faces = build_visible_cube_faces(size, view_mat);
   for (auto it = faces.rbegin(); it != faces.rend(); ++it) {
     if (it->poly.containsPoint(QPointF(pos), Qt::OddEvenFill)) {
+      const QPointF d = QPointF(pos) - it->center;
+      if (std::hypot(d.x(), d.y()) > 16.0) {
+        const float yaw = it->def->yaw_deg + (pos.x() >= ctr.x() ? 45.0f : -45.0f);
+        const float pitch = (pos.y() < ctr.y()) ? 30.0f : -30.0f;
+        return ViewCubeHit{yaw, pitch, "Corner"};
+      }
       return ViewCubeHit{it->def->yaw_deg, it->def->pitch_deg, it->def->label};
     }
   }

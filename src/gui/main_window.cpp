@@ -79,29 +79,30 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
                                              .arg(p.z, 0, 'f', 2)
                                        : QString("  XYZ: (—, —, —)  "));
           });
-  connect(viewport_, &ViewportWidget::assign_material_requested, this,
-          [this](const std::set<std::uint32_t>& ids) {
-            if (ids.empty() || worker_) return;
-            app_state_.select_volumes(ids);
-            if (pipe_dock_) pipe_dock_->show();
-            if (props_panel_) props_panel_->setFocus();
-          });
+  connect(viewport_, &ViewportWidget::assign_material_requested, this, [this](const std::set<std::uint32_t>& ids) {
+    if (ids.empty() || worker_) return;
+    app_state_.select_volumes(ids);
+    if (pipe_dock_) pipe_dock_->show();
+    if (props_panel_) props_panel_->setFocus();
+  });
+  connect(viewport_, &ViewportWidget::pick_mode_changed, this, [this](int m) {
+    if (pick_group_ && pick_group_->button(m)) {
+      pick_group_->blockSignals(true); pick_group_->button(m)->setChecked(true); pick_group_->blockSignals(false);
+    }
+    update_status_badges();
+  });
+  connect(viewport_, &ViewportWidget::import_requested, this, &MainWindow::on_import);
+  connect(viewport_, &ViewportWidget::open_project_requested, this, &MainWindow::on_open_project);
+  connect(viewport_, &ViewportWidget::recent_file_requested, this, &MainWindow::open_cad_file);
 
   QSettings settings("cad2dagmc", "cad2dagmc-gui");
-  const QString saved_theme = settings.value("theme", "light").toString();
-  apply_theme(saved_theme == "dark" ? ThemeMode::Dark : ThemeMode::Light);
-  if (settings.contains("geometry")) {
-    restoreGeometry(settings.value("geometry").toByteArray());
-  }
-  if (settings.contains("windowState")) {
-    restoreState(settings.value("windowState").toByteArray());
-  } else {
-    reset_workspace_layout();
-  }
+  apply_theme(settings.value("theme", "light").toString() == "dark" ? ThemeMode::Dark : ThemeMode::Light);
+  if (settings.contains("geometry")) restoreGeometry(settings.value("geometry").toByteArray());
+  if (settings.contains("windowState")) restoreState(settings.value("windowState").toByteArray());
+  else reset_workspace_layout();
   refresh_pipeline_cards();
   update_status_badges();
-  statusBar()->showMessage(
-      "Ready — drop a CAD/H5M/VTK/STL file, click Import (Ctrl+I), or press F12 for Console");
+  statusBar()->showMessage("Ready — drop a CAD/H5M/VTK/STL file, click Import (Ctrl+I), or press F12 for Console");
 }
 
 MainWindow::~MainWindow() {

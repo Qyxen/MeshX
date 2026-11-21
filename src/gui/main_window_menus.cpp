@@ -10,6 +10,7 @@
 
 #include "cad2dagmc/gui/command_exec.hpp"
 #include "cad2dagmc/gui/icons.hpp"
+#include "cad2dagmc/gui/viewport_hud.hpp"
 
 namespace cad2dagmc::gui {
 
@@ -268,6 +269,9 @@ void MainWindow::add_recent_file(const QString& path) {
   while (list.size() > 8) list.removeLast();
   settings.setValue("recentFiles", list);
   rebuild_recent_menu();
+  if (viewport_ && viewport_->welcome_overlay()) {
+    viewport_->welcome_overlay()->refresh_recent_files();
+  }
 }
 
 void MainWindow::rebuild_recent_menu() {
