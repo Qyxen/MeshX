@@ -117,6 +117,7 @@ class MainWindow : public QMainWindow {
   void on_facet();
   void on_verify();
   void on_export_h5m();
+  void on_export_volume_mesh();
   void on_save_recipe();
   void on_open_recipe();
   void on_export_python();
@@ -203,6 +204,7 @@ class MainWindow : public QMainWindow {
   QDoubleSpinBox* min_mesh_size_ = nullptr;
   QDoubleSpinBox* max_mesh_size_ = nullptr;
   QComboBox* mesher_combo_ = nullptr;
+  QCheckBox* volume_tets_cb_ = nullptr;
   QSpinBox* ray_samples_ = nullptr;
 };
 

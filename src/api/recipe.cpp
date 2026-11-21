@@ -66,9 +66,11 @@ Result<Recipe> load_recipe_file(std::string_view filepath) {
     else if (key == "deflection") r.deflection = std::stod(val);
     else if (key == "angular_deg") r.angular_deg = std::stod(val);
     else if (key == "mesher") r.mesher = (val == "gmsh") ? "gmsh" : "occt";
+    else if (key == "volume_mesh") r.volume_tets = (val == "true" || val == "1");
     else if (key == "ray_samples") r.ray_samples = static_cast<std::size_t>(std::stoull(val));
     else if (key == "output") r.output_h5m = val;
     else if (key == "output_vtk") r.output_vtk = val;
+    else if (key == "output_msh") r.output_msh = val;
     else if (key == "output_report") r.output_report_json = val;
   }
 
@@ -101,9 +103,11 @@ Status save_recipe_file(const Recipe& r, std::string_view filepath) {
   out << "deflection: " << r.deflection << "\n";
   out << "angular_deg: " << r.angular_deg << "\n";
   out << "mesher: " << (r.mesher == "gmsh" ? "gmsh" : "occt") << "\n";
+  out << "volume_mesh: " << (r.volume_tets ? "true" : "false") << "\n";
   out << "ray_samples: " << r.ray_samples << "\n";
   out << "output: " << (r.output_h5m.empty() ? "model.h5m" : r.output_h5m) << "\n";
   if (!r.output_vtk.empty()) out << "output_vtk: " << r.output_vtk << "\n";
+  if (!r.output_msh.empty()) out << "output_msh: " << r.output_msh << "\n";
   if (!r.output_report_json.empty()) out << "output_report: " << r.output_report_json << "\n";
   return Status::ok();
 }
@@ -135,14 +139,15 @@ Result<VerifySummary> run_recipe(const Recipe& r,
   }
 
   if (proj.has_geometry()) {
-    st = proj.facet(r.deflection, r.angular_deg, progress, cancel, 0.0, 0.0, r.mesher);
+    st = proj.facet(r.deflection, r.angular_deg, progress, cancel, 0.0, 0.0,
+                    r.mesher, r.volume_tets);
     if (st.is_err()) return Result<VerifySummary>::err(st.error().code, st.error().message);
   }
 
   auto vres = proj.verify(r.ray_samples, 500, /*require_materials=*/false);
   if (vres.is_err()) return vres;
 
-  st = proj.export_dagmc(r.output_h5m, r.output_vtk, r.output_report_json);
+  st = proj.export_dagmc(r.output_h5m, r.output_vtk, r.output_report_json, r.output_msh);
   if (st.is_err()) return Result<VerifySummary>::err(st.error().code, st.error().message);
   return vres;
 }

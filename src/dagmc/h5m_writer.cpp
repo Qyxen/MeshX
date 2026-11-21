@@ -184,13 +184,31 @@ Status write_h5m(const DagmcModel& model, std::string_view filepath) {
   hid_t g_tstt = H5Gcreate2(file, "/tstt", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
   hid_t elemtypes_dt = create_elemtypes_enum(g_tstt);
 
-  // 1. Nodes (handles 1 .. N)
-  const std::uint64_t n_nodes = mesh.nodes.size();
+  // 1. Nodes (handles 1 .. N; strip interior-only tet nodes so H5M stays pure DAGMC)
+  std::vector<Vec3> surf_nodes;
+  std::vector<std::uint32_t> node_remap;
+  const bool filter_tets = (total_tetrahedra(mesh) > 0);
+  if (filter_tets) {
+    node_remap.assign(mesh.nodes.size(), UINT32_MAX);
+    for (const auto& s : mesh.surfaces) {
+      for (const auto& t : s.tris) {
+        for (int k = 0; k < 3; ++k) {
+          const std::uint32_t old = t[static_cast<std::size_t>(k)];
+          if (node_remap[old] == UINT32_MAX) {
+            node_remap[old] = static_cast<std::uint32_t>(surf_nodes.size());
+            surf_nodes.push_back(mesh.nodes[old]);
+          }
+        }
+      }
+    }
+  }
+  const std::vector<Vec3>& out_nodes = filter_tets ? surf_nodes : mesh.nodes;
+  const std::uint64_t n_nodes = out_nodes.size();
   std::vector<double> coords(n_nodes * 3);
   for (std::size_t i = 0; i < n_nodes; ++i) {
-    coords[i * 3 + 0] = mesh.nodes[i].x;
-    coords[i * 3 + 1] = mesh.nodes[i].y;
-    coords[i * 3 + 2] = mesh.nodes[i].z;
+    coords[i * 3 + 0] = out_nodes[i].x;
+    coords[i * 3 + 1] = out_nodes[i].y;
+    coords[i * 3 + 2] = out_nodes[i].z;
   }
   hid_t g_nodes = H5Gcreate2(g_tstt, "nodes", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
   const hsize_t ndims[2] = {n_nodes, 3};
@@ -220,9 +238,9 @@ Status write_h5m(const DagmcModel& model, std::string_view filepath) {
     surf_tri_start[si] = cur_tri;
     surf_tri_count[si] = mesh.surfaces[si].tris.size();
     for (const auto& t : mesh.surfaces[si].tris) {
-      tri_conn.push_back(t[0] + 1ULL);
-      tri_conn.push_back(t[1] + 1ULL);
-      tri_conn.push_back(t[2] + 1ULL);
+      tri_conn.push_back((filter_tets ? node_remap[t[0]] : t[0]) + 1ULL);
+      tri_conn.push_back((filter_tets ? node_remap[t[1]] : t[1]) + 1ULL);
+      tri_conn.push_back((filter_tets ? node_remap[t[2]] : t[2]) + 1ULL);
     }
     cur_tri += surf_tri_count[si];
   }

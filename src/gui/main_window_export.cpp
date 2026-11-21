@@ -42,6 +42,7 @@ void MainWindow::open_project_dir(const QString& dir_path) {
   settings_.max_size = sidecar.value("max_size", settings_.max_size).toDouble();
   settings_.mesher =
       sidecar.value("mesher", QString::fromStdString(settings_.mesher)).toString().toStdString();
+  settings_.volume_tets = sidecar.value("volume_tets", settings_.volume_tets).toBool();
   settings_.ray_samples =
       static_cast<std::size_t>(sidecar.value("ray_samples", QVariant::fromValue(settings_.ray_samples)).toULongLong());
   settings_.graveyard = sidecar.value("graveyard", settings_.graveyard).toBool();
@@ -86,6 +87,7 @@ void MainWindow::save_project_dir(const QString& dir_path) {
   sidecar.setValue("min_size", settings_.min_size);
   sidecar.setValue("max_size", settings_.max_size);
   sidecar.setValue("mesher", QString::fromStdString(settings_.mesher));
+  sidecar.setValue("volume_tets", settings_.volume_tets);
   sidecar.setValue("ray_samples", QVariant::fromValue<qulonglong>(settings_.ray_samples));
   sidecar.setValue("graveyard", settings_.graveyard);
   sidecar.setValue("gy_margin", settings_.gy_margin);
@@ -146,6 +148,11 @@ void MainWindow::on_export_h5m() {
   form->addRow("Preflight — Mesher:",
                new Badge(settings_.mesher == "gmsh" ? "Gmsh (Conformal 2D)" : "OCCT TKMesh",
                          "info", &dlg));
+  form->addRow("Preflight — 3D Tets:",
+               new Badge(snapshot_.tet_count > 0
+                             ? QString("%1 tetrahedra (Conformal)").arg(snapshot_.tet_count)
+                             : (settings_.volume_tets ? "Will generate 3D tets" : "Surface only"),
+                         snapshot_.tet_count > 0 ? "pass" : "info", &dlg));
 
   auto* min_sb = new QDoubleSpinBox(&dlg);
   min_sb->setDecimals(5); min_sb->setRange(0.0, 1e5); min_sb->setValue(settings_.min_size);
@@ -160,6 +167,8 @@ void MainWindow::on_export_h5m() {
   refacet_cb->setChecked(project_.has_geometry());
   refacet_cb->setEnabled(project_.has_geometry());
   auto* vtk_cb = new QCheckBox("Also export companion .vtk mesh", &dlg);
+  auto* msh_cb = new QCheckBox("Also export conformal 3D .msh (Gmsh/MOOSE)", &dlg);
+  msh_cb->setChecked(settings_.volume_tets);
 
   form->addRow("Min mesh size (0=auto):", min_sb);
   form->addRow("Max mesh size (0=auto):", max_sb);
@@ -167,17 +176,16 @@ void MainWindow::on_export_h5m() {
   form->addRow("Angular (deg):", ang_sb);
   form->addRow(refacet_cb);
   form->addRow(vtk_cb);
+  form->addRow(msh_cb);
 
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
   if (auto* ok_btn = buttons->button(QDialogButtonBox::Ok)) {
-    ok_btn->setProperty("primary", true);
-    ok_btn->style()->unpolish(ok_btn);
-    ok_btn->style()->polish(ok_btn);
+    ok_btn->setProperty("primary", true); ok_btn->style()->unpolish(ok_btn); ok_btn->style()->polish(ok_btn);
   }
   connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
   form->addRow(buttons);
-  center_compact_dialog(dlg, this, 390, 330);
+  center_compact_dialog(dlg, this, 400, 365);
 
   if (dlg.exec() != QDialog::Accepted) return;
   settings_.min_size = min_sb->value();
@@ -190,19 +198,25 @@ void MainWindow::on_export_h5m() {
       save_file_dialog(this, "Export DAGMC .h5m", "model.h5m", "DAGMC H5M (*.h5m)");
   if (path.isEmpty()) return;
 
+  QString exp_cmd = "export " + quote_command_arg(path);
+  const QString stem = path.endsWith(".h5m", Qt::CaseInsensitive) ? path.left(path.size() - 4) : path;
+  if (vtk_cb->isChecked()) exp_cmd += " --vtk " + quote_command_arg(stem + ".vtk");
+  if (msh_cb->isChecked()) exp_cmd += " --msh " + quote_command_arg(stem + ".msh");
+
   if (refacet_cb->isChecked() && project_.has_geometry()) {
     QStringList cmds;
     if (settings_.graveyard) {
       cmds.append(QString("graveyard %1 %2").arg(settings_.gy_margin).arg(settings_.gy_thickness));
     }
-    cmds.append(QString("facet %1 %2 %3 %4 %5")
+    cmds.append(QString("facet %1 %2 %3 %4 %5 %6")
                     .arg(settings_.deflection, 0, 'g', 6).arg(settings_.angular_deg, 0, 'g', 4)
                     .arg(settings_.min_size, 0, 'g', 6).arg(settings_.max_size, 0, 'g', 6)
-                    .arg(QString::fromStdString(settings_.mesher)));
-    cmds.append("export " + quote_command_arg(path));
+                    .arg(QString::fromStdString(settings_.mesher))
+                    .arg(settings_.volume_tets ? "tet" : "surf"));
+    cmds.append(exp_cmd);
     enqueue_commands(cmds);
   } else {
-    execute_command("export " + quote_command_arg(path), false);
+    execute_command(exp_cmd, false);
   }
 }
 
@@ -227,6 +241,7 @@ void MainWindow::on_save_recipe() {
   r.deflection = settings_.deflection;
   r.angular_deg = settings_.angular_deg;
   r.mesher = settings_.mesher;
+  r.volume_tets = settings_.volume_tets;
   r.ray_samples = settings_.ray_samples;
   r.output_h5m = "model.h5m";
   const Status st = api::save_recipe_file(r, path.toStdString());
@@ -256,6 +271,7 @@ void MainWindow::on_open_recipe() {
   settings_.deflection = r.deflection;
   settings_.angular_deg = r.angular_deg;
   settings_.mesher = r.mesher;
+  settings_.volume_tets = r.volume_tets;
   settings_.ray_samples = r.ray_samples;
   sync_widgets_from_settings();
   command_dock_->log_info("Loaded recipe settings from: " + path);
@@ -357,7 +373,8 @@ void MainWindow::on_export_python() {
   }
   out << "proj.facet(deflection=" << settings_.deflection
       << ", angular_deg=" << settings_.angular_deg
-      << ", mesher=\"" << QString::fromStdString(settings_.mesher) << "\")\n";
+      << ", mesher=\"" << QString::fromStdString(settings_.mesher)
+      << "\", volume_tets=" << (settings_.volume_tets ? "True" : "False") << ")\n";
   out << "report = proj.verify(ray_samples=" << settings_.ray_samples << ")\n";
   out << "print(report.text_report)\n";
   out << "proj.export_dagmc(\"model.h5m\")\n";
@@ -378,6 +395,9 @@ void MainWindow::sync_widgets_from_settings() {
   if (mesher_combo_) {
     const int idx = mesher_combo_->findData(QString::fromStdString(settings_.mesher));
     if (idx >= 0) { mesher_combo_->blockSignals(true); mesher_combo_->setCurrentIndex(idx); mesher_combo_->blockSignals(false); }
+  }
+  if (volume_tets_cb_) {
+    volume_tets_cb_->blockSignals(true); volume_tets_cb_->setChecked(settings_.volume_tets); volume_tets_cb_->blockSignals(false);
   }
   if (ray_samples_) ray_samples_->setValue(static_cast<int>(settings_.ray_samples));
 }
@@ -450,44 +470,6 @@ void MainWindow::refresh_pipeline_cards() {
   for (std::size_t i = 0; i < step_cards_.size(); ++i) {
     if (step_cards_[i]) step_cards_[i]->set_step_state(pipeline_state_.steps[i]);
   }
-}
-
-void MainWindow::rebuild_override_chips() {
-  if (!override_chips_lay_ || !local_override_lbl_) return;
-  while (QLayoutItem* item = override_chips_lay_->takeAt(0)) {
-    if (QWidget* w = item->widget()) w->deleteLater();
-    delete item;
-  }
-  const std::size_t n = snapshot_.vol_mesh_sizes.size() + snapshot_.surf_mesh_sizes.size();
-  local_override_lbl_->setText(QString("%1 active override(s) — edit in Properties").arg(n));
-
-  auto add_chip = [this](const QString& label, const QString& clear_cmd) {
-    auto* row = new QWidget(override_chips_box_);
-    auto* h = new QHBoxLayout(row);
-    h->setContentsMargins(2, 1, 2, 1); h->setSpacing(4);
-    auto* lbl = new QLabel(label, row); lbl->setProperty("role", "mono");
-    auto* del_btn = new QToolButton(row); del_btn->setText("×");
-    del_btn->setToolTip(tr("Remove this local mesh size override"));
-    del_btn->setAccessibleName(tr("Remove this local mesh size override"));
-    connect(del_btn, &QToolButton::clicked, this, [this, clear_cmd] { execute_command(clear_cmd, false); });
-    h->addWidget(lbl, 1); h->addWidget(del_btn);
-    override_chips_lay_->addWidget(row);
-  };
-  for (const auto& [vid, ov] : snapshot_.vol_mesh_sizes) {
-    add_chip(QString("Vol #%1: min=%2 max=%3").arg(vid).arg(ov.min_size).arg(ov.max_size), QString("meshsize vol %1 0 0").arg(vid));
-  }
-  for (const auto& [sid, ov] : snapshot_.surf_mesh_sizes) {
-    add_chip(QString("Surf #%1: min=%2 max=%3").arg(sid).arg(ov.min_size).arg(ov.max_size), QString("meshsize surf %1 0 0").arg(sid));
-  }
-}
-
-void MainWindow::run_from_step(StepId start_step) {
-  QStringList cmds;
-  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Heal) && snapshot_.has_geometry) cmds.append("heal");
-  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Imprint) && snapshot_.has_geometry) cmds.append("imprint");
-  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Facet) && snapshot_.has_geometry) cmds.append("facet");
-  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Verify)) cmds.append("verify");
-  if (!cmds.isEmpty()) enqueue_commands(cmds);
 }
 
 }  // namespace cad2dagmc::gui

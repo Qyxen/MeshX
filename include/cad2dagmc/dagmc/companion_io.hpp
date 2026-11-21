@@ -9,9 +9,13 @@
 
 namespace cad2dagmc {
 
-// Write a ParaView-compatible ASCII VTK PolyData file with volume_id,
-// surface_id, and material_id cell arrays (Step 7.6).
+// Write a ParaView-compatible ASCII VTK file (PolyData for surface-only,
+// UnstructuredGrid with triangles + volume tetrahedra when tets are present).
 Status write_vtk(const DagmcModel& model, std::string_view filepath);
+
+// Write a conformal Gmsh .msh v4.1 ASCII mesh (2D boundary triangles + 3D volume tets)
+// sharing boundary node coordinates 1-to-1 with the DAGMC .h5m surface mesh.
+Status write_gmsh_msh(const DagmcModel& model, std::string_view filepath);
 
 // Write a single volume's outward-oriented triangle shell as a binary STL file.
 Status write_volume_stl(const FacetModel& mesh,

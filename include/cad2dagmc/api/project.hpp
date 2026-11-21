@@ -126,13 +126,15 @@ class Project {
                CancelToken cancel = {},
                double min_mesh_size = 0.0,
                double max_mesh_size = 0.0,
-               std::string_view mesher = "occt");
+               std::string_view mesher = "occt",
+               bool volume_tets = false);
   Result<VerifySummary> verify(std::size_t ray_samples = 1000,
                                std::size_t overlap_samples = 500,
                                bool require_materials = true);
   Status export_dagmc(std::string_view h5m_path,
                       std::string_view vtk_path = "",
-                      std::string_view report_json_path = "");
+                      std::string_view report_json_path = "",
+                      std::string_view msh_path = "");
 
   Status save(std::string_view project_dir) const;
   Status load(std::string_view project_dir);
@@ -144,6 +146,7 @@ class Project {
   MeshBuffer mesh_buffer() const;
   bool has_geometry() const;
   bool has_facets() const;
+  std::size_t tetrahedra_count() const;
 
  private:
   struct Impl;
@@ -166,9 +169,11 @@ struct Recipe {
   double deflection = 0.0;
   double angular_deg = 15.0;
   std::string mesher = "occt";
+  bool volume_tets = false;
   std::size_t ray_samples = 1000;
   std::string output_h5m;
   std::string output_vtk;
+  std::string output_msh;
   std::string output_report_json;
 };
 

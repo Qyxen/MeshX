@@ -2,6 +2,7 @@
 #include "cad2dagmc/facet/gmsh_facet.hpp"
 
 #include <BRepTools.hxx>
+#include <fcntl.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -32,10 +33,6 @@ struct TempDirGuard {
   }
 };
 
-void skip_ints(std::istream& in, std::size_t count) {
-  for (std::size_t k = 0; k < count; ++k) { int tmp = 0; in >> tmp; }
-}
-
 bool is_executable_file(const std::filesystem::path& p) {
   std::error_code ec;
   return !p.empty() && std::filesystem::is_regular_file(p, ec) &&
@@ -62,10 +59,12 @@ double surface_tris_area(const std::vector<Vec3>& nodes,
 
 std::vector<Vec3> compact_referenced_nodes(
     const std::vector<Vec3>& raw_nodes,
-    std::vector<FacetSurface>& surfaces) {
+    std::vector<FacetSurface>& surfaces,
+    std::vector<FacetVolume>& volumes) {
   std::vector<std::uint32_t> remap(raw_nodes.size(),
                                    std::numeric_limits<std::uint32_t>::max());
   std::vector<Vec3> compact;
+  // Compact surface vertices first [0..N_surf) so H5M and 3D volume tets share indices 1-to-1.
   for (auto& s : surfaces) {
     for (auto& t : s.tris) {
       for (int k = 0; k < 3; ++k) {
@@ -75,6 +74,18 @@ std::vector<Vec3> compact_referenced_nodes(
           compact.push_back(raw_nodes[old_idx]);
         }
         t[static_cast<std::size_t>(k)] = remap[old_idx];
+      }
+    }
+  }
+  for (auto& v : volumes) {
+    for (auto& tet : v.tets) {
+      for (int k = 0; k < 4; ++k) {
+        const std::uint32_t old_idx = tet[static_cast<std::size_t>(k)];
+        if (remap[old_idx] == std::numeric_limits<std::uint32_t>::max()) {
+          remap[old_idx] = static_cast<std::uint32_t>(compact.size());
+          compact.push_back(raw_nodes[old_idx]);
+        }
+        tet[static_cast<std::size_t>(k)] = remap[old_idx];
       }
     }
   }
@@ -97,24 +108,35 @@ Status run_gmsh_process(const std::string& gmsh_bin,
     ::close(pipefd[0]); ::dup2(pipefd[1], STDOUT_FILENO); ::dup2(pipefd[1], STDERR_FILENO); ::close(pipefd[1]);
     if (::chdir(work_dir.c_str()) != 0) _exit(127);
     std::string geo_name = geo_path.filename().string();
-    char* const argv[] = {const_cast<char*>(gmsh_bin.c_str()), const_cast<char*>("-v"),
-                          const_cast<char*>("2"), const_cast<char*>("-nopopup"),
-                          const_cast<char*>(geo_name.c_str()), nullptr};
+    char* const argv[] = {const_cast<char*>(gmsh_bin.c_str()),
+                          const_cast<char*>(geo_name.c_str()),
+                          const_cast<char*>("-v"),
+                          const_cast<char*>("1"),
+                          const_cast<char*>("-nopopup"),
+                          const_cast<char*>("-"),
+                          nullptr};
     ::execvp(gmsh_bin.c_str(), argv);
     _exit(127);
   }
   ::close(pipefd[1]);
+  ::fcntl(pipefd[0], F_SETFL, O_NONBLOCK);
   int status = 0;
+  char buf[2048];
+  auto drain_pipe = [&] {
+    for (ssize_t n = 0; (n = ::read(pipefd[0], buf, sizeof(buf))) > 0;) {
+      out_log.append(buf, static_cast<std::size_t>(n));
+    }
+  };
   while (true) {
+    drain_pipe();
     if (cancel.is_cancelled()) {
-      ::kill(pid, SIGTERM); ::waitpid(pid, &status, 0); ::close(pipefd[0]);
+      ::kill(pid, SIGTERM); ::waitpid(pid, &status, 0); drain_pipe(); ::close(pipefd[0]);
       return Status::err(ErrorCode::Cancelled, "Gmsh meshing cancelled");
     }
     if (::waitpid(pid, &status, WNOHANG) != 0) break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    std::this_thread::sleep_for(std::chrono::milliseconds(15));
   }
-  char buf[2048];
-  for (ssize_t n = 0; (n = ::read(pipefd[0], buf, sizeof(buf))) > 0;) out_log.append(buf, static_cast<std::size_t>(n));
+  drain_pipe();
   ::close(pipefd[0]);
   if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
     return Status::err(ErrorCode::FacetingError, "Gmsh exited with error: " + out_log);
@@ -208,144 +230,16 @@ std::string build_gmsh_geo_script(const std::string& brep_filename,
     out << "Background Field = " << field_id << ";\n";
   }
 
-  out << "Mesh 2;\n";
+  if (spec.generate_volume_tets) {
+    out << "Mesh.Algorithm3D = 1;\n";
+    out << "Mesh 3;\n";
+  } else {
+    out << "Mesh 2;\n";
+  }
   out << "Mesh.MshFileVersion = 4.1;\n";
   out << "Mesh.Binary = 0;\n";
   out << "Save \"" << msh_filename << "\";\n";
   return out.str();
-}
-
-Result<GmshMshData> parse_gmsh_msh4(std::string_view msh_path) {
-  std::ifstream in{std::string(msh_path)};
-  if (!in) {
-    return Result<GmshMshData>::err(ErrorCode::IoError,
-                                    "Cannot open Gmsh .msh file: " + std::string(msh_path));
-  }
-
-  GmshMshData data;
-  std::unordered_map<std::uint64_t, std::uint32_t> node_map;
-  std::unordered_map<int, std::size_t> surf_idx_by_tag;
-
-  std::string line;
-  while (std::getline(in, line)) {
-    if (line.empty()) continue;
-    if (line.back() == '\r') line.pop_back();
-
-    if (line == "$MeshFormat") {
-      double ver = 0.0;
-      int ftype = 0, dsize = 0;
-      if (!(in >> ver >> ftype >> dsize) || ftype != 0 || ver < 4.0) {
-        return Result<GmshMshData>::err(
-            ErrorCode::UnsupportedFormat,
-            "Expected ASCII Gmsh .msh v4.x format");
-      }
-      std::getline(in, line);
-    } else if (line == "$Entities") {
-      std::size_t np = 0, nc = 0, ns = 0, nv = 0;
-      if (!(in >> np >> nc >> ns >> nv)) {
-        return Result<GmshMshData>::err(ErrorCode::IoError, "Malformed $Entities header");
-      }
-      for (std::size_t i = 0; i < np; ++i) {
-        int tag = 0; double x = 0, y = 0, z = 0; std::size_t nphys = 0;
-        in >> tag >> x >> y >> z >> nphys;
-        skip_ints(in, nphys);
-      }
-      for (std::size_t i = 0; i < nc; ++i) {
-        int tag = 0; double x0, y0, z0, x1, y1, z1; std::size_t nphys = 0, nb = 0;
-        in >> tag >> x0 >> y0 >> z0 >> x1 >> y1 >> z1 >> nphys;
-        skip_ints(in, nphys);
-        in >> nb;
-        skip_ints(in, nb);
-      }
-      for (std::size_t i = 0; i < ns; ++i) {
-        GmshSurfaceEntity s; std::size_t nphys = 0, nb = 0;
-        in >> s.tag >> s.bbox.lo.x >> s.bbox.lo.y >> s.bbox.lo.z
-           >> s.bbox.hi.x >> s.bbox.hi.y >> s.bbox.hi.z >> nphys;
-        skip_ints(in, nphys);
-        in >> nb;
-        skip_ints(in, nb);
-        surf_idx_by_tag[s.tag] = data.surfaces.size();
-        data.surfaces.push_back(std::move(s));
-      }
-      for (std::size_t i = 0; i < nv; ++i) {
-        GmshVolumeEntity v; std::size_t nphys = 0, nb = 0;
-        in >> v.tag >> v.bbox.lo.x >> v.bbox.lo.y >> v.bbox.lo.z
-           >> v.bbox.hi.x >> v.bbox.hi.y >> v.bbox.hi.z >> nphys;
-        skip_ints(in, nphys);
-        in >> nb;
-        v.surface_tags.resize(nb);
-        for (std::size_t k = 0; k < nb; ++k) { in >> v.surface_tags[k]; v.surface_tags[k] = std::abs(v.surface_tags[k]); }
-        data.volumes.push_back(std::move(v));
-      }
-      std::getline(in, line);
-    } else if (line == "$Nodes") {
-      std::size_t nblocks = 0, ntotal = 0;
-      std::uint64_t mintag = 0, maxtag = 0;
-      if (!(in >> nblocks >> ntotal >> mintag >> maxtag)) {
-        return Result<GmshMshData>::err(ErrorCode::IoError, "Malformed $Nodes header");
-      }
-      data.nodes.reserve(ntotal);
-      for (std::size_t b = 0; b < nblocks; ++b) {
-        int dim = 0, tag = 0, param = 0;
-        std::size_t n_in = 0;
-        in >> dim >> tag >> param >> n_in;
-        std::vector<std::uint64_t> tags(n_in);
-        for (std::size_t i = 0; i < n_in; ++i) in >> tags[i];
-        for (std::size_t i = 0; i < n_in; ++i) {
-          Vec3 pt{};
-          in >> pt.x >> pt.y >> pt.z;
-          for (int p = 0; p < (param ? dim : 0); ++p) {
-            double uv = 0.0;
-            in >> uv;
-          }
-          node_map[tags[i]] = static_cast<std::uint32_t>(data.nodes.size());
-          data.nodes.push_back(pt);
-        }
-      }
-      std::getline(in, line);
-    } else if (line == "$Elements") {
-      std::size_t nblocks = 0, ntotal = 0;
-      std::uint64_t mintag = 0, maxtag = 0;
-      if (!(in >> nblocks >> ntotal >> mintag >> maxtag)) {
-        return Result<GmshMshData>::err(ErrorCode::IoError, "Malformed $Elements header");
-      }
-      for (std::size_t b = 0; b < nblocks; ++b) {
-        int dim = 0, tag = 0, etype = 0;
-        std::size_t n_in = 0;
-        in >> dim >> tag >> etype >> n_in;
-        std::string rest;
-        std::getline(in, rest);  // finish block header line
-        for (std::size_t i = 0; i < n_in; ++i) {
-          std::getline(in, rest);
-          if (dim == 2 && etype == 2) {
-            auto it = surf_idx_by_tag.find(tag);
-            if (it == surf_idx_by_tag.end()) {
-              surf_idx_by_tag[tag] = data.surfaces.size();
-              data.surfaces.push_back(GmshSurfaceEntity{tag, {}, {}});
-              it = surf_idx_by_tag.find(tag);
-            }
-            std::istringstream ess(rest);
-            std::uint64_t etag = 0, n0 = 0, n1 = 0, n2 = 0;
-            if (ess >> etag >> n0 >> n1 >> n2) {
-              const auto i0 = node_map.find(n0);
-              const auto i1 = node_map.find(n1);
-              const auto i2 = node_map.find(n2);
-              if (i0 != node_map.end() && i1 != node_map.end() && i2 != node_map.end()) {
-                data.surfaces[it->second].tris.push_back(
-                    {i0->second, i1->second, i2->second});
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-
-  if (data.nodes.empty() || data.surfaces.empty()) {
-    return Result<GmshMshData>::err(ErrorCode::FacetingError,
-                                    "Gmsh .msh contains no surface triangles");
-  }
-  return Result<GmshMshData>::ok(std::move(data));
 }
 
 Result<FacetModel> build_facet_model_from_gmsh_msh(const geom::Model& model,
@@ -429,7 +323,36 @@ Result<FacetModel> build_facet_model_from_gmsh_msh(const geom::Model& model,
     }
   }
 
-  out.nodes = compact_referenced_nodes(msh.nodes, out.surfaces);
+  // Match volume tets from Gmsh dim=3 entities back onto CAD volumes (BBox + surf overlap).
+  std::vector<bool> vol_used(msh.volumes.size(), false);
+  for (std::size_t vi = 0; vi < g_vols.size(); ++vi) {
+    if (msh.volumes.empty()) break;
+    std::set<int> expected_gmsh_stags;
+    for (std::uint32_t si : out.volumes[vi].surf_indices) {
+      expected_gmsh_stags.insert(msh.surfaces[gmsh_for_geom[si]].tag);
+    }
+    std::size_t best_mv = std::numeric_limits<std::size_t>::max();
+    double best_vscore = std::numeric_limits<double>::infinity();
+    for (std::size_t mv = 0; mv < msh.volumes.size(); ++mv) {
+      if (vol_used[mv]) continue;
+      int shared = 0;
+      for (int st : msh.volumes[mv].surface_tags) {
+        if (expected_gmsh_stags.count(st) != 0) ++shared;
+      }
+      const double bdiff = bbox_max_corner_diff(g_vols[vi].bbox, msh.volumes[mv].bbox) / diag;
+      const double score = bdiff * 100.0 - static_cast<double>(shared);
+      if (score < best_vscore) {
+        best_vscore = score;
+        best_mv = mv;
+      }
+    }
+    if (best_mv != std::numeric_limits<std::size_t>::max()) {
+      vol_used[best_mv] = true;
+      out.volumes[vi].tets = msh.volumes[best_mv].tets;
+    }
+  }
+
+  out.nodes = compact_referenced_nodes(msh.nodes, out.surfaces, out.volumes);
   return Result<FacetModel>::ok(std::move(out));
 }
 

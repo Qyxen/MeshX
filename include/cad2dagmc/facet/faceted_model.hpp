@@ -24,6 +24,7 @@ struct FacetVolume {
   std::string name;
   std::string material;
   std::vector<std::uint32_t> surf_indices;  // 0-based indices into surfaces
+  std::vector<std::array<std::uint32_t, 4>> tets;  // Optional conformal 3D tetrahedra
 };
 
 struct FacetModel {
@@ -40,5 +41,8 @@ std::size_t count_volume_open_edges(const FacetModel& model,
 
 // Signed enclosed volume (positive when normals point outward).
 double volume_signed_volume(const FacetModel& model, std::uint32_t vol_idx);
+
+// Total number of 3D tetrahedral elements across all volumes.
+std::size_t total_tetrahedra(const FacetModel& model);
 
 }  // namespace cad2dagmc

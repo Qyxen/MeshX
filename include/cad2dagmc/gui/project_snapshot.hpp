@@ -22,6 +22,7 @@ struct PipelineSettings {
   double min_size = 0.0;
   double max_size = 0.0;
   std::string mesher = "occt";
+  bool volume_tets = false;
   std::size_t ray_samples = 1000;
   bool graveyard = false;
   double gy_margin = 0.20;
@@ -38,6 +39,7 @@ struct ProjectSnapshot {
   bool has_geometry = false;
   bool has_facets = false;
   std::size_t triangle_count = 0;
+  std::size_t tet_count = 0;
   std::uint64_t revision = 0;
 };
 

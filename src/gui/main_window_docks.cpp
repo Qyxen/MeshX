@@ -297,9 +297,25 @@ void MainWindow::setup_docks() {
   connect(mesher_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
           [this, mark_fac_dirty](int) {
             settings_.mesher = mesher_combo_->currentData().toString().toStdString();
+            if (settings_.mesher != "gmsh" && settings_.volume_tets) {
+              settings_.volume_tets = false;
+              sync_widgets_from_settings();
+            }
             mark_fac_dirty();
           });
   fac_form->addRow("Mesher:", mesher_combo_);
+  volume_tets_cb_ = new QCheckBox("Generate 3D Volume Mesh (Tet)", step_cards_[4]);
+  volume_tets_cb_->setToolTip(
+      "Run Gmsh Mesh 3 to produce conformal 3D tetrahedra sharing exact surface nodes with DAGMC .h5m.");
+  connect(volume_tets_cb_, &QCheckBox::toggled, this, [this, mark_fac_dirty](bool on) {
+    settings_.volume_tets = on;
+    if (on && settings_.mesher != "gmsh") {
+      settings_.mesher = "gmsh";
+      sync_widgets_from_settings();
+    }
+    mark_fac_dirty();
+  });
+  step_cards_[4]->body_layout()->addWidget(volume_tets_cb_);
   deflection_ = new QDoubleSpinBox(step_cards_[4]);
   deflection_->setDecimals(6); deflection_->setRange(0.0, 10.0); deflection_->setValue(settings_.deflection);
   connect(deflection_, &QDoubleSpinBox::valueChanged, this, [this, mark_fac_dirty](double v) { settings_.deflection = v; mark_fac_dirty(); });
@@ -366,6 +382,9 @@ void MainWindow::setup_docks() {
   connect(btn_py, &QPushButton::clicked, this, &MainWindow::on_export_python);
   exp_row->addWidget(btn_rec); exp_row->addWidget(btn_py);
   step_cards_[6]->body_layout()->addWidget(btn_exp);
+  auto* btn_exp_vol = new QPushButton("Export Volume Mesh (.msh/.vtk)...", step_cards_[6]);
+  connect(btn_exp_vol, &QPushButton::clicked, this, &MainWindow::on_export_volume_mesh);
+  step_cards_[6]->body_layout()->addWidget(btn_exp_vol);
   step_cards_[6]->body_layout()->addLayout(exp_row);
   lay->addWidget(step_cards_[6]);
 

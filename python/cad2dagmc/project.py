@@ -124,14 +124,22 @@ def _lib() -> ctypes.CDLL:
         c_vp, c_double, c_double, c_double, c_double, c_char_p
     ]
     lib.c2d_facet_with_mesher.restype = c_int
+    lib.c2d_facet_mesh.argtypes = [
+        c_vp, c_double, c_double, c_double, c_double, c_char_p, c_int
+    ]
+    lib.c2d_facet_mesh.restype = c_int
     lib.c2d_is_gmsh_available.argtypes = []
     lib.c2d_is_gmsh_available.restype = c_int
+    lib.c2d_tet_count.argtypes = [c_vp]
+    lib.c2d_tet_count.restype = c_size
     lib.c2d_verify.argtypes = [
         c_vp, c_size, c_size, c_int, ctypes.POINTER(_CVerifyResult)
     ]
     lib.c2d_verify.restype = c_int
     lib.c2d_export_dagmc.argtypes = [c_vp, c_char_p, c_char_p, c_char_p]
     lib.c2d_export_dagmc.restype = c_int
+    lib.c2d_export_dagmc_ex.argtypes = [c_vp, c_char_p, c_char_p, c_char_p, c_char_p]
+    lib.c2d_export_dagmc_ex.restype = c_int
 
     lib.c2d_volume_count.argtypes = [c_vp]
     lib.c2d_volume_count.restype = c_size
@@ -250,11 +258,12 @@ class Project:
         min_mesh_size: float = 0.0,
         max_mesh_size: float = 0.0,
         mesher: str = "occt",
+        volume_tets: bool = False,
     ) -> "Project":
         self._check(
-            self._lib.c2d_facet_with_mesher(
+            self._lib.c2d_facet_mesh(
                 self._ptr, deflection, angular_deg, min_mesh_size, max_mesh_size,
-                mesher.encode(),
+                mesher.encode(), int(volume_tets),
             )
         )
         return self
@@ -276,18 +285,24 @@ class Project:
 
     def export_dagmc(
         self,
-        h5m_path: str | Path,
+        h5m_path: str | Path | None = None,
         vtk_path: str | Path | None = None,
         report_json_path: str | Path | None = None,
+        msh_path: str | Path | None = None,
     ) -> None:
         self._check(
-            self._lib.c2d_export_dagmc(
+            self._lib.c2d_export_dagmc_ex(
                 self._ptr,
-                str(h5m_path).encode(),
+                str(h5m_path).encode() if h5m_path else None,
                 str(vtk_path).encode() if vtk_path else None,
                 str(report_json_path).encode() if report_json_path else None,
+                str(msh_path).encode() if msh_path else None,
             )
         )
+
+    @property
+    def tet_count(self) -> int:
+        return int(self._lib.c2d_tet_count(self._ptr))
 
     @property
     def volumes(self) -> list[VolumeInfo]:

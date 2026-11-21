@@ -348,6 +348,11 @@ void test_main_window_smoke() {
   GUI_REQUIRE(std::abs(win.pipeline_settings().max_size - 2.5) < 1e-9);
   win.execute_command("mesher gmsh", false);
   GUI_REQUIRE(win.pipeline_settings().mesher == "gmsh");
+  win.execute_command("volumemesh on", false);
+  GUI_REQUIRE(win.pipeline_settings().volume_tets);
+  GUI_REQUIRE(win.pipeline_settings().mesher == "gmsh");
+  win.execute_command("volumemesh off", false);
+  GUI_REQUIRE(!win.pipeline_settings().volume_tets);
   win.execute_command("mesher occt", false);
   GUI_REQUIRE(win.pipeline_settings().mesher == "occt");
 

@@ -140,6 +140,7 @@ void MainWindow::refresh_snapshot() {
   snapshot_.has_facets = project_.has_facets();
   snapshot_.triangle_count =
       snapshot_.has_facets ? project_.mesh_buffer().triangles.size() : 0;
+  snapshot_.tet_count = snapshot_.has_facets ? project_.tetrahedra_count() : 0;
   ++snapshot_.revision;
   if (props_panel_) props_panel_->set_project_summary(snapshot_);
   rebuild_override_chips();
@@ -292,6 +293,51 @@ void MainWindow::on_import() {
       "Mesh & DAGMC (*.h5m *.vtk *.stl *.obj *.off *.ply);;All Files (*)");
   QStringList cmds;
   for (const QString& p : paths) cmds.append("import " + quote_command_arg(p));
+  if (!cmds.isEmpty()) enqueue_commands(cmds);
+}
+
+void MainWindow::on_export_volume_mesh() {
+  const QString path = save_file_dialog(
+      this, "Export Conformal 3D Volume Mesh", "model.msh",
+      "Gmsh Mesh (*.msh);;VTK Unstructured Grid (*.vtk)");
+  if (path.isEmpty()) return;
+  execute_command("exportmesh " + quote_command_arg(path), false);
+}
+
+void MainWindow::rebuild_override_chips() {
+  if (!override_chips_lay_ || !local_override_lbl_) return;
+  while (QLayoutItem* item = override_chips_lay_->takeAt(0)) {
+    if (QWidget* w = item->widget()) w->deleteLater();
+    delete item;
+  }
+  const std::size_t n = snapshot_.vol_mesh_sizes.size() + snapshot_.surf_mesh_sizes.size();
+  local_override_lbl_->setText(QString("%1 active override(s) — edit in Properties").arg(n));
+  auto add_chip = [this](const QString& label, const QString& clear_cmd) {
+    auto* row = new QWidget(override_chips_box_);
+    auto* h = new QHBoxLayout(row);
+    h->setContentsMargins(2, 1, 2, 1); h->setSpacing(4);
+    auto* lbl = new QLabel(label, row); lbl->setProperty("role", "mono");
+    auto* del_btn = new QToolButton(row); del_btn->setText("×");
+    del_btn->setToolTip(tr("Remove this local mesh size override"));
+    del_btn->setAccessibleName(tr("Remove this local mesh size override"));
+    connect(del_btn, &QToolButton::clicked, this, [this, clear_cmd] { execute_command(clear_cmd, false); });
+    h->addWidget(lbl, 1); h->addWidget(del_btn);
+    override_chips_lay_->addWidget(row);
+  };
+  for (const auto& [vid, ov] : snapshot_.vol_mesh_sizes) {
+    add_chip(QString("Vol #%1: min=%2 max=%3").arg(vid).arg(ov.min_size).arg(ov.max_size), QString("meshsize vol %1 0 0").arg(vid));
+  }
+  for (const auto& [sid, ov] : snapshot_.surf_mesh_sizes) {
+    add_chip(QString("Surf #%1: min=%2 max=%3").arg(sid).arg(ov.min_size).arg(ov.max_size), QString("meshsize surf %1 0 0").arg(sid));
+  }
+}
+
+void MainWindow::run_from_step(StepId start_step) {
+  QStringList cmds;
+  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Heal) && snapshot_.has_geometry) cmds.append("heal");
+  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Imprint) && snapshot_.has_geometry) cmds.append("imprint");
+  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Facet) && snapshot_.has_geometry) cmds.append("facet");
+  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Verify)) cmds.append("verify");
   if (!cmds.isEmpty()) enqueue_commands(cmds);
 }
 

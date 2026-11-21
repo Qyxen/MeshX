@@ -295,9 +295,11 @@ Status Project::facet(double deflection,
                       CancelToken cancel,
                       double min_mesh_size,
                       double max_mesh_size,
-                      std::string_view mesher) {
+                      std::string_view mesher,
+                      bool volume_tets) {
   FacetingSpec spec;
   spec.backend = (mesher == "gmsh") ? MesherBackend::Gmsh : MesherBackend::Occt;
+  spec.generate_volume_tets = volume_tets;
   spec.deflection = deflection;
   spec.angular_deg = angular_deg;
   spec.min_mesh_size = min_mesh_size;
@@ -318,11 +320,8 @@ Status Project::facet(double deflection,
   FacetModel mesh = std::move(fres.value().model);
   if (impl_->want_graveyard) {
     Status gst = add_graveyard(mesh, impl_->graveyard_opts);
-    if (gst.is_err()) {
-      return gst;
-    }
+    if (gst.is_err()) return gst;
   }
-
   ProvenanceInfo prov;
   prov.working_unit = std::string(unit_name(impl_->geom_model.working_unit()));
   prov.source_unit = std::string(unit_name(impl_->geom_model.source_unit()));
@@ -331,13 +330,11 @@ Status Project::facet(double deflection,
   impl_->last_verify.reset();
   return Status::ok();
 }
-
 Result<VerifySummary> Project::verify(std::size_t ray_samples,
                                       std::size_t overlap_samples,
                                       bool require_materials) {
   if (!impl_->dagmc_model.has_value()) {
-    return Result<VerifySummary>::err(ErrorCode::InvalidArgument,
-                                      "Run facet() before verify()");
+    return Result<VerifySummary>::err(ErrorCode::InvalidArgument, "Run facet() before verify()");
   }
   verify::VerifyOptions vopts;
   vopts.ray_samples = ray_samples;
@@ -346,19 +343,14 @@ Result<VerifySummary> Project::verify(std::size_t ray_samples,
   impl_->last_verify = verify::verify_dagmc_model(*impl_->dagmc_model, vopts);
   return Result<VerifySummary>::ok(to_verify_summary(*impl_->last_verify));
 }
-
 Status Project::export_dagmc(std::string_view h5m_path,
                              std::string_view vtk_path,
-                             std::string_view report_json_path) {
-  if (!impl_->dagmc_model.has_value()) {
-    return Status::err(ErrorCode::InvalidArgument, "Run facet() before export_dagmc()");
-  }
-  Status st = write_h5m(*impl_->dagmc_model, h5m_path);
-  if (st.is_err()) return st;
-  if (!vtk_path.empty()) {
-    Status vst = write_vtk(*impl_->dagmc_model, vtk_path);
-    if (vst.is_err()) return vst;
-  }
+                             std::string_view report_json_path,
+                             std::string_view msh_path) {
+  if (!impl_->dagmc_model.has_value()) return Status::err(ErrorCode::InvalidArgument, "Run facet() before export_dagmc()");
+  if (!h5m_path.empty()) { Status st = write_h5m(*impl_->dagmc_model, h5m_path); if (st.is_err()) return st; }
+  if (!vtk_path.empty()) { Status vst = write_vtk(*impl_->dagmc_model, vtk_path); if (vst.is_err()) return vst; }
+  if (!msh_path.empty()) { Status mst = write_gmsh_msh(*impl_->dagmc_model, msh_path); if (mst.is_err()) return mst; }
   if (!report_json_path.empty() && impl_->last_verify.has_value()) {
     Status jst = verify::write_verify_report_json(*impl_->last_verify, report_json_path);
     if (jst.is_err()) return jst;
@@ -493,5 +485,8 @@ MeshBuffer Project::mesh_buffer() const {
 
 bool Project::has_geometry() const { return !impl_->geom_model.empty(); }
 bool Project::has_facets() const { return impl_->dagmc_model.has_value(); }
+std::size_t Project::tetrahedra_count() const {
+  return impl_->dagmc_model.has_value() ? total_tetrahedra(impl_->dagmc_model->mesh) : 0;
+}
 
 }  // namespace cad2dagmc::api

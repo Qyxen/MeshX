@@ -57,4 +57,10 @@ double volume_signed_volume(const FacetModel& model, std::uint32_t vol_idx) {
   return total;
 }
 
+std::size_t total_tetrahedra(const FacetModel& model) {
+  std::size_t n = 0;
+  for (const auto& v : model.volumes) n += v.tets.size();
+  return n;
+}
+
 }  // namespace cad2dagmc

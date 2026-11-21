@@ -405,6 +405,11 @@ Result<FacetingResult> facet_geom_model(const geom::Model& model,
   if (spec.cancel.is_cancelled()) {
     return Result<FacetingResult>::err(ErrorCode::Cancelled, "Faceting cancelled");
   }
+  if (spec.generate_volume_tets && spec.backend != MesherBackend::Gmsh) {
+    return Result<FacetingResult>::err(
+        ErrorCode::InvalidArgument,
+        "3D tetrahedral volume meshing requires the 'gmsh' mesher backend");
+  }
 
   FacetingResult out;
   if (spec.backend == MesherBackend::Gmsh) {
@@ -469,6 +474,7 @@ Result<FacetingResult> facet_geom_model(const geom::Model& model,
 
   out.flipped_volumes = orient_volumes_outward(out.model);
   out.quality = compute_facet_quality(out.model);
+  out.quality.total_tetrahedra = total_tetrahedra(out.model);
   out.accuracy = audit_faceting_accuracy(model, out.model);
   report_progress(spec.progress, 1.0, "Faceting complete");
   return Result<FacetingResult>::ok(std::move(out));
