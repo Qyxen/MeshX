@@ -15,6 +15,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
+#include <QSplitter>
 #include <QStatusBar>
 #include <QToolBar>
 #include <QVBoxLayout>
@@ -35,6 +36,30 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   setup_menus_and_toolbar();
   setup_docks();
   setup_status_bar();
+
+  connect(viewport_, &ViewportWidget::selection_changed, this,
+          [this](const std::set<std::uint32_t>& sel) {
+            sync_selection_to_tree(sel);
+            update_properties_panel(sel);
+          });
+  connect(viewport_, &ViewportWidget::visibility_changed, this,
+          &MainWindow::sync_visibility_to_tree);
+  connect(viewport_, &ViewportWidget::assign_material_requested, this,
+          [this](const std::set<std::uint32_t>& ids) {
+            if (ids.empty()) return;
+            bool ok = false;
+            const QString mat = QInputDialog::getText(
+                this, "Assign Material",
+                QString("Material for %1 selected volume(s):").arg(ids.size()),
+                QLineEdit::Normal, mat_name_->text(), &ok);
+            if (!ok || mat.trimmed().isEmpty()) return;
+            std::vector<std::uint32_t> vec(ids.begin(), ids.end());
+            project_.assign_material(vec, mat.trimmed().toStdString(), true);
+            refresh_volume_tree();
+            refresh_viewport();
+            update_properties_panel(ids);
+            command_dock_->echo_command("material selected " + quote_command_arg(mat.trimmed()));
+          });
 
   QSettings settings("cad2dagmc", "cad2dagmc-gui");
   const QString saved_theme = settings.value("theme", "light").toString();
@@ -122,140 +147,6 @@ void MainWindow::setup_menus_and_toolbar() {
   view_menu->addAction(act_theme_);
 }
 
-void MainWindow::setup_docks() {
-  // Left Dock: Model Tree
-  auto* tree_dock = new QDockWidget("Model Tree", this);
-  tree_dock->setObjectName("ModelTreeDock");
-  auto* tree_panel = new QWidget(tree_dock);
-  auto* tree_lay = new QVBoxLayout(tree_panel);
-  tree_filter_ = new QLineEdit(tree_panel);
-  tree_filter_->setPlaceholderText("Filter volumes...");
-  connect(tree_filter_, &QLineEdit::textChanged, this, [this](const QString& q) {
-    for (int i = 0; i < volume_tree_->topLevelItemCount(); ++i) {
-      auto* item = volume_tree_->topLevelItem(i);
-      const bool match = q.isEmpty() ||
-                         item->text(1).contains(q, Qt::CaseInsensitive) ||
-                         item->text(2).contains(q, Qt::CaseInsensitive);
-      item->setHidden(!match);
-    }
-  });
-  volume_tree_ = new QTreeWidget(tree_panel);
-  volume_tree_->setHeaderLabels({"ID", "Name", "Material", "Volume"});
-  volume_tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-  connect(volume_tree_, &QTreeWidget::itemDoubleClicked, this,
-          [this](QTreeWidgetItem* item, int) {
-            bool ok = false;
-            const QString mat = QInputDialog::getText(
-                this, "Assign Material",
-                "Material name for " + item->text(1) + ":", QLineEdit::Normal,
-                item->text(2), &ok);
-            if (ok && !mat.isEmpty()) {
-              execute_command("material id " + item->text(0) + " " +
-                                  quote_command_arg(mat),
-                              false);
-            }
-          });
-  tree_lay->addWidget(tree_filter_);
-  tree_lay->addWidget(volume_tree_);
-  tree_dock->setWidget(tree_panel);
-  addDockWidget(Qt::LeftDockWidgetArea, tree_dock);
-
-  // Right Dock: Pipeline Stepper
-  auto* pipe_dock = new QDockWidget("Pipeline", this);
-  pipe_dock->setObjectName("PipelineDock");
-  auto* scroll = new QScrollArea(pipe_dock);
-  scroll->setWidgetResizable(true);
-  auto* panel = new QWidget(scroll);
-  auto* lay = new QVBoxLayout(panel);
-
-  auto* heal_box = new QGroupBox("1. Heal", panel);
-  auto* heal_form = new QFormLayout(heal_box);
-  heal_tol_ = new QDoubleSpinBox(heal_box);
-  heal_tol_->setDecimals(8);
-  heal_tol_->setRange(1e-9, 1.0);
-  heal_tol_->setValue(1e-6);
-  auto* btn_heal = new QPushButton("Run Heal", heal_box);
-  connect(btn_heal, &QPushButton::clicked, this, &MainWindow::on_heal);
-  heal_form->addRow("Tolerance:", heal_tol_);
-  heal_form->addRow(btn_heal);
-  lay->addWidget(heal_box);
-
-  auto* imp_box = new QGroupBox("2. Imprint & Merge", panel);
-  auto* imp_form = new QFormLayout(imp_box);
-  imprint_fuzzy_ = new QDoubleSpinBox(imp_box);
-  imprint_fuzzy_->setDecimals(8);
-  imprint_fuzzy_->setRange(0.0, 1.0);
-  imprint_fuzzy_->setValue(0.0);
-  overlap_policy_ = new QComboBox(imp_box);
-  overlap_policy_->addItems({"error", "priority", "split", "ignore"});
-  auto* btn_imp = new QPushButton("Run Imprint", imp_box);
-  connect(btn_imp, &QPushButton::clicked, this, &MainWindow::on_imprint);
-  imp_form->addRow("Fuzzy (0=auto):", imprint_fuzzy_);
-  imp_form->addRow("Overlaps:", overlap_policy_);
-  imp_form->addRow(btn_imp);
-  lay->addWidget(imp_box);
-
-  auto* mat_box = new QGroupBox("3. Materials & Graveyard", panel);
-  auto* mat_form = new QFormLayout(mat_box);
-  mat_glob_ = new QLineEdit("*", mat_box);
-  mat_name_ = new QLineEdit("steel", mat_box);
-  auto* btn_mat = new QPushButton("Assign by Glob", mat_box);
-  connect(btn_mat, &QPushButton::clicked, this, &MainWindow::on_assign_material);
-  graveyard_cb_ = new QCheckBox("Add Graveyard shell", mat_box);
-  mat_form->addRow("Glob:", mat_glob_);
-  mat_form->addRow("Material:", mat_name_);
-  mat_form->addRow(btn_mat);
-  mat_form->addRow(graveyard_cb_);
-  lay->addWidget(mat_box);
-
-  auto* fac_box = new QGroupBox("4. Faceting", panel);
-  auto* fac_form = new QFormLayout(fac_box);
-  deflection_ = new QDoubleSpinBox(fac_box);
-  deflection_->setDecimals(6);
-  deflection_->setRange(0.0, 10.0);
-  deflection_->setValue(0.01);
-  angular_deg_ = new QDoubleSpinBox(fac_box);
-  angular_deg_->setRange(1.0, 60.0);
-  angular_deg_->setValue(15.0);
-  auto* btn_fac = new QPushButton("Run Facet", fac_box);
-  connect(btn_fac, &QPushButton::clicked, this, &MainWindow::on_facet);
-  fac_form->addRow("Deflection (0=auto):", deflection_);
-  fac_form->addRow("Angular (deg):", angular_deg_);
-  fac_form->addRow(btn_fac);
-  lay->addWidget(fac_box);
-
-  auto* ver_box = new QGroupBox("5. Verify & Export", panel);
-  auto* ver_form = new QFormLayout(ver_box);
-  ray_samples_ = new QSpinBox(ver_box);
-  ray_samples_->setRange(0, 100000);
-  ray_samples_->setValue(1000);
-  auto* btn_ver = new QPushButton("Run Verify", ver_box);
-  connect(btn_ver, &QPushButton::clicked, this, &MainWindow::on_verify);
-  auto* btn_exp = new QPushButton("Export .h5m...", ver_box);
-  btn_exp->setProperty("primary", true);
-  connect(btn_exp, &QPushButton::clicked, this, &MainWindow::on_export_h5m);
-  ver_form->addRow("Ray samples:", ray_samples_);
-  ver_form->addRow(btn_ver);
-  ver_form->addRow(btn_exp);
-  lay->addWidget(ver_box);
-
-  lay->addStretch();
-  scroll->setWidget(panel);
-  pipe_dock->setWidget(scroll);
-  addDockWidget(Qt::RightDockWidgetArea, pipe_dock);
-
-  // Bottom Dock: AGroX-style Command Line
-  auto* cmd_dock = new QDockWidget("Command Line", this);
-  cmd_dock->setObjectName("CommandLineDock");
-  command_dock_ = new CommandDockWidget(cmd_dock);
-  connect(command_dock_, &CommandDockWidget::command_requested, this,
-          [this](const QString& cmd) { execute_command(cmd, true); });
-  connect(command_dock_, &CommandDockWidget::script_requested, this,
-          &MainWindow::enqueue_commands);
-  cmd_dock->setWidget(command_dock_);
-  addDockWidget(Qt::BottomDockWidgetArea, cmd_dock);
-}
-
 void MainWindow::setup_status_bar() {
   progress_bar_ = new QProgressBar(this);
   progress_bar_->setRange(0, 100);
@@ -300,14 +191,19 @@ void MainWindow::refresh_icons() {
 }
 
 void MainWindow::refresh_volume_tree() {
+  const auto& hidden = viewport_->hidden_volumes();
+  volume_tree_->blockSignals(true);
   volume_tree_->clear();
   for (const auto& v : project_.volumes()) {
     auto* item = new QTreeWidgetItem(volume_tree_);
+    item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+    item->setCheckState(0, hidden.count(v.id) ? Qt::Unchecked : Qt::Checked);
     item->setText(0, QString::number(v.id));
     item->setText(1, QString::fromStdString(v.name));
     item->setText(2, QString::fromStdString(v.material));
     item->setText(3, QString::number(v.volume, 'g', 5));
   }
+  volume_tree_->blockSignals(false);
 }
 
 void MainWindow::refresh_viewport() {

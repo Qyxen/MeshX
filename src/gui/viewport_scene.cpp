@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <functional>
+#include <limits>
 
 #include "cad2dagmc/core/predicates.hpp"
 
@@ -25,6 +26,10 @@ Rgb palette_color(std::size_t idx) {
       {0.42f, 0.53f, 0.76f},
   }};
   return kPalette[idx % kPalette.size()];
+}
+
+Rgb mix_rgb(const Rgb& a, const Rgb& b, float t) {
+  return Rgb{a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t};
 }
 
 void push_line_vert(std::vector<float>& buf, const Vec3& p, const Rgb& c) {
@@ -162,7 +167,10 @@ ViewportVertexBuffers build_scene_buffers(
     const api::MeshBuffer& mesh,
     ColorByMode color_by,
     const std::map<std::uint32_t, std::string>& vol_materials,
-    const std::map<std::uint32_t, std::string>& surf_bcs) {
+    const std::map<std::uint32_t, std::string>& surf_bcs,
+    const std::set<std::uint32_t>& selected_volumes,
+    const std::set<std::uint32_t>& hidden_volumes,
+    std::uint32_t hovered_volume) {
   ViewportVertexBuffers out;
   out.triangles.reserve(mesh.triangles.size() * 27);
   const bool has_open = !mesh.open_edges.empty();
@@ -176,12 +184,20 @@ ViewportVertexBuffers build_scene_buffers(
     out.bbox.expand(b);
     out.bbox.expand(c);
 
-    const Vec3 n = triangle_normal(a, b, c);
     const std::uint32_t vid =
         (i < mesh.tri_volume_ids.size()) ? mesh.tri_volume_ids[i] : 0;
+    if (hidden_volumes.count(vid) != 0) continue;
+
     const std::uint32_t sid =
         (i < mesh.tri_surface_ids.size()) ? mesh.tri_surface_ids[i] : 0;
-    const Rgb col = resolve_color(color_by, vid, sid, has_open, vol_materials, surf_bcs);
+    Rgb col = resolve_color(color_by, vid, sid, has_open, vol_materials, surf_bcs);
+    if (selected_volumes.count(vid) != 0) {
+      col = mix_rgb(col, Rgb{0.98f, 0.78f, 0.18f}, 0.52f);
+    } else if (hovered_volume != 0 && vid == hovered_volume) {
+      col = mix_rgb(col, Rgb{1.0f, 1.0f, 1.0f}, 0.25f);
+    }
+
+    const Vec3 n = triangle_normal(a, b, c);
     for (const Vec3& p : {a, b, c}) {
       out.triangles.push_back(static_cast<float>(p.x));
       out.triangles.push_back(static_cast<float>(p.y));
@@ -223,6 +239,59 @@ std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme) {
     push_line_vert(out, {ctr.x + off, ctr.y + half, z}, c);
   }
   return out;
+}
+
+PickResult pick_mesh_ray(const api::MeshBuffer& mesh,
+                         const Vec3& ray_origin,
+                         const Vec3& ray_dir,
+                         const std::set<std::uint32_t>& hidden_volumes,
+                         bool clip_enabled,
+                         const std::array<double, 4>& clip_plane) {
+  PickResult best;
+  double best_t = std::numeric_limits<double>::infinity();
+
+  for (std::size_t i = 0; i < mesh.triangles.size(); ++i) {
+    const std::uint32_t vid =
+        (i < mesh.tri_volume_ids.size()) ? mesh.tri_volume_ids[i] : 0;
+    if (hidden_volumes.count(vid) != 0) continue;
+
+    const auto& tri = mesh.triangles[i];
+    const Vec3& a = mesh.nodes[tri[0]];
+    const Vec3& b = mesh.nodes[tri[1]];
+    const Vec3& c = mesh.nodes[tri[2]];
+
+    const Vec3 e1 = b - a;
+    const Vec3 e2 = c - a;
+    const Vec3 pvec = cross(ray_dir, e2);
+    const double det = dot(e1, pvec);
+    if (std::abs(det) < 1e-12) continue;
+
+    const double inv_det = 1.0 / det;
+    const Vec3 tvec = ray_origin - a;
+    const double u = dot(tvec, pvec) * inv_det;
+    if (u < 0.0 || u > 1.0) continue;
+
+    const Vec3 qvec = cross(tvec, e1);
+    const double v = dot(ray_dir, qvec) * inv_det;
+    if (v < 0.0 || u + v > 1.0) continue;
+
+    const double t = dot(e2, qvec) * inv_det;
+    if (t <= 1e-6 || t >= best_t) continue;
+
+    const Vec3 hit_pt = ray_origin + ray_dir * t;
+    if (clip_enabled) {
+      const double side = clip_plane[0] * hit_pt.x + clip_plane[1] * hit_pt.y +
+                          clip_plane[2] * hit_pt.z + clip_plane[3];
+      if (side < 0.0) continue;
+    }
+
+    best_t = t;
+    best.hit = true;
+    best.volume_id = vid;
+    best.surface_id = (i < mesh.tri_surface_ids.size()) ? mesh.tri_surface_ids[i] : 0;
+    best.hit_point = hit_pt;
+  }
+  return best;
 }
 
 }  // namespace cad2dagmc::gui

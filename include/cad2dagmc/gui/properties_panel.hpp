@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#pragma once
+
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QWidget>
+
+#include <cstdint>
+#include <vector>
+
+#include "cad2dagmc/api/project.hpp"
+
+namespace cad2dagmc::gui {
+
+// Context-sensitive Properties Inspector shown when 1 or more volumes are selected.
+class PropertiesPanel : public QWidget {
+  Q_OBJECT
+ public:
+  explicit PropertiesPanel(QWidget* parent = nullptr);
+
+  void set_selection(const std::vector<api::VolumeSummary>& selected_volumes,
+                     std::size_t adjacent_surfaces);
+
+ signals:
+  void material_assign_requested(const std::vector<std::uint32_t>& volume_ids,
+                                 const QString& material);
+
+ private:
+  std::vector<std::uint32_t> current_ids_;
+  QLabel* title_lbl_ = nullptr;
+  QLabel* id_lbl_ = nullptr;
+  QLabel* vol_lbl_ = nullptr;
+  QLabel* bbox_lbl_ = nullptr;
+  QLabel* surf_lbl_ = nullptr;
+  QLineEdit* mat_edit_ = nullptr;
+  QPushButton* apply_btn_ = nullptr;
+};
+
+}  // namespace cad2dagmc::gui

@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include "cad2dagmc/gui/viewport_widget.hpp"
+
+#include <QKeyEvent>
+#include <QMatrix4x4>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QVector4D>
+#include <QWheelEvent>
+
+#include <cmath>
+
+#include "cad2dagmc/gui/viewport_overlay.hpp"
+
+namespace cad2dagmc::gui {
+
+std::array<double, 4> ViewportWidget::active_clip_plane() const {
+  if (clip_axis_ == ClipAxis::X) {
+    return {-1.0, 0.0, 0.0, mesh_bbox_.lo.x + clip_pos_ * (mesh_bbox_.hi.x - mesh_bbox_.lo.x)};
+  }
+  if (clip_axis_ == ClipAxis::Y) {
+    return {0.0, -1.0, 0.0, mesh_bbox_.lo.y + clip_pos_ * (mesh_bbox_.hi.y - mesh_bbox_.lo.y)};
+  }
+  return {0.0, 0.0, -1.0, mesh_bbox_.lo.z + clip_pos_ * (mesh_bbox_.hi.z - mesh_bbox_.lo.z)};
+}
+
+PickResult ViewportWidget::pick_at(const QPoint& pos) const {
+  if (cached_mesh_.triangles.empty() || width() <= 0 || height() <= 0) return {};
+  const float aspect = static_cast<float>(width()) / height();
+  const auto proj = camera_.projection_matrix(aspect);
+  const auto view = camera_.view_matrix();
+  QMatrix4x4 m_proj;
+  QMatrix4x4 m_view;
+  for (int c = 0; c < 4; ++c) {
+    for (int r = 0; r < 4; ++r) {
+      m_proj(r, c) = proj[c * 4 + r];
+      m_view(r, c) = view[c * 4 + r];
+    }
+  }
+  bool inv_ok = false;
+  const QMatrix4x4 inv_vp = (m_proj * m_view).inverted(&inv_ok);
+  if (!inv_ok) return {};
+
+  const float nx = (2.0f * pos.x()) / width() - 1.0f;
+  const float ny = 1.0f - (2.0f * pos.y()) / height();
+  const QVector4D p_near = inv_vp * QVector4D(nx, ny, -1.0f, 1.0f);
+  const QVector4D p_far = inv_vp * QVector4D(nx, ny, 1.0f, 1.0f);
+  if (std::abs(p_near.w()) < 1e-6f || std::abs(p_far.w()) < 1e-6f) return {};
+
+  const Vec3 orig{p_near.x() / p_near.w(), p_near.y() / p_near.w(), p_near.z() / p_near.w()};
+  const Vec3 far_pt{p_far.x() / p_far.w(), p_far.y() / p_far.w(), p_far.z() / p_far.w()};
+  const Vec3 dir = normalized(far_pt - orig);
+  const bool clip_on = (clip_axis_ != ClipAxis::None && !mesh_bbox_.empty());
+  return pick_mesh_ray(cached_mesh_, orig, dir, hidden_volumes_, clip_on,
+                       active_clip_plane());
+}
+
+void ViewportWidget::show_context_menu(const QPoint& global_pos) {
+  QMenu menu(this);
+  const bool has_sel = !selected_volumes_.empty();
+  auto* act_mat = menu.addAction("Assign Material...");
+  act_mat->setEnabled(has_sel);
+  auto* act_iso = menu.addAction("Isolate Selected (I)");
+  act_iso->setEnabled(has_sel);
+  auto* act_hide = menu.addAction("Hide Selected (H)");
+  act_hide->setEnabled(has_sel);
+  auto* act_show = menu.addAction("Show All Volumes (Shift+H)");
+  act_show->setEnabled(!hidden_volumes_.empty());
+  menu.addSeparator();
+  auto* act_zoom = menu.addAction(has_sel ? "Zoom to Selection" : "Fit View (F)");
+
+  QAction* chosen = menu.exec(global_pos);
+  if (!chosen) return;
+  if (chosen == act_mat) emit assign_material_requested(selected_volumes_);
+  else if (chosen == act_iso) isolate_selected();
+  else if (chosen == act_hide) hide_selected();
+  else if (chosen == act_show) show_all_volumes();
+  else if (chosen == act_zoom) zoom_to_selection();
+}
+
+void ViewportWidget::mousePressEvent(QMouseEvent* event) {
+  if (event->button() == Qt::LeftButton) {
+    if (auto hit = hit_test_view_cube(event->pos(), size())) {
+      set_standard_view(hit->yaw_deg, hit->pitch_deg);
+      return;
+    }
+  }
+  press_mouse_ = event->pos();
+  last_mouse_ = event->pos();
+  mouse_dragged_ = false;
+}
+
+void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
+  const QPoint delta = event->pos() - last_mouse_;
+  last_mouse_ = event->pos();
+  if ((event->pos() - press_mouse_).manhattanLength() > 4) mouse_dragged_ = true;
+
+  if (event->buttons() & Qt::LeftButton) {
+    camera_.orbit(static_cast<float>(delta.x()), static_cast<float>(delta.y()));
+    update();
+  } else if (event->buttons() & (Qt::MiddleButton | Qt::RightButton)) {
+    camera_.pan(static_cast<float>(delta.x()), static_cast<float>(delta.y()));
+    update();
+  } else if (cached_mesh_.triangles.size() <= 40000) {
+    const auto hit = pick_at(event->pos());
+    const std::uint32_t next_hover = hit.hit ? hit.volume_id : 0;
+    if (next_hover != hovered_volume_) {
+      hovered_volume_ = next_hover;
+      rebuild_mesh_vertices();
+      update();
+    }
+  }
+}
+
+void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
+  if (mouse_dragged_) return;
+  if (event->button() == Qt::LeftButton) {
+    const auto hit = pick_at(event->pos());
+    const bool multi = (event->modifiers() & Qt::ControlModifier) != 0;
+    if (hit.hit) {
+      if (multi) {
+        if (selected_volumes_.count(hit.volume_id)) selected_volumes_.erase(hit.volume_id);
+        else selected_volumes_.insert(hit.volume_id);
+      } else {
+        selected_volumes_ = {hit.volume_id};
+      }
+    } else if (!multi) {
+      selected_volumes_.clear();
+    }
+    rebuild_mesh_vertices();
+    update();
+    emit selection_changed(selected_volumes_);
+  } else if (event->button() == Qt::RightButton) {
+    const auto hit = pick_at(event->pos());
+    if (hit.hit && selected_volumes_.count(hit.volume_id) == 0) {
+      selected_volumes_ = {hit.volume_id};
+      rebuild_mesh_vertices();
+      update();
+      emit selection_changed(selected_volumes_);
+    }
+    show_context_menu(event->globalPosition().toPoint());
+  }
+}
+
+void ViewportWidget::wheelEvent(QWheelEvent* event) {
+  const float steps = static_cast<float>(event->angleDelta().y()) / 120.0f;
+  camera_.zoom(steps);
+  update();
+}
+
+void ViewportWidget::keyPressEvent(QKeyEvent* event) {
+  switch (event->key()) {
+    case Qt::Key_F: fit_view(); return;
+    case Qt::Key_1: set_standard_view(0, 0); return;
+    case Qt::Key_3: set_standard_view(90, 0); return;
+    case Qt::Key_7: set_standard_view(0, 89); return;
+    case Qt::Key_5: set_orthographic(!camera_.is_orthographic()); return;
+    case Qt::Key_W: set_wireframe(render_mode_ != RenderMode::Wireframe); return;
+    case Qt::Key_X: set_xray(render_mode_ != RenderMode::XRay); return;
+    case Qt::Key_G: set_show_grid(!show_grid_); return;
+    case Qt::Key_H:
+      if (event->modifiers() & Qt::ShiftModifier) show_all_volumes();
+      else hide_selected();
+      return;
+    case Qt::Key_I: isolate_selected(); return;
+    case Qt::Key_Escape:
+      set_selected_volumes({});
+      emit selection_changed({});
+      return;
+    default: break;
+  }
+  QOpenGLWidget::keyPressEvent(event);
+}
+
+}  // namespace cad2dagmc::gui

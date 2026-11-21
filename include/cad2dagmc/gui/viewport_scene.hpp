@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -23,20 +25,39 @@ struct ViewportVertexBuffers {
   BBox bbox;
 };
 
+struct PickResult {
+  std::uint32_t volume_id = 0;
+  std::uint32_t surface_id = 0;
+  Vec3 hit_point;
+  bool hit = false;
+};
+
 // GLSL 3.30 Core shader sources for the studio gradient backdrop and 3D scene.
 const char* backdrop_vertex_shader();
 const char* backdrop_fragment_shader();
 const char* scene_vertex_shader();
 const char* scene_fragment_shader();
 
-// Builds flat interleaved triangle + open-edge vertex buffers colored by mode.
+// Builds flat interleaved triangle + open-edge vertex buffers colored by mode,
+// respecting hidden volumes and selection/hover highlights.
 ViewportVertexBuffers build_scene_buffers(
     const api::MeshBuffer& mesh,
     ColorByMode color_by,
     const std::map<std::uint32_t, std::string>& vol_materials,
-    const std::map<std::uint32_t, std::string>& surf_bcs);
+    const std::map<std::uint32_t, std::string>& surf_bcs,
+    const std::set<std::uint32_t>& selected_volumes = {},
+    const std::set<std::uint32_t>& hidden_volumes = {},
+    std::uint32_t hovered_volume = 0);
 
 // Builds a subtle ground reference grid centered under the model bounding box.
 std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme);
+
+// Exact Möller-Trumbore ray-triangle picking against visible, unclipped triangles.
+PickResult pick_mesh_ray(const api::MeshBuffer& mesh,
+                         const Vec3& ray_origin,
+                         const Vec3& ray_dir,
+                         const std::set<std::uint32_t>& hidden_volumes,
+                         bool clip_enabled,
+                         const std::array<double, 4>& clip_plane);
 
 }  // namespace cad2dagmc::gui

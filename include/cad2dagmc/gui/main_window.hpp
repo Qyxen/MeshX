@@ -14,10 +14,12 @@
 #include <QTreeWidget>
 
 #include <functional>
+#include <set>
 
 #include "cad2dagmc/api/project.hpp"
 #include "cad2dagmc/gui/command_dock.hpp"
 #include "cad2dagmc/gui/pipeline_worker.hpp"
+#include "cad2dagmc/gui/properties_panel.hpp"
 #include "cad2dagmc/gui/theme.hpp"
 #include "cad2dagmc/gui/viewport_widget.hpp"
 
@@ -46,6 +48,9 @@ class MainWindow : public QMainWindow {
   void refresh_icons();
   void refresh_volume_tree();
   void refresh_viewport();
+  void sync_selection_to_tree(const std::set<std::uint32_t>& selected);
+  void sync_visibility_to_tree(const std::set<std::uint32_t>& hidden);
+  void update_properties_panel(const std::set<std::uint32_t>& selected);
   void set_busy(bool busy, const QString& label = QString());
   void run_async_task(const QString& label,
                       PipelineWorker::TaskFn task,
@@ -70,6 +75,7 @@ class MainWindow : public QMainWindow {
   ViewportWidget* viewport_ = nullptr;
   QTreeWidget* volume_tree_ = nullptr;
   QLineEdit* tree_filter_ = nullptr;
+  PropertiesPanel* props_panel_ = nullptr;
   CommandDockWidget* command_dock_ = nullptr;
   QProgressBar* progress_bar_ = nullptr;
   QToolButton* cancel_btn_ = nullptr;

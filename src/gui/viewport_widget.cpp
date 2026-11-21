@@ -3,6 +3,7 @@
 
 #include <QKeyEvent>
 #include <QMatrix4x4>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QResizeEvent>
@@ -11,6 +12,7 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <cmath>
 
 #include "cad2dagmc/gui/viewport_hud.hpp"
 #include "cad2dagmc/gui/viewport_overlay.hpp"
@@ -20,6 +22,7 @@ namespace cad2dagmc::gui {
 ViewportWidget::ViewportWidget(QWidget* parent) : QOpenGLWidget(parent) {
   setMinimumSize(400, 300);
   setFocusPolicy(Qt::StrongFocus);
+  setMouseTracking(true);
   setAutoFillBackground(false);
 
   hud_ = new ViewportHud(this);
@@ -85,12 +88,75 @@ void ViewportWidget::set_scene(const api::MeshBuffer& mesh,
 }
 
 void ViewportWidget::rebuild_mesh_vertices() {
-  auto bufs = build_scene_buffers(cached_mesh_, color_by_, vol_materials_, surf_bcs_);
+  auto bufs = build_scene_buffers(cached_mesh_, color_by_, vol_materials_, surf_bcs_,
+                                  selected_volumes_, hidden_volumes_, hovered_volume_);
   tri_vertex_data_ = std::move(bufs.triangles);
   edge_vertex_data_ = std::move(bufs.open_edges);
   mesh_bbox_ = bufs.bbox;
   buffers_dirty_ = true;
   grid_dirty_ = true;
+}
+
+void ViewportWidget::set_selected_volumes(const std::set<std::uint32_t>& vols) {
+  if (selected_volumes_ == vols) return;
+  selected_volumes_ = vols;
+  rebuild_mesh_vertices();
+  update();
+}
+
+void ViewportWidget::set_hidden_volumes(const std::set<std::uint32_t>& vols) {
+  if (hidden_volumes_ == vols) return;
+  hidden_volumes_ = vols;
+  rebuild_mesh_vertices();
+  update();
+}
+
+void ViewportWidget::hide_selected() {
+  if (selected_volumes_.empty()) return;
+  for (std::uint32_t id : selected_volumes_) hidden_volumes_.insert(id);
+  selected_volumes_.clear();
+  rebuild_mesh_vertices();
+  update();
+  emit visibility_changed(hidden_volumes_);
+  emit selection_changed(selected_volumes_);
+}
+
+void ViewportWidget::isolate_selected() {
+  if (selected_volumes_.empty()) return;
+  hidden_volumes_.clear();
+  for (const auto& [vid, _] : vol_materials_) {
+    if (selected_volumes_.count(vid) == 0) hidden_volumes_.insert(vid);
+  }
+  rebuild_mesh_vertices();
+  update();
+  emit visibility_changed(hidden_volumes_);
+}
+
+void ViewportWidget::show_all_volumes() {
+  if (hidden_volumes_.empty()) return;
+  hidden_volumes_.clear();
+  rebuild_mesh_vertices();
+  update();
+  emit visibility_changed(hidden_volumes_);
+}
+
+void ViewportWidget::zoom_to_selection() {
+  if (selected_volumes_.empty()) {
+    fit_view();
+    return;
+  }
+  BBox box;
+  for (std::size_t i = 0; i < cached_mesh_.triangles.size(); ++i) {
+    const std::uint32_t vid =
+        (i < cached_mesh_.tri_volume_ids.size()) ? cached_mesh_.tri_volume_ids[i] : 0;
+    if (selected_volumes_.count(vid) == 0) continue;
+    const auto& t = cached_mesh_.triangles[i];
+    box.expand(cached_mesh_.nodes[t[0]]);
+    box.expand(cached_mesh_.nodes[t[1]]);
+    box.expand(cached_mesh_.nodes[t[2]]);
+  }
+  camera_.fit_bbox(box.empty() ? mesh_bbox_ : box);
+  update();
 }
 
 void ViewportWidget::fit_view() {
@@ -271,19 +337,12 @@ void ViewportWidget::paintGL() {
     const bool clip_on = (clip_axis_ != ClipAxis::None && !mesh_bbox_.empty());
     if (clip_on) {
       glEnable(GL_CLIP_DISTANCE0);
-      QVector4D plane(0, 0, 0, 0);
-      if (clip_axis_ == ClipAxis::X) {
-        const double x = mesh_bbox_.lo.x + clip_pos_ * (mesh_bbox_.hi.x - mesh_bbox_.lo.x);
-        plane = QVector4D(-1.0f, 0.0f, 0.0f, static_cast<float>(x));
-      } else if (clip_axis_ == ClipAxis::Y) {
-        const double y = mesh_bbox_.lo.y + clip_pos_ * (mesh_bbox_.hi.y - mesh_bbox_.lo.y);
-        plane = QVector4D(0.0f, -1.0f, 0.0f, static_cast<float>(y));
-      } else {
-        const double z = mesh_bbox_.lo.z + clip_pos_ * (mesh_bbox_.hi.z - mesh_bbox_.lo.z);
-        plane = QVector4D(0.0f, 0.0f, -1.0f, static_cast<float>(z));
-      }
+      const auto p = active_clip_plane();
       shader_->setUniformValue("u_clip_enabled", 1);
-      shader_->setUniformValue("u_clip_plane", plane);
+      shader_->setUniformValue(
+          "u_clip_plane",
+          QVector4D(static_cast<float>(p[0]), static_cast<float>(p[1]),
+                    static_cast<float>(p[2]), static_cast<float>(p[3])));
     } else {
       shader_->setUniformValue("u_clip_enabled", 0);
     }
@@ -352,49 +411,6 @@ void ViewportWidget::paintGL() {
 
   QPainter painter(this);
   paint_viewport_overlays(painter, size(), view, stats);
-}
-
-void ViewportWidget::mousePressEvent(QMouseEvent* event) {
-  if (event->button() == Qt::LeftButton) {
-    if (auto hit = hit_test_view_cube(event->pos(), size())) {
-      set_standard_view(hit->yaw_deg, hit->pitch_deg);
-      return;
-    }
-  }
-  last_mouse_ = event->pos();
-}
-
-void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
-  const QPoint delta = event->pos() - last_mouse_;
-  last_mouse_ = event->pos();
-  if (event->buttons() & Qt::LeftButton) {
-    camera_.orbit(static_cast<float>(delta.x()), static_cast<float>(delta.y()));
-    update();
-  } else if (event->buttons() & (Qt::MiddleButton | Qt::RightButton)) {
-    camera_.pan(static_cast<float>(delta.x()), static_cast<float>(delta.y()));
-    update();
-  }
-}
-
-void ViewportWidget::wheelEvent(QWheelEvent* event) {
-  const float steps = static_cast<float>(event->angleDelta().y()) / 120.0f;
-  camera_.zoom(steps);
-  update();
-}
-
-void ViewportWidget::keyPressEvent(QKeyEvent* event) {
-  switch (event->key()) {
-    case Qt::Key_F: fit_view(); return;
-    case Qt::Key_1: set_standard_view(0, 0); return;
-    case Qt::Key_3: set_standard_view(90, 0); return;
-    case Qt::Key_7: set_standard_view(0, 89); return;
-    case Qt::Key_5: set_orthographic(!camera_.is_orthographic()); return;
-    case Qt::Key_W: set_wireframe(render_mode_ != RenderMode::Wireframe); return;
-    case Qt::Key_X: set_xray(render_mode_ != RenderMode::XRay); return;
-    case Qt::Key_G: set_show_grid(!show_grid_); return;
-    default: break;
-  }
-  QOpenGLWidget::keyPressEvent(event);
 }
 
 }  // namespace cad2dagmc::gui

@@ -78,6 +78,7 @@ QString command_help_text() {
       "  clip <off|x|y|z> [0..1]            Toggle section/clipping plane\n"
       "  grid <on|off>                      Toggle ground reference grid\n"
       "  ortho <on|off>                     Toggle orthographic projection\n"
+      "  select <id> | hide <id> | isolate <id> | show [all]  Selection & visibility\n"
       "  theme <light|dark>                 Switch Light/Dark UI theme\n"
       "  clear                              Clear console output\n"
       "  help                               Show this command reference");
@@ -195,6 +196,40 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   if (cmd == "ortho") {
     const bool on = (toks.size() >= 2) ? (toks[1].toLower() == "on" || toks[1] == "1") : true;
     viewport_->set_orthographic(on);
+    finish_sync(true);
+    return;
+  }
+  if (cmd == "select") {
+    std::set<std::uint32_t> sel;
+    for (int i = 1; i < toks.size(); ++i) sel.insert(toks[i].toUInt());
+    viewport_->set_selected_volumes(sel);
+    sync_selection_to_tree(sel);
+    update_properties_panel(sel);
+    finish_sync(true);
+    return;
+  }
+  if (cmd == "hide") {
+    if (toks.size() >= 2) {
+      auto hidden = viewport_->hidden_volumes();
+      for (int i = 1; i < toks.size(); ++i) hidden.insert(toks[i].toUInt());
+      viewport_->set_hidden_volumes(hidden);
+      sync_visibility_to_tree(hidden);
+    } else {
+      viewport_->hide_selected();
+    }
+    finish_sync(true);
+    return;
+  }
+  if (cmd == "isolate") {
+    if (toks.size() >= 2) {
+      viewport_->set_selected_volumes({toks[1].toUInt()});
+    }
+    viewport_->isolate_selected();
+    finish_sync(true);
+    return;
+  }
+  if (cmd == "show") {
+    viewport_->show_all_volumes();
     finish_sync(true);
     return;
   }
@@ -392,6 +427,39 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   }
 
   finish_sync(false, "Unknown command: '" + cmd + "'. Type 'help' for available commands.");
+}
+
+void MainWindow::sync_selection_to_tree(const std::set<std::uint32_t>& selected) {
+  volume_tree_->blockSignals(true);
+  volume_tree_->clearSelection();
+  for (int i = 0; i < volume_tree_->topLevelItemCount(); ++i) {
+    auto* item = volume_tree_->topLevelItem(i);
+    if (selected.count(item->text(0).toUInt()) != 0) item->setSelected(true);
+  }
+  volume_tree_->blockSignals(false);
+}
+
+void MainWindow::sync_visibility_to_tree(const std::set<std::uint32_t>& hidden) {
+  volume_tree_->blockSignals(true);
+  for (int i = 0; i < volume_tree_->topLevelItemCount(); ++i) {
+    auto* item = volume_tree_->topLevelItem(i);
+    const bool vis = (hidden.count(item->text(0).toUInt()) == 0);
+    item->setCheckState(0, vis ? Qt::Checked : Qt::Unchecked);
+  }
+  volume_tree_->blockSignals(false);
+}
+
+void MainWindow::update_properties_panel(const std::set<std::uint32_t>& selected) {
+  if (!props_panel_) return;
+  std::vector<api::VolumeSummary> vols;
+  for (const auto& v : project_.volumes()) {
+    if (selected.count(v.id) != 0) vols.push_back(v);
+  }
+  std::size_t adj_surfs = 0;
+  for (const auto& s : project_.surfaces()) {
+    if (selected.count(s.fwd_vol) != 0 || selected.count(s.rev_vol) != 0) ++adj_surfs;
+  }
+  props_panel_->set_selection(vols, adj_surfs);
 }
 
 }  // namespace cad2dagmc::gui

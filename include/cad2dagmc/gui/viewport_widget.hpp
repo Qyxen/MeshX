@@ -56,6 +56,20 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void set_dark_theme(bool dark);
   void set_standard_view(float yaw_deg, float pitch_deg);
 
+  void set_selected_volumes(const std::set<std::uint32_t>& vols);
+  void set_hidden_volumes(const std::set<std::uint32_t>& vols);
+  const std::set<std::uint32_t>& selected_volumes() const { return selected_volumes_; }
+  const std::set<std::uint32_t>& hidden_volumes() const { return hidden_volumes_; }
+  void hide_selected();
+  void isolate_selected();
+  void show_all_volumes();
+  void zoom_to_selection();
+
+ signals:
+  void selection_changed(const std::set<std::uint32_t>& selected_volumes);
+  void visibility_changed(const std::set<std::uint32_t>& hidden_volumes);
+  void assign_material_requested(const std::set<std::uint32_t>& volume_ids);
+
  protected:
   void initializeGL() override;
   void resizeGL(int w, int h) override;
@@ -64,6 +78,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
 
   void mousePressEvent(QMouseEvent* event) override;
   void mouseMoveEvent(QMouseEvent* event) override;
+  void mouseReleaseEvent(QMouseEvent* event) override;
   void wheelEvent(QWheelEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
 
@@ -71,6 +86,9 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void rebuild_mesh_vertices();
   void upload_buffers();
   void layout_hud();
+  PickResult pick_at(const QPoint& pos) const;
+  std::array<double, 4> active_clip_plane() const;
+  void show_context_menu(const QPoint& global_pos);
 
   render::OrbitCamera camera_;
   api::MeshBuffer cached_mesh_;
@@ -92,7 +110,12 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   float clip_pos_ = 0.5f;
   bool show_grid_ = true;
   bool dark_theme_ = false;
+  QPoint press_mouse_;
   QPoint last_mouse_;
+  bool mouse_dragged_ = false;
+  std::set<std::uint32_t> selected_volumes_;
+  std::set<std::uint32_t> hidden_volumes_;
+  std::uint32_t hovered_volume_ = 0;
 
   ViewportHud* hud_ = nullptr;
 
