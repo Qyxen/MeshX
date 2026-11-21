@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/gui/main_window.hpp"
 
-#include <QAction>
+#include <QApplication>
+#include <QCloseEvent>
 #include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -10,19 +11,22 @@
 #include <QGroupBox>
 #include <QInputDialog>
 #include <QMenuBar>
-#include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSettings>
 #include <QStatusBar>
 #include <QToolBar>
 #include <QVBoxLayout>
+
+#include "cad2dagmc/gui/command_exec.hpp"
+#include "cad2dagmc/gui/icons.hpp"
 
 namespace cad2dagmc::gui {
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   setWindowTitle("cad2dagmc — CAD to Watertight DAGMC");
-  resize(1280, 800);
+  resize(1360, 840);
   setAcceptDrops(true);
 
   viewport_ = new ViewportWidget(this);
@@ -30,53 +34,98 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
   setup_menus_and_toolbar();
   setup_docks();
-  statusBar()->showMessage("Ready — drop a STEP/IGES/BREP/STL file or click Import");
+  setup_status_bar();
+
+  QSettings settings("cad2dagmc", "cad2dagmc-gui");
+  const QString saved_theme = settings.value("theme", "light").toString();
+  apply_theme(saved_theme == "dark" ? ThemeMode::Dark : ThemeMode::Light);
+  if (settings.contains("geometry")) {
+    restoreGeometry(settings.value("geometry").toByteArray());
+  }
+  if (settings.contains("windowState")) {
+    restoreState(settings.value("windowState").toByteArray());
+  }
+
+  statusBar()->showMessage("Ready — drop a CAD file, click Import, or type 'help' in Command Line");
+}
+
+MainWindow::~MainWindow() {
+  if (worker_) {
+    worker_->request_cancel();
+    worker_->wait();
+  }
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+  QSettings settings("cad2dagmc", "cad2dagmc-gui");
+  settings.setValue("theme", theme_ == ThemeMode::Dark ? "dark" : "light");
+  settings.setValue("geometry", saveGeometry());
+  settings.setValue("windowState", saveState());
+  QMainWindow::closeEvent(event);
 }
 
 void MainWindow::setup_menus_and_toolbar() {
   QToolBar* tb = addToolBar("Main");
+  tb->setObjectName("MainToolBar");
   tb->setMovable(false);
+  tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 
-  auto* act_import = tb->addAction("Import CAD");
-  connect(act_import, &QAction::triggered, this, &MainWindow::on_import);
+  act_import_ = tb->addAction("Import");
+  connect(act_import_, &QAction::triggered, this, &MainWindow::on_import);
 
-  auto* act_run = tb->addAction("Run All");
-  connect(act_run, &QAction::triggered, this, &MainWindow::on_run_all);
+  act_run_ = tb->addAction("Run All");
+  connect(act_run_, &QAction::triggered, this, &MainWindow::on_run_all);
 
-  auto* act_verify = tb->addAction("Verify");
-  connect(act_verify, &QAction::triggered, this, &MainWindow::on_verify);
+  act_verify_ = tb->addAction("Verify");
+  connect(act_verify_, &QAction::triggered, this, &MainWindow::on_verify);
 
-  auto* act_export = tb->addAction("Export .h5m");
-  connect(act_export, &QAction::triggered, this, &MainWindow::on_export_h5m);
+  act_export_ = tb->addAction("Export .h5m");
+  connect(act_export_, &QAction::triggered, this, &MainWindow::on_export_h5m);
 
   tb->addSeparator();
-  auto* act_fit = tb->addAction("Fit View");
-  connect(act_fit, &QAction::triggered, viewport_, &ViewportWidget::fit_view);
+  act_fit_ = tb->addAction("Fit View");
+  connect(act_fit_, &QAction::triggered, this, [this] {
+    viewport_->fit_view();
+    command_dock_->echo_command("fit");
+  });
 
-  auto* act_wire = tb->addAction("Wireframe");
-  act_wire->setCheckable(true);
-  connect(act_wire, &QAction::toggled, viewport_, &ViewportWidget::set_wireframe);
+  act_wire_ = tb->addAction("Wireframe");
+  act_wire_->setCheckable(true);
+  connect(act_wire_, &QAction::toggled, this, [this](bool on) {
+    viewport_->set_wireframe(on);
+    command_dock_->echo_command(on ? "wireframe on" : "wireframe off");
+  });
 
-  auto* act_xray = tb->addAction("X-Ray");
-  act_xray->setCheckable(true);
-  connect(act_xray, &QAction::toggled, viewport_, &ViewportWidget::set_xray);
+  act_xray_ = tb->addAction("X-Ray");
+  act_xray_->setCheckable(true);
+  connect(act_xray_, &QAction::toggled, this, [this](bool on) {
+    viewport_->set_xray(on);
+    command_dock_->echo_command(on ? "xray on" : "xray off");
+  });
+
+  tb->addSeparator();
+  act_theme_ = tb->addAction("Dark Mode");
+  connect(act_theme_, &QAction::triggered, this, &MainWindow::on_toggle_theme);
 
   QMenu* file_menu = menuBar()->addMenu("&File");
-  file_menu->addAction(act_import);
-  file_menu->addAction(act_export);
+  file_menu->addAction(act_import_);
+  file_menu->addAction(act_export_);
   file_menu->addSeparator();
   file_menu->addAction("Quit", this, &QWidget::close);
 
   QMenu* view_menu = menuBar()->addMenu("&View");
-  view_menu->addAction(act_fit);
-  view_menu->addAction("Isometric", this, [this] { viewport_->set_standard_view(45, 30); });
-  view_menu->addAction("Front (+X)", this, [this] { viewport_->set_standard_view(0, 0); });
-  view_menu->addAction("Top (+Z)", this, [this] { viewport_->set_standard_view(0, 89); });
+  view_menu->addAction(act_fit_);
+  view_menu->addAction("Isometric", this, [this] { execute_command("view iso", false); });
+  view_menu->addAction("Front (+X)", this, [this] { execute_command("view front", false); });
+  view_menu->addAction("Top (+Z)", this, [this] { execute_command("view top", false); });
+  view_menu->addSeparator();
+  view_menu->addAction(act_theme_);
 }
 
 void MainWindow::setup_docks() {
   // Left Dock: Model Tree
   auto* tree_dock = new QDockWidget("Model Tree", this);
+  tree_dock->setObjectName("ModelTreeDock");
   auto* tree_panel = new QWidget(tree_dock);
   auto* tree_lay = new QVBoxLayout(tree_panel);
   tree_filter_ = new QLineEdit(tree_panel);
@@ -101,8 +150,9 @@ void MainWindow::setup_docks() {
                 "Material name for " + item->text(1) + ":", QLineEdit::Normal,
                 item->text(2), &ok);
             if (ok && !mat.isEmpty()) {
-              project_.assign_material({item->text(0).toUInt()}, mat.toStdString());
-              refresh_volume_tree();
+              execute_command("material id " + item->text(0) + " " +
+                                  quote_command_arg(mat),
+                              false);
             }
           });
   tree_lay->addWidget(tree_filter_);
@@ -110,14 +160,14 @@ void MainWindow::setup_docks() {
   tree_dock->setWidget(tree_panel);
   addDockWidget(Qt::LeftDockWidgetArea, tree_dock);
 
-  // Right Dock: Pipeline Wizard
+  // Right Dock: Pipeline Stepper
   auto* pipe_dock = new QDockWidget("Pipeline", this);
+  pipe_dock->setObjectName("PipelineDock");
   auto* scroll = new QScrollArea(pipe_dock);
   scroll->setWidgetResizable(true);
   auto* panel = new QWidget(scroll);
   auto* lay = new QVBoxLayout(panel);
 
-  // Heal card
   auto* heal_box = new QGroupBox("1. Heal", panel);
   auto* heal_form = new QFormLayout(heal_box);
   heal_tol_ = new QDoubleSpinBox(heal_box);
@@ -130,7 +180,6 @@ void MainWindow::setup_docks() {
   heal_form->addRow(btn_heal);
   lay->addWidget(heal_box);
 
-  // Imprint card
   auto* imp_box = new QGroupBox("2. Imprint & Merge", panel);
   auto* imp_form = new QFormLayout(imp_box);
   imprint_fuzzy_ = new QDoubleSpinBox(imp_box);
@@ -146,7 +195,6 @@ void MainWindow::setup_docks() {
   imp_form->addRow(btn_imp);
   lay->addWidget(imp_box);
 
-  // Materials & Graveyard card
   auto* mat_box = new QGroupBox("3. Materials & Graveyard", panel);
   auto* mat_form = new QFormLayout(mat_box);
   mat_glob_ = new QLineEdit("*", mat_box);
@@ -160,7 +208,6 @@ void MainWindow::setup_docks() {
   mat_form->addRow(graveyard_cb_);
   lay->addWidget(mat_box);
 
-  // Faceting card
   auto* fac_box = new QGroupBox("4. Faceting", panel);
   auto* fac_form = new QFormLayout(fac_box);
   deflection_ = new QDoubleSpinBox(fac_box);
@@ -177,7 +224,6 @@ void MainWindow::setup_docks() {
   fac_form->addRow(btn_fac);
   lay->addWidget(fac_box);
 
-  // Verify card
   auto* ver_box = new QGroupBox("5. Verify & Export", panel);
   auto* ver_form = new QFormLayout(ver_box);
   ray_samples_ = new QSpinBox(ver_box);
@@ -186,6 +232,7 @@ void MainWindow::setup_docks() {
   auto* btn_ver = new QPushButton("Run Verify", ver_box);
   connect(btn_ver, &QPushButton::clicked, this, &MainWindow::on_verify);
   auto* btn_exp = new QPushButton("Export .h5m...", ver_box);
+  btn_exp->setProperty("primary", true);
   connect(btn_exp, &QPushButton::clicked, this, &MainWindow::on_export_h5m);
   ver_form->addRow("Ray samples:", ray_samples_);
   ver_form->addRow(btn_ver);
@@ -197,17 +244,59 @@ void MainWindow::setup_docks() {
   pipe_dock->setWidget(scroll);
   addDockWidget(Qt::RightDockWidgetArea, pipe_dock);
 
-  // Bottom Dock: Log & Verification Report
-  auto* log_dock = new QDockWidget("Log & Verification Report", this);
-  log_view_ = new QPlainTextEdit(log_dock);
-  log_view_->setReadOnly(true);
-  log_dock->setWidget(log_view_);
-  addDockWidget(Qt::BottomDockWidgetArea, log_dock);
+  // Bottom Dock: AGroX-style Command Line
+  auto* cmd_dock = new QDockWidget("Command Line", this);
+  cmd_dock->setObjectName("CommandLineDock");
+  command_dock_ = new CommandDockWidget(cmd_dock);
+  connect(command_dock_, &CommandDockWidget::command_requested, this,
+          [this](const QString& cmd) { execute_command(cmd, true); });
+  connect(command_dock_, &CommandDockWidget::script_requested, this,
+          &MainWindow::enqueue_commands);
+  cmd_dock->setWidget(command_dock_);
+  addDockWidget(Qt::BottomDockWidgetArea, cmd_dock);
 }
 
-void MainWindow::log_message(const QString& text) {
-  log_view_->appendPlainText(text);
-  statusBar()->showMessage(text, 5000);
+void MainWindow::setup_status_bar() {
+  progress_bar_ = new QProgressBar(this);
+  progress_bar_->setRange(0, 100);
+  progress_bar_->setFixedWidth(180);
+  progress_bar_->setVisible(false);
+
+  cancel_btn_ = new QToolButton(this);
+  cancel_btn_->setText("Cancel");
+  cancel_btn_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  cancel_btn_->setVisible(false);
+  connect(cancel_btn_, &QToolButton::clicked, this, [this] {
+    if (worker_) {
+      worker_->request_cancel();
+      statusBar()->showMessage("Cancelling operation...");
+    }
+  });
+
+  statusBar()->addPermanentWidget(progress_bar_);
+  statusBar()->addPermanentWidget(cancel_btn_);
+}
+
+void MainWindow::apply_theme(ThemeMode mode) {
+  theme_ = mode;
+  qApp->setStyleSheet(build_stylesheet(mode));
+  viewport_->set_dark_theme(mode == ThemeMode::Dark);
+  act_theme_->setText(mode == ThemeMode::Dark ? "Light Mode" : "Dark Mode");
+  refresh_icons();
+}
+
+void MainWindow::refresh_icons() {
+  const QColor col = icon_color_for_theme(theme_);
+  setWindowIcon(make_icon(IconId::AppLogo, col, 32));
+  act_import_->setIcon(make_icon(IconId::Import, col));
+  act_run_->setIcon(make_icon(IconId::RunAll, col));
+  act_verify_->setIcon(make_icon(IconId::Verify, col));
+  act_export_->setIcon(make_icon(IconId::Export, col));
+  act_fit_->setIcon(make_icon(IconId::FitView, col));
+  act_wire_->setIcon(make_icon(IconId::Wireframe, col));
+  act_xray_->setIcon(make_icon(IconId::XRay, col));
+  act_theme_->setIcon(make_icon(IconId::ThemeToggle, col));
+  cancel_btn_->setIcon(make_icon(IconId::Cancel, col, 16));
 }
 
 void MainWindow::refresh_volume_tree() {
@@ -227,22 +316,86 @@ void MainWindow::refresh_viewport() {
   }
 }
 
-void MainWindow::open_cad_file(const QString& path) {
-  auto st = project_.import_cad(path.toStdString());
-  if (st.is_err()) {
-    QMessageBox::warning(this, "Import Failed",
-                         QString::fromStdString(st.error().message));
+void MainWindow::set_busy(bool busy, const QString& label) {
+  act_import_->setEnabled(!busy);
+  act_run_->setEnabled(!busy);
+  act_verify_->setEnabled(!busy);
+  act_export_->setEnabled(!busy);
+  progress_bar_->setVisible(busy);
+  cancel_btn_->setVisible(busy);
+  if (busy) {
+    progress_bar_->setValue(0);
+    statusBar()->showMessage(label);
+  }
+}
+
+void MainWindow::run_async_task(const QString& label,
+                                PipelineWorker::TaskFn task,
+                                std::function<void(bool, const QString&)> on_done) {
+  if (worker_) {
+    command_dock_->log_error("Another operation is already running.");
     return;
   }
-  project_.assign_from_cad_names();
-  refresh_volume_tree();
-  log_message("Imported: " + path + " (" +
-              QString::number(project_.volumes().size()) + " volumes)");
-  if (project_.has_geometry()) {
-    on_facet();
-  } else {
-    refresh_viewport();
+  set_busy(true, label);
+  worker_ = new PipelineWorker(std::move(task), this);
+  connect(worker_, &PipelineWorker::progress_changed, this,
+          [this](int pct, const QString& msg) {
+            progress_bar_->setValue(pct);
+            if (!msg.isEmpty()) statusBar()->showMessage(msg);
+          });
+  connect(worker_, &PipelineWorker::finished_status, this,
+          [this, on_done = std::move(on_done)](bool ok, const QString& err) {
+            worker_->deleteLater();
+            worker_ = nullptr;
+            set_busy(false);
+            on_done(ok, err);
+            if (ok) {
+              run_next_queued_command();
+            } else {
+              pending_commands_.clear();
+            }
+          });
+  worker_->start();
+}
+
+void MainWindow::enqueue_commands(const QStringList& commands) {
+  pending_commands_.append(commands);
+  if (!worker_) run_next_queued_command();
+}
+
+void MainWindow::run_next_queued_command() {
+  while (!worker_ && !pending_commands_.isEmpty()) {
+    const QString next = pending_commands_.takeFirst();
+    execute_command(next, false);
   }
+}
+
+void MainWindow::open_cad_file(const QString& path) {
+  const QString cmd = "import " + quote_command_arg(path);
+  run_async_task(
+      "Importing " + path + "...",
+      [this, p = path.toStdString()](ProgressSink, CancelToken) -> Status {
+        return project_.import_cad(p);
+      },
+      [this, path, cmd](bool ok, const QString& err) {
+        if (!ok) {
+          command_dock_->log_error("Import failed: " + err);
+          command_dock_->echo_command(cmd, false);
+          return;
+        }
+        project_.assign_from_cad_names();
+        refresh_volume_tree();
+        command_dock_->echo_command(cmd, true);
+        command_dock_->log_info("Imported " + path + " (" +
+                                QString::number(project_.volumes().size()) +
+                                " volumes)");
+        statusBar()->showMessage("Imported " + path, 4000);
+        if (project_.has_geometry()) {
+          pending_commands_.prepend("facet");
+        } else {
+          refresh_viewport();
+        }
+      });
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
@@ -262,83 +415,50 @@ void MainWindow::on_import() {
 }
 
 void MainWindow::on_heal() {
-  auto st = project_.heal(heal_tol_->value());
-  if (st.is_err()) {
-    log_message("Heal error: " + QString::fromStdString(st.error().message));
-    return;
-  }
-  refresh_volume_tree();
-  log_message("Heal complete.");
+  execute_command("heal " + QString::number(heal_tol_->value(), 'g', 8), false);
 }
 
 void MainWindow::on_imprint() {
-  auto st = project_.imprint(imprint_fuzzy_->value(),
-                             overlap_policy_->currentText().toStdString());
-  if (st.is_err()) {
-    log_message("Imprint error: " + QString::fromStdString(st.error().message));
-    return;
-  }
-  refresh_volume_tree();
-  log_message("Imprint & merge complete (" +
-              QString::number(project_.surfaces().size()) + " surfaces).");
+  execute_command("imprint " + QString::number(imprint_fuzzy_->value(), 'g', 8) +
+                      " " + overlap_policy_->currentText(),
+                  false);
 }
 
 void MainWindow::on_assign_material() {
-  const std::size_t n = project_.assign_material_by_glob(
-      mat_glob_->text().toStdString(), mat_name_->text().toStdString(), true);
-  refresh_volume_tree();
-  log_message("Assigned '" + mat_name_->text() + "' to " +
-              QString::number(n) + " volume(s).");
+  execute_command("material " + quote_command_arg(mat_glob_->text()) + " " +
+                      quote_command_arg(mat_name_->text()),
+                  false);
 }
 
 void MainWindow::on_facet() {
-  if (graveyard_cb_->isChecked()) {
-    project_.enable_graveyard();
-  }
-  auto st = project_.facet(deflection_->value(), angular_deg_->value());
-  if (st.is_err()) {
-    log_message("Facet error: " + QString::fromStdString(st.error().message));
-    return;
-  }
-  refresh_viewport();
-  log_message("Faceting complete (" +
-              QString::number(project_.mesh_buffer().triangles.size()) +
-              " triangles).");
+  if (graveyard_cb_->isChecked()) project_.enable_graveyard();
+  execute_command("facet " + QString::number(deflection_->value(), 'g', 6) +
+                      " " + QString::number(angular_deg_->value(), 'g', 4),
+                  false);
 }
 
 void MainWindow::on_verify() {
-  auto res = project_.verify(static_cast<std::size_t>(ray_samples_->value()),
-                             500, /*require_materials=*/false);
-  if (res.is_err()) {
-    log_message("Verify error: " + QString::fromStdString(res.error().message));
-    return;
-  }
-  refresh_viewport();  // Highlights any open edges in red
-  log_message(QString::fromStdString(res.value().text_report));
+  execute_command("verify " + QString::number(ray_samples_->value()), false);
 }
 
 void MainWindow::on_export_h5m() {
   const QString path = QFileDialog::getSaveFileName(
       this, "Export DAGMC .h5m", "model.h5m", "DAGMC H5M (*.h5m)");
-  if (path.isEmpty()) return;
-  auto st = project_.export_dagmc(path.toStdString());
-  if (st.is_err()) {
-    QMessageBox::warning(this, "Export Failed",
-                         QString::fromStdString(st.error().message));
-    return;
+  if (!path.isEmpty()) {
+    execute_command("export " + quote_command_arg(path), false);
   }
-  log_message("Exported DAGMC file: " + path);
 }
 
 void MainWindow::on_run_all() {
   if (!project_.has_geometry()) {
     on_import();
-    if (!project_.has_geometry()) return;
+    return;
   }
-  on_heal();
-  on_imprint();
-  on_facet();
-  on_verify();
+  execute_command("run_all", false);
+}
+
+void MainWindow::on_toggle_theme() {
+  execute_command(theme_ == ThemeMode::Light ? "theme dark" : "theme light", false);
 }
 
 }  // namespace cad2dagmc::gui

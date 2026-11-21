@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include "cad2dagmc/gui/command_dock.hpp"
+
+#include <QFileDialog>
+#include <QFontDatabase>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QPushButton>
+#include <QTextCursor>
+#include <QVBoxLayout>
+
+#include <fstream>
+#include <sstream>
+
+namespace cad2dagmc::gui {
+namespace {
+constexpr const char* kPrompt = "cad2dagmc> ";
+}  // namespace
+
+CommandReplEdit::CommandReplEdit(QWidget* parent) : QPlainTextEdit(parent) {
+  setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  setUndoRedoEnabled(false);
+  insert_prompt();
+}
+
+void CommandReplEdit::insert_prompt() {
+  QTextCursor c = textCursor();
+  c.movePosition(QTextCursor::End);
+  c.insertText(kPrompt);
+  setTextCursor(c);
+  prompt_pos_ = c.position();
+}
+
+QString CommandReplEdit::current_input() const {
+  const QString full = toPlainText();
+  return (prompt_pos_ <= full.size()) ? full.mid(prompt_pos_) : QString();
+}
+
+void CommandReplEdit::replace_current_input(const QString& text) {
+  QTextCursor c = textCursor();
+  c.setPosition(prompt_pos_);
+  c.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);
+  c.insertText(text);
+  setTextCursor(c);
+}
+
+void CommandReplEdit::append_output(const QString& text) {
+  const QString saved = current_input();
+  QTextCursor c = textCursor();
+  c.setPosition(prompt_pos_ - static_cast<int>(std::strlen(kPrompt)));
+  c.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);
+  c.removeSelectedText();
+  if (!text.isEmpty()) {
+    c.insertText(text);
+    if (!text.endsWith('\n')) c.insertText("\n");
+  }
+  c.insertText(kPrompt);
+  prompt_pos_ = c.position();
+  c.insertText(saved);
+  setTextCursor(c);
+  ensureCursorVisible();
+}
+
+void CommandReplEdit::clear_console() {
+  clear();
+  insert_prompt();
+}
+
+void CommandReplEdit::keyPressEvent(QKeyEvent* event) {
+  // Ctrl+L clears console
+  if (event->key() == Qt::Key_L && (event->modifiers() & Qt::ControlModifier)) {
+    clear_console();
+    return;
+  }
+
+  // Keep cursor at or after prompt
+  if (textCursor().position() < prompt_pos_) {
+    QTextCursor c = textCursor();
+    c.movePosition(QTextCursor::End);
+    setTextCursor(c);
+  }
+
+  if (event->key() == Qt::Key_Backspace && textCursor().position() <= prompt_pos_) {
+    return;
+  }
+
+  if (event->key() == Qt::Key_Up) {
+    if (!history_.isEmpty() && history_idx_ > 0) {
+      --history_idx_;
+      replace_current_input(history_[history_idx_]);
+    }
+    return;
+  }
+  if (event->key() == Qt::Key_Down) {
+    if (history_idx_ + 1 < history_.size()) {
+      ++history_idx_;
+      replace_current_input(history_[history_idx_]);
+    } else {
+      history_idx_ = history_.size();
+      replace_current_input("");
+    }
+    return;
+  }
+
+  if (event->key() == Qt::Key_Tab) {
+    const QString cur = current_input().trimmed();
+    if (!cur.isEmpty()) {
+      for (const QString& word : completions_) {
+        if (word.startsWith(cur, Qt::CaseInsensitive)) {
+          replace_current_input(word + " ");
+          break;
+        }
+      }
+    }
+    return;
+  }
+
+  if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+    const QString cmd = current_input().trimmed();
+    QTextCursor c = textCursor();
+    c.movePosition(QTextCursor::End);
+    c.insertText("\n");
+    setTextCursor(c);
+    if (!cmd.isEmpty()) {
+      history_.append(cmd);
+      history_idx_ = history_.size();
+      insert_prompt();
+      emit command_submitted(cmd);
+    } else {
+      insert_prompt();
+    }
+    return;
+  }
+
+  QPlainTextEdit::keyPressEvent(event);
+}
+
+CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
+  auto* main_lay = new QVBoxLayout(this);
+  main_lay->setContentsMargins(0, 0, 0, 0);
+  main_lay->setSpacing(0);
+
+  tabs_ = new QTabWidget(this);
+  tabs_->setTabPosition(QTabWidget::South);
+
+  // 1. Command tab (REPL + hint bar)
+  auto* cmd_page = new QWidget(tabs_);
+  auto* cmd_lay = new QVBoxLayout(cmd_page);
+  cmd_lay->setContentsMargins(0, 0, 0, 0);
+  cmd_lay->setSpacing(2);
+  repl_ = new CommandReplEdit(cmd_page);
+  repl_->set_completions({
+      "import", "heal", "imprint", "material", "bc", "graveyard",
+      "facet", "verify", "export", "volumes", "surfaces", "fit",
+      "wireframe", "xray", "theme", "help", "clear",
+  });
+  connect(repl_, &CommandReplEdit::command_submitted, this,
+          &CommandDockWidget::command_requested);
+
+  auto* hint = new QLabel(
+      "  Hint: type a command directly at cad2dagmc> "
+      "(Tab=complete, Up/Down=history, Ctrl+L=clear, 'help' for commands)",
+      cmd_page);
+  hint->setStyleSheet("font-size: 11px; opacity: 0.7; padding: 2px;");
+  cmd_lay->addWidget(repl_, 1);
+  cmd_lay->addWidget(hint);
+  tabs_->addTab(cmd_page, "Command");
+
+  // 2. Error tab
+  error_view_ = new QPlainTextEdit(tabs_);
+  error_view_->setReadOnly(true);
+  error_view_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  tabs_->addTab(error_view_, "Error");
+
+  // 3. History tab
+  history_list_ = new QListWidget(tabs_);
+  history_list_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  connect(history_list_, &QListWidget::itemDoubleClicked, this,
+          [this](QListWidgetItem* item) {
+            if (item) emit command_requested(item->text());
+          });
+  tabs_->addTab(history_list_, "History");
+
+  // 4. Script tab
+  auto* script_page = new QWidget(tabs_);
+  auto* s_lay = new QVBoxLayout(script_page);
+  s_lay->setContentsMargins(4, 4, 4, 4);
+  auto* s_bar = new QHBoxLayout();
+  auto* btn_run = new QPushButton("Run Script", script_page);
+  btn_run->setProperty("primary", true);
+  auto* btn_open = new QPushButton("Open...", script_page);
+  auto* btn_save = new QPushButton("Save...", script_page);
+  s_bar->addWidget(btn_run);
+  s_bar->addWidget(btn_open);
+  s_bar->addWidget(btn_save);
+  s_bar->addStretch();
+
+  script_editor_ = new QPlainTextEdit(script_page);
+  script_editor_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  script_editor_->setPlaceholderText(
+      "# Enter cad2dagmc commands (one per line):\n"
+      "# import model.step\n"
+      "# heal 1e-6\n"
+      "# imprint priority\n"
+      "# material * steel\n"
+      "# facet 0.01 15\n"
+      "# verify 1000\n"
+      "# export model.h5m\n");
+
+  connect(btn_run, &QPushButton::clicked, this, [this] {
+    QStringList cmds;
+    for (const QString& line : script_editor_->toPlainText().split('\n')) {
+      const QString trimmed = line.trimmed();
+      if (!trimmed.isEmpty() && !trimmed.startsWith('#')) {
+        cmds.append(trimmed);
+      }
+    }
+    if (!cmds.isEmpty()) emit script_requested(cmds);
+  });
+  connect(btn_open, &QPushButton::clicked, this, [this] {
+    const QString path = QFileDialog::getOpenFileName(
+        this, "Open Script", "", "Scripts (*.c2d *.txt *.jou);;All Files (*)");
+    if (path.isEmpty()) return;
+    std::ifstream in{path.toStdString()};
+    std::ostringstream buf;
+    buf << in.rdbuf();
+    script_editor_->setPlainText(QString::fromStdString(buf.str()));
+  });
+  connect(btn_save, &QPushButton::clicked, this, [this] {
+    const QString path = QFileDialog::getSaveFileName(
+        this, "Save Script", "workflow.c2d", "cad2dagmc Script (*.c2d)");
+    if (path.isEmpty()) return;
+    std::ofstream out{path.toStdString()};
+    out << script_editor_->toPlainText().toStdString();
+  });
+
+  s_lay->addLayout(s_bar);
+  s_lay->addWidget(script_editor_, 1);
+  tabs_->addTab(script_page, "Script");
+
+  main_lay->addWidget(tabs_);
+}
+
+void CommandDockWidget::log_info(const QString& text) {
+  repl_->append_output(text);
+}
+
+void CommandDockWidget::log_error(const QString& text) {
+  repl_->append_output("ERROR: " + text);
+  error_view_->appendPlainText(text);
+}
+
+void CommandDockWidget::echo_command(const QString& cmd, bool ok) {
+  history_list_->addItem(cmd);
+  history_list_->scrollToBottom();
+  repl_->append_output((ok ? "Finished Command: " : "Failed Command: ") + cmd);
+}
+
+}  // namespace cad2dagmc::gui

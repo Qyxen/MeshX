@@ -160,8 +160,17 @@ if(CAD2DAGMC_WITH_GUI)
   find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
   set(CMAKE_AUTOMOC ON)
   add_executable(cad2dagmc-gui
+    include/cad2dagmc/gui/icons.hpp
+    include/cad2dagmc/gui/theme.hpp
+    include/cad2dagmc/gui/pipeline_worker.hpp
+    include/cad2dagmc/gui/command_dock.hpp
+    include/cad2dagmc/gui/command_exec.hpp
     include/cad2dagmc/gui/viewport_widget.hpp
     include/cad2dagmc/gui/main_window.hpp
+    src/gui/icons.cpp
+    src/gui/theme.cpp
+    src/gui/command_dock.cpp
+    src/gui/command_exec.cpp
     src/gui/viewport_widget.cpp
     src/gui/main_window.cpp
     src/gui/main.cpp
@@ -198,6 +207,9 @@ if(CAD2DAGMC_WITH_GUI)
   install(TARGETS cad2dagmc-gui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   install(FILES packaging/deb/cad2dagmc.desktop
     DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications
+  )
+  install(FILES resources/icons/cad2dagmc.svg
+    DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps
   )
 endif()
 install(DIRECTORY python/cad2dagmc

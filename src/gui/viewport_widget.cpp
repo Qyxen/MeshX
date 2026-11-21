@@ -143,6 +143,11 @@ void ViewportWidget::set_xray(bool enabled) {
   update();
 }
 
+void ViewportWidget::set_dark_theme(bool dark) {
+  dark_theme_ = dark;
+  update();
+}
+
 void ViewportWidget::set_standard_view(float yaw_deg, float pitch_deg) {
   camera_.set_standard_view(yaw_deg, pitch_deg);
   update();
@@ -196,7 +201,11 @@ void ViewportWidget::resizeGL(int w, int h) {
 
 void ViewportWidget::paintGL() {
   upload_buffers();
-  glClearColor(0.14f, 0.16f, 0.19f, 1.0f);
+  if (dark_theme_) {
+    glClearColor(0.11f, 0.13f, 0.16f, 1.0f);
+  } else {
+    glClearColor(0.93f, 0.95f, 0.97f, 1.0f);
+  }
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
   if (!shader_ || !shader_->isLinked()) return;
 

@@ -30,6 +30,7 @@ compile_commands.json
 
 # Local planning notes
 steps.md
+UI.md
 
 # Generated test/benchmark/OpenMC artifacts
 *.h5

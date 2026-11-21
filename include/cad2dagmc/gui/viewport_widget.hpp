@@ -24,6 +24,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void fit_view();
   void set_wireframe(bool enabled);
   void set_xray(bool enabled);
+  void set_dark_theme(bool dark);
   void set_standard_view(float yaw_deg, float pitch_deg);
 
  protected:
@@ -45,6 +46,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   bool buffers_dirty_ = false;
   bool wireframe_ = false;
   bool xray_ = false;
+  bool dark_theme_ = false;
   QPoint last_mouse_;
 
   GLuint tri_vao_ = 0;
