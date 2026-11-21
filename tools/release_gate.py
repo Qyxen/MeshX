@@ -26,6 +26,9 @@ def main() -> int:
         ["cmake", "--preset", "release"],
         ["cmake", "--build", "--preset", "release", "-j"],
         ["ctest", "--preset", "release", "--output-on-failure"],
+        ["cmake", "--preset", "gui"],
+        ["cmake", "--build", "--preset", "gui", "-j"],
+        ["ctest", "--test-dir", "build/gui", "--output-on-failure"],
     ]
     for cmd in steps:
         rc = run(cmd)

@@ -451,7 +451,8 @@ void MainWindow::rebuild_override_chips() {
     lbl->setProperty("role", "mono");
     auto* del_btn = new QToolButton(row);
     del_btn->setText("×");
-    del_btn->setToolTip("Remove this local mesh size override");
+    del_btn->setToolTip(tr("Remove this local mesh size override"));
+    del_btn->setAccessibleName(tr("Remove this local mesh size override"));
     connect(del_btn, &QToolButton::clicked, this,
             [this, clear_cmd] { execute_command(clear_cmd, false); });
     h->addWidget(lbl, 1);

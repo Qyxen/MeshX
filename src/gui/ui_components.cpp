@@ -4,6 +4,8 @@
 #include <QHBoxLayout>
 #include <QStyle>
 
+#include <cstring>
+
 #include "cad2dagmc/gui/design_tokens.hpp"
 
 namespace cad2dagmc::gui {
@@ -14,7 +16,13 @@ Badge::Badge(const QString& text, const char* role, QWidget* parent)
 }
 
 void Badge::set_status(const QString& text, const char* role) {
-  setText(text);
+  QString prefix;
+  if (std::strcmp(role, "pass") == 0) prefix = "✓ ";
+  else if (std::strcmp(role, "warn") == 0) prefix = "⚠ ";
+  else if (std::strcmp(role, "error") == 0) prefix = "✕ ";
+  else if (std::strcmp(role, "info") == 0) prefix = "● ";
+  const QString full = (!prefix.isEmpty() && !text.startsWith(prefix.trimmed())) ? (prefix + text) : text;
+  setText(full);
   setProperty("role", role);
   style()->unpolish(this);
   style()->polish(this);
@@ -67,7 +75,8 @@ DockTitleBar::DockTitleBar(const QString& title, QDockWidget* dock)
 
   auto* btn_hide = new QToolButton(this);
   btn_hide->setText("×");
-  btn_hide->setToolTip("Hide panel");
+  btn_hide->setToolTip(tr("Hide panel"));
+  btn_hide->setAccessibleName(tr("Hide panel"));
   btn_hide->setFixedSize(20, 20);
   connect(btn_hide, &QToolButton::clicked, dock, &QDockWidget::close);
   lay->addWidget(btn_hide);

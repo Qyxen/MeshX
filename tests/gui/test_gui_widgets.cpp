@@ -86,7 +86,7 @@ void test_theme_and_icons() {
   }
 
   Badge badge("Watertight", "pass");
-  GUI_REQUIRE(badge.text() == "Watertight");
+  GUI_REQUIRE(badge.text().contains("Watertight"));
   SegmentedControl seg({"A", "B", "C"});
   seg.set_current_index(2);
   GUI_REQUIRE(seg.current_index() == 2);
@@ -276,12 +276,24 @@ void test_main_window_smoke() {
   GUI_REQUIRE(win.snapshot().has_facets);
   GUI_REQUIRE(win.snapshot().volumes.size() == 1);
 
-  // Move camera, assign material, verify camera does NOT reset (GUI-0.5)
+  // Move camera, assign material, verify camera does NOT reset (GUI-0.5) + Undo/Redo (GUI-6.1)
   win.viewport()->focus_point(Vec3{5.0, 5.0, 5.0});
   const Vec3 cam_before = win.viewport()->camera_target();
   win.execute_command("material * steel", false);
   GUI_REQUIRE(win.snapshot().volumes[0].material == "steel");
   GUI_REQUIRE(length(win.viewport()->camera_target() - cam_before) < 1e-6);
+  GUI_REQUIRE(win.undo_stack()->canUndo());
+  win.undo_stack()->undo();
+  GUI_REQUIRE(win.snapshot().volumes[0].material != "steel");
+  win.undo_stack()->redo();
+  GUI_REQUIRE(win.snapshot().volumes[0].material == "steel");
+
+  // GUI-6.2: accessibility walk — every non-internal icon-only QToolButton has accessibleName/text/toolTip
+  for (auto* btn : win.findChildren<QToolButton*>()) {
+    if (btn->objectName().startsWith("qt_")) continue;
+    GUI_REQUIRE(!btn->text().isEmpty() || !btn->accessibleName().isEmpty() ||
+                !btn->toolTip().isEmpty());
+  }
 
   // Verify + Export .h5m via MainWindow command pipeline
   win.execute_command("verify 100", false);

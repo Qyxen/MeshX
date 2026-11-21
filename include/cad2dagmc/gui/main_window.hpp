@@ -17,6 +17,7 @@
 #include <QTabWidget>
 #include <QToolButton>
 #include <QTreeView>
+#include <QUndoStack>
 #include <QVBoxLayout>
 
 #include <array>
@@ -60,6 +61,10 @@ class MainWindow : public QMainWindow {
   ProjectTreeModel* tree_model() const { return tree_model_; }
   ProjectTreeFilterProxy* tree_proxy() const { return tree_proxy_; }
   PropertiesPanel* properties_panel() const { return props_panel_; }
+  QUndoStack* undo_stack() { return &undo_stack_; }
+  void push_metadata_undo(const QString& text,
+                          std::function<void()> undo_fn,
+                          std::function<void()> redo_fn);
 
  protected:
   void closeEvent(QCloseEvent* event) override;
@@ -118,6 +123,7 @@ class MainWindow : public QMainWindow {
 
   api::Project project_;
   AppState app_state_;
+  QUndoStack undo_stack_;
   PipelineSettings settings_;
   PipelineState pipeline_state_;
   ProjectSnapshot snapshot_;

@@ -6,6 +6,7 @@
 #include <QSettings>
 #include <QStatusBar>
 #include <QToolBar>
+#include <QUndoCommand>
 #include <QWidget>
 
 #include "cad2dagmc/gui/command_exec.hpp"
@@ -143,6 +144,13 @@ void MainWindow::setup_menus_and_toolbar() {
   file_menu->addAction("Quit", QKeySequence::Quit, this, &QWidget::close);
 
   QMenu* edit_menu = menuBar()->addMenu("&Edit");
+  QAction* act_undo = undo_stack_.createUndoAction(this, tr("Undo"));
+  act_undo->setShortcut(QKeySequence::Undo);
+  QAction* act_redo = undo_stack_.createRedoAction(this, tr("Redo"));
+  act_redo->setShortcut(QKeySequence::Redo);
+  edit_menu->addAction(act_undo);
+  edit_menu->addAction(act_redo);
+  edit_menu->addSeparator();
   edit_menu->addAction("Select All Volumes", QKeySequence("Ctrl+A"), this, [this] {
     std::set<std::uint32_t> all;
     for (const auto& v : snapshot_.volumes) all.insert(v.id);
@@ -373,6 +381,31 @@ void MainWindow::update_status_badges() {
 }
 
 void MainWindow::mark_dirty(bool dirty) { setWindowModified(dirty); }
+
+namespace {
+class LambdaUndoCommand : public QUndoCommand {
+ public:
+  LambdaUndoCommand(const QString& text,
+                    std::function<void()> undo_fn,
+                    std::function<void()> redo_fn)
+      : QUndoCommand(text), undo_fn_(std::move(undo_fn)), redo_fn_(std::move(redo_fn)) {}
+  void undo() override { if (undo_fn_) undo_fn_(); }
+  void redo() override {
+    if (first_) { first_ = false; return; }
+    if (redo_fn_) redo_fn_();
+  }
+ private:
+  std::function<void()> undo_fn_;
+  std::function<void()> redo_fn_;
+  bool first_ = true;
+};
+}  // namespace
+
+void MainWindow::push_metadata_undo(const QString& text,
+                                    std::function<void()> undo_fn,
+                                    std::function<void()> redo_fn) {
+  undo_stack_.push(new LambdaUndoCommand(text, std::move(undo_fn), std::move(redo_fn)));
+}
 
 void MainWindow::apply_theme(ThemeMode mode) {
   theme_ = mode;

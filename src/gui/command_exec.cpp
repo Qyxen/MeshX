@@ -215,11 +215,31 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     return;
   }
   if (cmd == "material") {
+    std::map<std::uint32_t, std::string> before;
+    for (const auto& v : snapshot_.volumes) before[v.id] = v.material;
+    auto record_mat_undo = [&](const QString& label) {
+      std::map<std::uint32_t, std::string> after;
+      for (const auto& v : snapshot_.volumes) after[v.id] = v.material;
+      if (before == after) return;
+      push_metadata_undo(
+          label,
+          [this, before] {
+            for (const auto& [id, m] : before) project_.assign_material({id}, m, true);
+            on_settings_changed(pipeline_state_, StepId::Materials);
+            refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+          },
+          [this, after] {
+            for (const auto& [id, m] : after) project_.assign_material({id}, m, true);
+            on_settings_changed(pipeline_state_, StepId::Materials);
+            refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+          });
+    };
     if (toks.size() >= 4 && toks[1].toLower() == "id") {
       const std::uint32_t vid = toks[2].toUInt();
       const std::size_t n = project_.assign_material({vid}, toks[3].toStdString(), true);
       on_settings_changed(pipeline_state_, StepId::Materials);
       mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+      record_mat_undo(tr("Assign Material"));
       finish_sync(n > 0, QString("Assigned '%1' to volume #%2.").arg(toks[3]).arg(vid));
       return;
     }
@@ -228,6 +248,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
           toks[1].toStdString(), toks[2].toStdString(), true);
       on_settings_changed(pipeline_state_, StepId::Materials);
       mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+      record_mat_undo(tr("Assign Material by Glob"));
       finish_sync(true, QString("Assigned '%1' to %2 volume(s).").arg(toks[2]).arg(n));
       return;
     }
@@ -323,31 +344,25 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     if (toks.size() >= 2 && toks[1].toLower() == "clear") {
       project_.clear_mesh_size_overrides();
       on_settings_changed(pipeline_state_, StepId::Facet);
-      mark_dirty();
-      refresh_snapshot();
+      mark_dirty(); refresh_snapshot();
       finish_sync(true, "Cleared all local mesh size overrides.");
       return;
     }
     if (toks.size() >= 5 && (toks[1].toLower() == "vol" || toks[1].toLower() == "surf")) {
       const std::uint32_t id = toks[2].toUInt();
-      const double mn = toks[3].toDouble();
-      const double mx = toks[4].toDouble();
+      const double mn = toks[3].toDouble(), mx = toks[4].toDouble();
       if (toks[1].toLower() == "vol") project_.set_volume_mesh_size(id, mn, mx);
       else project_.set_surface_mesh_size(id, mn, mx);
       on_settings_changed(pipeline_state_, StepId::Facet);
-      mark_dirty();
-      refresh_snapshot();
+      mark_dirty(); refresh_snapshot();
       finish_sync(true, QString("Set local mesh size on %1 #%2 (min=%3, max=%4).")
                             .arg(toks[1]).arg(id).arg(mn).arg(mx));
       return;
     }
     if (toks.size() >= 3) {
-      settings_.min_size = toks[1].toDouble();
-      settings_.max_size = toks[2].toDouble();
-      sync_widgets_from_settings();
-      on_settings_changed(pipeline_state_, StepId::Facet);
-      refresh_pipeline_cards();
-      mark_dirty();
+      settings_.min_size = toks[1].toDouble(); settings_.max_size = toks[2].toDouble();
+      sync_widgets_from_settings(); on_settings_changed(pipeline_state_, StepId::Facet);
+      refresh_pipeline_cards(); mark_dirty();
       finish_sync(true, QString("Set global mesh size (min=%1, max=%2).")
                             .arg(settings_.min_size).arg(settings_.max_size));
       return;
@@ -363,14 +378,10 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     if (toks.size() >= 4) settings_.min_size = toks[3].toDouble();
     if (toks.size() >= 5) settings_.max_size = toks[4].toDouble();
     sync_widgets_from_settings();
-    const double defl = settings_.deflection;
-    const double ang = settings_.angular_deg;
-    const double mn = settings_.min_size;
-    const double mx = settings_.max_size;
-    on_step_started(pipeline_state_, StepId::Facet);
-    refresh_pipeline_cards();
-    auto timer = std::make_shared<QElapsedTimer>();
-    timer->start();
+    const double defl = settings_.deflection, ang = settings_.angular_deg;
+    const double mn = settings_.min_size, mx = settings_.max_size;
+    on_step_started(pipeline_state_, StepId::Facet); refresh_pipeline_cards();
+    auto timer = std::make_shared<QElapsedTimer>(); timer->start();
     run_async_task(
         is_prev ? "Generating 3D preview mesh..." : "Faceting geometry...",
         [this, defl, ang, mn, mx](ProgressSink sink, CancelToken cancel) -> Status {
@@ -385,16 +396,13 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
             return;
           }
           on_step_finished(pipeline_state_, StepId::Facet, true, secs,
-                           std::to_string(snapshot_.triangle_count) +
-                               (is_prev ? " tris (preview)" : " triangles"),
-                           /*warning=*/false, /*is_preview=*/is_prev);
-          mark_dirty();
-          refresh_viewport(/*fit_camera=*/is_prev);
-          command_dock_->log_info(QString("Faceting complete (%1 triangles).")
-                                      .arg(snapshot_.triangle_count));
+                           std::to_string(snapshot_.triangle_count) + (is_prev ? " tris (preview)" : " triangles"),
+                           false, is_prev);
+          mark_dirty(); refresh_viewport(is_prev);
+          command_dock_->log_info(QString("Faceting complete (%1 triangles).").arg(snapshot_.triangle_count));
           if (!from_console) command_dock_->echo_command(trimmed, true);
         },
-        /*cancellable=*/true, /*determinate=*/true);
+        true, true);
     return;
   }
   if (cmd == "verify") {
@@ -440,17 +448,14 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
           on_step_finished(pipeline_state_, StepId::Verify, true, secs,
                            summary_holder->watertight ? "Watertight: YES" : "Issues found",
                            /*warning=*/!summary_holder->watertight);
-          update_status_badges();
-          refresh_volume_tree();
-          refresh_viewport(/*fit_camera=*/false);
+          update_status_badges(); refresh_volume_tree(); refresh_viewport(false);
           command_dock_->set_verify_summary(*summary_holder, snapshot_.volumes);
           command_dock_->log_info(QString::fromStdString(summary_holder->text_report));
           if (cmd_dock_) cmd_dock_->show();
           if (toast_) {
-            toast_->show_message(
-                summary_holder->watertight ? "Verification passed: Watertight"
-                                           : "Verification found issues — check Diagnostics",
-                !summary_holder->watertight);
+            toast_->show_message(summary_holder->watertight ? "Verification passed: Watertight"
+                                                            : "Verification found issues — check Diagnostics",
+                                 !summary_holder->watertight);
           }
           if (!from_console) command_dock_->echo_command(trimmed, true);
         });
@@ -459,15 +464,11 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   if (cmd == "export") {
     if (toks.size() < 2) { finish_sync(false, "Usage: export <path.h5m>"); return; }
     const QString path = toks[1];
-    on_step_started(pipeline_state_, StepId::Export);
-    refresh_pipeline_cards();
-    auto timer = std::make_shared<QElapsedTimer>();
-    timer->start();
+    on_step_started(pipeline_state_, StepId::Export); refresh_pipeline_cards();
+    auto timer = std::make_shared<QElapsedTimer>(); timer->start();
     run_async_task(
         "Exporting " + path + "...",
-        [this, p = path.toStdString()](ProgressSink, CancelToken) -> Status {
-          return project_.export_dagmc(p);
-        },
+        [this, p = path.toStdString()](ProgressSink, CancelToken) -> Status { return project_.export_dagmc(p); },
         [this, trimmed, from_console, path, timer](bool ok, const QString& err) {
           const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
           if (!ok) {
@@ -484,10 +485,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
         });
     return;
   }
-  if (cmd == "run_all") {
-    enqueue_commands({"heal", "imprint", "facet", "verify"});
-    return;
-  }
+  if (cmd == "run_all") { enqueue_commands({"heal", "imprint", "facet", "verify"}); return; }
 
   finish_sync(false, "Unknown command: '" + cmd + "'. Type 'help' for available commands.");
 }
