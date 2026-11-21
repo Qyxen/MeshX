@@ -265,6 +265,7 @@ void test_main_window_smoke() {
   // GUI-1.7: verify offscreen Light and Dark theme rendering via QWidget::grab()
   win.execute_command("theme light", false);
   GUI_REQUIRE(!QApplication::font().bold());
+  GUI_REQUIRE(QApplication::font().pointSizeF() <= 9.0);
   const QPixmap grab_light = win.grab();
   GUI_REQUIRE(!grab_light.isNull() && grab_light.width() >= 1100);
   win.execute_command("theme dark", false);

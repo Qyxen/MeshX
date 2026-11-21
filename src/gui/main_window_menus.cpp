@@ -67,20 +67,19 @@ void MainWindow::setup_menus_and_toolbar() {
   act_theme_ = make_act("Dark Mode", "", "Switch between Light and Dark themes");
   connect(act_theme_, &QAction::triggered, this, &MainWindow::on_toggle_theme);
 
-  // Clean TextBesideIcon main toolbar matching main branch aesthetic
+  // Icon-only main toolbar with modern colorful vector icons + rich hover tooltips
   QToolBar* tb = addToolBar("Main");
   tb->setObjectName("MainToolBar");
   tb->setMovable(false);
   tb->setFloatable(false);
-  tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-  tb->setIconSize(QSize(18, 18));
+  tb->setToolButtonStyle(Qt::ToolButtonIconOnly);
+  tb->setIconSize(QSize(22, 22));
 
   tb->addAction(act_import_);
   tb->addAction(act_open_proj_);
   tb->addAction(act_save_proj_);
   tb->addSeparator();
   tb->addAction(act_run_);
-  if (auto* b = tb->widgetForAction(act_run_)) b->setProperty("primary", true);
   tb->addAction(act_verify_);
   tb->addAction(act_export_);
   tb->addSeparator();
@@ -89,18 +88,15 @@ void MainWindow::setup_menus_and_toolbar() {
   tb->addAction(act_xray_);
   tb->addSeparator();
 
-  auto* pick_lbl = new QLabel("Pick:", tb);
-  pick_lbl->setProperty("role", "muted");
-  tb->addWidget(pick_lbl);
-
   pick_group_ = new QButtonGroup(this);
   pick_group_->setExclusive(true);
   auto make_pick_btn = [&](const QString& text, const QString& tip, int id) {
     auto* b = new QToolButton(tb);
-    b->setText(text);
+    b->setAccessibleName(text);
     b->setToolTip(tip);
     b->setCheckable(true);
-    b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    b->setIconSize(QSize(22, 22));
+    b->setToolButtonStyle(Qt::ToolButtonIconOnly);
     pick_group_->addButton(b, id);
     tb->addWidget(b);
     return b;
@@ -228,23 +224,22 @@ void MainWindow::setup_menus_and_toolbar() {
 
 void MainWindow::refresh_icons() {
   const QColor col = icon_color_for_theme(theme_);
-  const QColor on_acc(active_tokens().text_on_accent);
   setWindowIcon(make_icon(IconId::AppLogo, col, 32));
-  act_import_->setIcon(make_icon(IconId::Import, col));
-  act_open_proj_->setIcon(make_icon(IconId::Open, col));
-  act_save_proj_->setIcon(make_icon(IconId::Save, col));
-  act_save_proj_as_->setIcon(make_icon(IconId::Save, col));
-  act_run_->setIcon(make_icon(IconId::RunAll, on_acc));
-  act_verify_->setIcon(make_icon(IconId::Verify, col));
-  act_export_->setIcon(make_icon(IconId::Export, col));
-  act_fit_->setIcon(make_icon(IconId::FitView, col));
-  act_wire_->setIcon(make_icon(IconId::Wireframe, col));
-  act_xray_->setIcon(make_icon(IconId::XRay, col));
-  act_theme_->setIcon(make_icon(IconId::ThemeToggle, col));
-  act_cancel_->setIcon(make_icon(IconId::Cancel, col));
-  if (btn_pick_vol_) btn_pick_vol_->setIcon(make_icon(IconId::PickVolume, col));
-  if (btn_pick_surf_) btn_pick_surf_->setIcon(make_icon(IconId::PickSurface, col));
-  if (btn_pick_meas_) btn_pick_meas_->setIcon(make_icon(IconId::Measure, col));
+  act_import_->setIcon(make_icon(IconId::Import, col, 22));
+  act_open_proj_->setIcon(make_icon(IconId::Open, col, 22));
+  act_save_proj_->setIcon(make_icon(IconId::Save, col, 22));
+  act_save_proj_as_->setIcon(make_icon(IconId::Save, col, 22));
+  act_run_->setIcon(make_icon(IconId::RunAll, col, 22));
+  act_verify_->setIcon(make_icon(IconId::Verify, col, 22));
+  act_export_->setIcon(make_icon(IconId::Export, col, 22));
+  act_fit_->setIcon(make_icon(IconId::FitView, col, 22));
+  act_wire_->setIcon(make_icon(IconId::Wireframe, col, 22));
+  act_xray_->setIcon(make_icon(IconId::XRay, col, 22));
+  act_theme_->setIcon(make_icon(IconId::ThemeToggle, col, 22));
+  act_cancel_->setIcon(make_icon(IconId::Cancel, col, 22));
+  if (btn_pick_vol_) btn_pick_vol_->setIcon(make_icon(IconId::PickVolume, col, 22));
+  if (btn_pick_surf_) btn_pick_surf_->setIcon(make_icon(IconId::PickSurface, col, 22));
+  if (btn_pick_meas_) btn_pick_meas_->setIcon(make_icon(IconId::Measure, col, 22));
   if (cancel_btn_) cancel_btn_->setIcon(make_icon(IconId::Cancel, col, 16));
 }
 

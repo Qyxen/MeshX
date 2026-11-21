@@ -104,7 +104,7 @@ void ViewportHud::set_dark_theme(bool dark) {
   const Tokens& t = tokens_for(dark ? ThemeMode::Dark : ThemeMode::Light);
   setStyleSheet(QString("QFrame#ViewportHud { background-color: %1;"
                         " border: 1px solid %2; border-radius: 9px; }")
-                    .arg(t.bg_surface, t.border_subtle));
+                    .arg(t.bg_surface, t.border_strong));
 }
 
 void ViewportHud::set_render_index(int idx) { render_seg_->set_current_index(idx); }
@@ -220,7 +220,7 @@ WelcomeOverlay::WelcomeOverlay(QWidget* parent) : QFrame(parent) {
   lay->setSpacing(10);
 
   auto* title = new QLabel("cad2dagmc — 3D Workspace", this);
-  title->setStyleSheet("font-size: 11pt; font-weight: normal;");
+  title->setStyleSheet("font-size: 10pt; font-weight: normal;");
   title->setAlignment(Qt::AlignCenter);
 
   auto* sub = new QLabel(
@@ -261,7 +261,7 @@ void WelcomeOverlay::set_dark_theme(bool dark) {
   const Tokens& t = tokens_for(dark ? ThemeMode::Dark : ThemeMode::Light);
   setStyleSheet(QString("QFrame#ViewportHud { background-color: %1;"
                         " border: 1px solid %2; border-radius: 12px; }")
-                    .arg(t.bg_surface, t.border_subtle));
+                    .arg(t.bg_surface, t.border_strong));
 }
 
 void WelcomeOverlay::refresh_recent_files() {

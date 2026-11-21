@@ -31,8 +31,8 @@ const Tokens& light_tokens() {
       "#E5EBF3",  // bg_hover
       "#D8E1EE",  // bg_pressed
       "#F8FAFC",  // alt_row
-      "#D0D9E6",  // border_subtle
-      "#94A3B8",  // border_strong
+      "#B4C2D4",  // border_subtle (crisp, well-defined panel/input lines)
+      "#7C8EA6",  // border_strong (clear structural borders & dividers)
       "#2563EB",  // focus_ring
       "#0F172A",  // text_primary   (17.9:1 on bg_surface)
       "#475569",  // text_muted     (7.5:1 on bg_surface, 6.4:1 on bg_base)
@@ -56,10 +56,10 @@ const Tokens& light_tokens() {
       QColor(22, 163, 74),
       QColor(37, 99, 235),
       QColor(100, 116, 139),
-      Rgb{0.902f, 0.925f, 0.957f},  // viewport_bottom (clean light studio gradient)
-      Rgb{0.969f, 0.976f, 0.988f},  // viewport_top
-      Rgb{0.80f, 0.84f, 0.90f},
-      Rgb{0.66f, 0.72f, 0.80f},
+      Rgb{0.855f, 0.922f, 0.988f},  // viewport_bottom (luminous ice-sky horizon)
+      Rgb{0.345f, 0.576f, 0.878f},  // viewport_top (rich CAD cerulean sky gradient)
+      Rgb{0.70f, 0.80f, 0.91f},
+      Rgb{0.44f, 0.58f, 0.76f},
       Rgb{0.18f, 0.22f, 0.28f},
   };
   return kLight;
@@ -73,8 +73,8 @@ const Tokens& dark_tokens() {
       "#2E3546",  // bg_hover
       "#384056",  // bg_pressed
       "#202532",  // alt_row
-      "#323A4C",  // border_subtle
-      "#64748B",  // border_strong
+      "#38465E",  // border_subtle
+      "#637694",  // border_strong
       "#60A5FA",  // focus_ring
       "#F1F5F9",  // text_primary   (14.5:1 on bg_surface)
       "#94A3B8",  // text_muted     (5.9:1 on bg_surface, 6.7:1 on bg_base)
@@ -98,10 +98,10 @@ const Tokens& dark_tokens() {
       QColor(74, 222, 128),
       QColor(96, 165, 250),
       QColor(148, 163, 184),
-      Rgb{0.086f, 0.098f, 0.118f},
-      Rgb{0.129f, 0.153f, 0.200f},
-      Rgb{0.22f, 0.25f, 0.31f},
-      Rgb{0.34f, 0.38f, 0.46f},
+      Rgb{0.141f, 0.220f, 0.361f},  // viewport_bottom (colorful twilight slate-indigo)
+      Rgb{0.047f, 0.090f, 0.220f},  // viewport_top (deep cobalt night sky)
+      Rgb{0.23f, 0.30f, 0.42f},
+      Rgb{0.36f, 0.46f, 0.60f},
       Rgb{0.10f, 0.12f, 0.16f},
   };
   return kDark;

@@ -116,7 +116,7 @@ void draw_xyz_triad_and_scale(QPainter& p,
   p.drawEllipse(origin, 38.0, 38.0);
 
   QFont f = p.font();
-  f.setPointSizeF(7.5);
+  f.setPointSizeF(7.0);
   f.setBold(false);
   p.setFont(f);
 
@@ -197,7 +197,7 @@ void draw_measure_overlay(QPainter& p, const OverlayStats& st, const Tokens& tok
 
   const QPointF mid = (st.measure_screen_a + st.measure_screen_b) * 0.5;
   QFont f = p.font();
-  f.setPointSizeF(8.0);
+  f.setPointSizeF(7.5);
   f.setBold(false);
   p.setFont(f);
   const QFontMetrics fm(f);
@@ -222,7 +222,7 @@ void draw_stats_pill(QPainter& p,
   }
 
   QFont f = p.font();
-  f.setPointSizeF(8.0);
+  f.setPointSizeF(7.5);
   f.setBold(false);
   p.setFont(f);
   const QFontMetrics fm(f);
@@ -262,7 +262,7 @@ void paint_viewport_overlays(QPainter& p,
   // Hover tooltip badge (GUI-4.9)
   if (!stats.hover_tooltip.isEmpty()) {
     QFont f = p.font();
-    f.setPointSize(8);
+    f.setPointSizeF(7.5);
     f.setBold(false);
     p.setFont(f);
     const QFontMetrics fm(f);
