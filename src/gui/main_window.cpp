@@ -312,7 +312,8 @@ void MainWindow::refresh_volume_tree() {
 
 void MainWindow::refresh_viewport() {
   if (project_.has_facets()) {
-    viewport_->set_mesh(project_.mesh_buffer());
+    viewport_->set_scene(project_.mesh_buffer(), project_.volumes(),
+                         project_.surfaces());
   }
 }
 

@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include "cad2dagmc/gui/viewport_scene.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+
+#include "cad2dagmc/core/predicates.hpp"
+
+namespace cad2dagmc::gui {
+namespace {
+
+Rgb palette_color(std::size_t idx) {
+  static constexpr std::array<Rgb, 10> kPalette = {{
+      {0.27f, 0.54f, 0.82f},
+      {0.86f, 0.52f, 0.24f},
+      {0.31f, 0.70f, 0.46f},
+      {0.78f, 0.36f, 0.42f},
+      {0.58f, 0.45f, 0.80f},
+      {0.82f, 0.72f, 0.28f},
+      {0.24f, 0.71f, 0.73f},
+      {0.74f, 0.48f, 0.66f},
+      {0.46f, 0.65f, 0.34f},
+      {0.42f, 0.53f, 0.76f},
+  }};
+  return kPalette[idx % kPalette.size()];
+}
+
+void push_line_vert(std::vector<float>& buf, const Vec3& p, const Rgb& c) {
+  buf.push_back(static_cast<float>(p.x));
+  buf.push_back(static_cast<float>(p.y));
+  buf.push_back(static_cast<float>(p.z));
+  buf.push_back(0.0f);
+  buf.push_back(0.0f);
+  buf.push_back(1.0f);
+  buf.push_back(c.r);
+  buf.push_back(c.g);
+  buf.push_back(c.b);
+}
+
+Rgb resolve_color(ColorByMode mode,
+                  std::uint32_t vol_id,
+                  std::uint32_t surf_id,
+                  bool has_open_edges,
+                  const std::map<std::uint32_t, std::string>& vol_materials,
+                  const std::map<std::uint32_t, std::string>& surf_bcs) {
+  switch (mode) {
+    case ColorByMode::Volume:
+      return palette_color(vol_id);
+    case ColorByMode::Material: {
+      auto it = vol_materials.find(vol_id);
+      if (it == vol_materials.end() || it->second.empty()) {
+        return Rgb{0.62f, 0.65f, 0.70f};
+      }
+      return palette_color(std::hash<std::string>{}(it->second));
+    }
+    case ColorByMode::Status:
+      return has_open_edges ? Rgb{0.88f, 0.30f, 0.30f} : Rgb{0.06f, 0.72f, 0.50f};
+    case ColorByMode::BoundaryCondition: {
+      auto it = surf_bcs.find(surf_id);
+      if (it == surf_bcs.end() || it->second.empty()) return Rgb{0.72f, 0.76f, 0.82f};
+      if (it->second == "reflecting") return Rgb{0.03f, 0.57f, 0.70f};
+      if (it->second == "vacuum") return Rgb{0.55f, 0.36f, 0.96f};
+      if (it->second == "white") return Rgb{0.96f, 0.62f, 0.04f};
+      return Rgb{0.15f, 0.68f, 0.55f};
+    }
+  }
+  return palette_color(vol_id);
+}
+
+}  // namespace
+
+const char* backdrop_vertex_shader() {
+  return R"(
+#version 330 core
+out float v_t;
+void main() {
+  vec2 pos[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+  vec2 p = pos[gl_VertexID];
+  v_t = clamp(p.y * 0.5 + 0.5, 0.0, 1.0);
+  gl_Position = vec4(p, 0.999, 1.0);
+}
+)";
+}
+
+const char* backdrop_fragment_shader() {
+  return R"(
+#version 330 core
+in float v_t;
+uniform vec3 u_bottom;
+uniform vec3 u_top;
+out vec4 frag_color;
+void main() {
+  frag_color = vec4(mix(u_bottom, u_top, v_t), 1.0);
+}
+)";
+}
+
+const char* scene_vertex_shader() {
+  return R"(
+#version 330 core
+layout(location = 0) in vec3 a_pos;
+layout(location = 1) in vec3 a_norm;
+layout(location = 2) in vec3 a_col;
+uniform mat4 u_mvp;
+uniform int u_clip_enabled;
+uniform vec4 u_clip_plane;
+out vec3 v_pos;
+out vec3 v_norm;
+out vec3 v_col;
+void main() {
+  v_pos = a_pos;
+  v_norm = a_norm;
+  v_col = a_col;
+  gl_ClipDistance[0] = (u_clip_enabled != 0) ? dot(vec4(a_pos, 1.0), u_clip_plane) : 1.0;
+  gl_Position = u_mvp * vec4(a_pos, 1.0);
+}
+)";
+}
+
+const char* scene_fragment_shader() {
+  return R"(
+#version 330 core
+in vec3 v_pos;
+in vec3 v_norm;
+in vec3 v_col;
+uniform vec3 u_eye;
+uniform float u_alpha;
+uniform int u_unlit;
+uniform int u_use_override;
+uniform vec3 u_override_col;
+out vec4 frag_color;
+void main() {
+  if (u_use_override != 0) {
+    frag_color = vec4(u_override_col, u_alpha);
+    return;
+  }
+  if (u_unlit != 0) {
+    frag_color = vec4(v_col, u_alpha);
+    return;
+  }
+  vec3 n = normalize(v_norm);
+  vec3 v = normalize(u_eye - v_pos);
+  if (dot(n, v) < 0.0) n = -n;
+  vec3 key_dir  = normalize(vec3(0.55, 0.45, 0.70));
+  vec3 fill_dir = normalize(vec3(-0.65, -0.35, 0.40));
+  vec3 rim_dir  = normalize(vec3(-0.20, 0.80, -0.45));
+  float hemi = 0.24 + 0.08 * (0.5 + 0.5 * n.z);
+  float key  = 0.52 * max(dot(n, key_dir), 0.0);
+  float fill = 0.22 * max(dot(n, fill_dir), 0.0);
+  float rim  = 0.14 * pow(1.0 - max(dot(n, v), 0.0), 2.5) * max(dot(n, rim_dir) * 0.5 + 0.5, 0.0);
+  vec3 h = normalize(key_dir + v);
+  float spec = 0.12 * pow(max(dot(n, h), 0.0), 28.0);
+  vec3 lit = v_col * (hemi + key + fill) + vec3(rim + spec);
+  frag_color = vec4(clamp(lit, 0.0, 1.0), u_alpha);
+}
+)";
+}
+
+ViewportVertexBuffers build_scene_buffers(
+    const api::MeshBuffer& mesh,
+    ColorByMode color_by,
+    const std::map<std::uint32_t, std::string>& vol_materials,
+    const std::map<std::uint32_t, std::string>& surf_bcs) {
+  ViewportVertexBuffers out;
+  out.triangles.reserve(mesh.triangles.size() * 27);
+  const bool has_open = !mesh.open_edges.empty();
+
+  for (std::size_t i = 0; i < mesh.triangles.size(); ++i) {
+    const auto& t = mesh.triangles[i];
+    const Vec3& a = mesh.nodes[t[0]];
+    const Vec3& b = mesh.nodes[t[1]];
+    const Vec3& c = mesh.nodes[t[2]];
+    out.bbox.expand(a);
+    out.bbox.expand(b);
+    out.bbox.expand(c);
+
+    const Vec3 n = triangle_normal(a, b, c);
+    const std::uint32_t vid =
+        (i < mesh.tri_volume_ids.size()) ? mesh.tri_volume_ids[i] : 0;
+    const std::uint32_t sid =
+        (i < mesh.tri_surface_ids.size()) ? mesh.tri_surface_ids[i] : 0;
+    const Rgb col = resolve_color(color_by, vid, sid, has_open, vol_materials, surf_bcs);
+    for (const Vec3& p : {a, b, c}) {
+      out.triangles.push_back(static_cast<float>(p.x));
+      out.triangles.push_back(static_cast<float>(p.y));
+      out.triangles.push_back(static_cast<float>(p.z));
+      out.triangles.push_back(static_cast<float>(n.x));
+      out.triangles.push_back(static_cast<float>(n.y));
+      out.triangles.push_back(static_cast<float>(n.z));
+      out.triangles.push_back(col.r);
+      out.triangles.push_back(col.g);
+      out.triangles.push_back(col.b);
+    }
+  }
+
+  for (const auto& [p0, p1] : mesh.open_edges) {
+    push_line_vert(out.open_edges, p0, Rgb{0.95f, 0.12f, 0.12f});
+    push_line_vert(out.open_edges, p1, Rgb{0.95f, 0.12f, 0.12f});
+  }
+  return out;
+}
+
+std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme) {
+  std::vector<float> out;
+  const Vec3 ctr = bbox.empty() ? Vec3{0, 0, 0} : bbox.center();
+  const double diag = bbox.empty() ? 20.0 : std::max(1.0, bbox.diagonal());
+  const double z = bbox.empty() ? 0.0 : (bbox.lo.z - diag * 0.005);
+  const double half = std::pow(10.0, std::floor(std::log10(diag))) * 2.0;
+  const int steps = 10;
+  const double step = (2.0 * half) / steps;
+
+  const Rgb minor_col = dark_theme ? Rgb{0.22f, 0.25f, 0.31f} : Rgb{0.80f, 0.84f, 0.90f};
+  const Rgb major_col = dark_theme ? Rgb{0.34f, 0.38f, 0.46f} : Rgb{0.66f, 0.72f, 0.80f};
+
+  for (int i = -steps / 2; i <= steps / 2; ++i) {
+    const Rgb c = (i == 0) ? major_col : minor_col;
+    const double off = i * step;
+    push_line_vert(out, {ctr.x - half, ctr.y + off, z}, c);
+    push_line_vert(out, {ctr.x + half, ctr.y + off, z}, c);
+    push_line_vert(out, {ctr.x + off, ctr.y - half, z}, c);
+    push_line_vert(out, {ctr.x + off, ctr.y + half, z}, c);
+  }
+  return out;
+}
+
+}  // namespace cad2dagmc::gui

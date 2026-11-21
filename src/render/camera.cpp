@@ -74,6 +74,19 @@ std::array<float, 16> OrbitCamera::projection_matrix(float aspect) const {
   const float a = std::max(0.1f, aspect);
   const float near_p = std::max(1e-4f, distance_ * 0.005f);
   const float far_p = std::max(100.0f, distance_ * 20.0f);
+  if (orthographic_) {
+    const float half_h = distance_ * std::tan(fov_deg_ * 0.5f * kDegToRad);
+    const float half_w = half_h * a;
+    const float ortho_far = std::max(100.0f, distance_ * 20.0f);
+    const float ortho_near = -ortho_far;
+    const float fn = 1.0f / (ortho_far - ortho_near);
+    return {
+        1.0f / half_w, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f / half_h, 0.0f, 0.0f,
+        0.0f, 0.0f, -2.0f * fn, 0.0f,
+        0.0f, 0.0f, -(ortho_far + ortho_near) * fn, 1.0f,
+    };
+  }
   const float f = 1.0f / std::tan(fov_deg_ * 0.5f * kDegToRad);
   const float nf = 1.0f / (near_p - far_p);
   return {

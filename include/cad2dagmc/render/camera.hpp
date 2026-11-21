@@ -16,6 +16,8 @@ class OrbitCamera {
   void zoom(float wheel_steps);
 
   void set_standard_view(float yaw_deg, float pitch_deg);
+  void set_orthographic(bool ortho) { orthographic_ = ortho; }
+  bool is_orthographic() const { return orthographic_; }
 
   Vec3 eye_position() const;
   Vec3 target() const { return target_; }
@@ -30,6 +32,7 @@ class OrbitCamera {
   float yaw_rad_ = 0.785398f;    // 45 deg
   float pitch_rad_ = 0.523599f;  // 30 deg
   float fov_deg_ = 45.0f;
+  bool orthographic_ = false;
 };
 
 }  // namespace cad2dagmc::render

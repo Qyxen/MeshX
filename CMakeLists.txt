@@ -165,12 +165,18 @@ if(CAD2DAGMC_WITH_GUI)
     include/cad2dagmc/gui/pipeline_worker.hpp
     include/cad2dagmc/gui/command_dock.hpp
     include/cad2dagmc/gui/command_exec.hpp
+    include/cad2dagmc/gui/viewport_hud.hpp
+    include/cad2dagmc/gui/viewport_overlay.hpp
+    include/cad2dagmc/gui/viewport_scene.hpp
     include/cad2dagmc/gui/viewport_widget.hpp
     include/cad2dagmc/gui/main_window.hpp
     src/gui/icons.cpp
     src/gui/theme.cpp
     src/gui/command_dock.cpp
     src/gui/command_exec.cpp
+    src/gui/viewport_hud.cpp
+    src/gui/viewport_overlay.cpp
+    src/gui/viewport_scene.cpp
     src/gui/viewport_widget.cpp
     src/gui/main_window.cpp
     src/gui/main.cpp

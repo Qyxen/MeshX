@@ -74,6 +74,10 @@ QString command_help_text() {
       "  wireframe [on|off]                 Toggle wireframe rendering\n"
       "  xray [on|off]                      Toggle X-ray transparency\n"
       "  view <iso|front|back|left|right|top|bottom>  Set standard camera view\n"
+      "  colorby <volume|material|status|bc> Color mesh by volume, material, status, or BC\n"
+      "  clip <off|x|y|z> [0..1]            Toggle section/clipping plane\n"
+      "  grid <on|off>                      Toggle ground reference grid\n"
+      "  ortho <on|off>                     Toggle orthographic projection\n"
       "  theme <light|dark>                 Switch Light/Dark UI theme\n"
       "  clear                              Clear console output\n"
       "  help                               Show this command reference");
@@ -155,6 +159,45 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     finish_sync(true);
     return;
   }
+  if (cmd == "colorby") {
+    const QString m = (toks.size() >= 2) ? toks[1].toLower() : "";
+    if (m == "volume") viewport_->set_color_by(ColorByMode::Volume);
+    else if (m == "material") viewport_->set_color_by(ColorByMode::Material);
+    else if (m == "status") viewport_->set_color_by(ColorByMode::Status);
+    else if (m == "bc") viewport_->set_color_by(ColorByMode::BoundaryCondition);
+    else {
+      finish_sync(false, "Usage: colorby <volume|material|status|bc>");
+      return;
+    }
+    finish_sync(true);
+    return;
+  }
+  if (cmd == "clip") {
+    const QString ax = (toks.size() >= 2) ? toks[1].toLower() : "off";
+    const float pos = (toks.size() >= 3) ? toks[2].toFloat() : 0.5f;
+    if (ax == "off" || ax == "none") viewport_->set_clip_plane(ClipAxis::None, pos);
+    else if (ax == "x") viewport_->set_clip_plane(ClipAxis::X, pos);
+    else if (ax == "y") viewport_->set_clip_plane(ClipAxis::Y, pos);
+    else if (ax == "z") viewport_->set_clip_plane(ClipAxis::Z, pos);
+    else {
+      finish_sync(false, "Usage: clip <off|x|y|z> [0..1]");
+      return;
+    }
+    finish_sync(true);
+    return;
+  }
+  if (cmd == "grid") {
+    const bool on = (toks.size() >= 2) ? (toks[1].toLower() == "on" || toks[1] == "1") : true;
+    viewport_->set_show_grid(on);
+    finish_sync(true);
+    return;
+  }
+  if (cmd == "ortho") {
+    const bool on = (toks.size() >= 2) ? (toks[1].toLower() == "on" || toks[1] == "1") : true;
+    viewport_->set_orthographic(on);
+    finish_sync(true);
+    return;
+  }
   if (cmd == "volumes") {
     const auto vols = project_.volumes();
     QString out = QString("Volumes (%1):").arg(vols.size());
@@ -184,6 +227,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       const std::uint32_t vid = toks[2].toUInt();
       const std::size_t n = project_.assign_material({vid}, toks[3].toStdString(), true);
       refresh_volume_tree();
+      refresh_viewport();
       finish_sync(n > 0, QString("Assigned '%1' to volume #%2.").arg(toks[3]).arg(vid));
       return;
     }
@@ -191,6 +235,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       const std::size_t n = project_.assign_material_by_glob(
           toks[1].toStdString(), toks[2].toStdString(), true);
       refresh_volume_tree();
+      refresh_viewport();
       finish_sync(true, QString("Assigned '%1' to %2 volume(s).").arg(toks[2]).arg(n));
       return;
     }
@@ -202,6 +247,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       const Vec3 pt{toks[2].toDouble(), toks[3].toDouble(), toks[4].toDouble()};
       const Vec3 nm{toks[5].toDouble(), toks[6].toDouble(), toks[7].toDouble()};
       const std::size_t n = project_.assign_bc_by_plane(pt, nm, toks[8].toStdString());
+      refresh_viewport();
       finish_sync(true, QString("Assigned BC '%1' to %2 surface(s).").arg(toks[8]).arg(n));
       return;
     }

@@ -1,131 +1,96 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/gui/viewport_widget.hpp"
 
+#include <QKeyEvent>
 #include <QMatrix4x4>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QResizeEvent>
+#include <QVector3D>
+#include <QVector4D>
 #include <QWheelEvent>
 
-#include <array>
+#include <algorithm>
 
-#include "cad2dagmc/core/predicates.hpp"
+#include "cad2dagmc/gui/viewport_hud.hpp"
+#include "cad2dagmc/gui/viewport_overlay.hpp"
 
 namespace cad2dagmc::gui {
-namespace {
-
-constexpr const char* kVertShader = R"(
-#version 330 core
-layout(location = 0) in vec3 a_pos;
-layout(location = 1) in vec3 a_norm;
-layout(location = 2) in vec3 a_col;
-uniform mat4 u_mvp;
-out vec3 v_norm;
-out vec3 v_col;
-void main() {
-  v_norm = a_norm;
-  v_col = a_col;
-  gl_Position = u_mvp * vec4(a_pos, 1.0);
-}
-)";
-
-constexpr const char* kFragShader = R"(
-#version 330 core
-in vec3 v_norm;
-in vec3 v_col;
-uniform float u_alpha;
-uniform int u_unlit;
-out vec4 frag_color;
-void main() {
-  if (u_unlit != 0) {
-    frag_color = vec4(v_col, 1.0);
-    return;
-  }
-  vec3 n = normalize(v_norm);
-  vec3 l1 = normalize(vec3(0.6, 0.7, 0.8));
-  vec3 l2 = normalize(vec3(-0.5, -0.4, 0.6));
-  float diff = 0.25 + 0.55 * abs(dot(n, l1)) + 0.20 * abs(dot(n, l2));
-  frag_color = vec4(v_col * diff, u_alpha);
-}
-)";
-
-Rgb palette_color(std::uint32_t id) {
-  static constexpr std::array<Rgb, 8> kPalette = {{
-      {0.35f, 0.62f, 0.85f},
-      {0.90f, 0.55f, 0.25f},
-      {0.40f, 0.78f, 0.45f},
-      {0.82f, 0.38f, 0.42f},
-      {0.65f, 0.50f, 0.85f},
-      {0.85f, 0.78f, 0.32f},
-      {0.35f, 0.78f, 0.78f},
-      {0.78f, 0.55f, 0.70f},
-  }};
-  return kPalette[id % kPalette.size()];
-}
-
-}  // namespace
 
 ViewportWidget::ViewportWidget(QWidget* parent) : QOpenGLWidget(parent) {
   setMinimumSize(400, 300);
+  setFocusPolicy(Qt::StrongFocus);
+  setAutoFillBackground(false);
+
+  hud_ = new ViewportHud(this);
+  connect(hud_, &ViewportHud::render_mode_changed, this, [this](int idx) {
+    set_render_mode(static_cast<RenderMode>(idx));
+  });
+  connect(hud_, &ViewportHud::color_by_changed, this, [this](int idx) {
+    set_color_by(static_cast<ColorByMode>(idx));
+  });
+  connect(hud_, &ViewportHud::clip_changed, this, [this](int axis, float pos) {
+    set_clip_plane(static_cast<ClipAxis>(axis), pos);
+    layout_hud();
+  });
+  connect(hud_, &ViewportHud::grid_toggled, this, &ViewportWidget::set_show_grid);
+  connect(hud_, &ViewportHud::ortho_toggled, this, &ViewportWidget::set_orthographic);
 }
 
 ViewportWidget::~ViewportWidget() {
   makeCurrent();
+  if (bg_vao_) glDeleteVertexArrays(1, &bg_vao_);
   if (tri_vbo_) glDeleteBuffers(1, &tri_vbo_);
   if (tri_vao_) glDeleteVertexArrays(1, &tri_vao_);
   if (edge_vbo_) glDeleteBuffers(1, &edge_vbo_);
   if (edge_vao_) glDeleteVertexArrays(1, &edge_vao_);
+  if (grid_vbo_) glDeleteBuffers(1, &grid_vbo_);
+  if (grid_vao_) glDeleteVertexArrays(1, &grid_vao_);
   doneCurrent();
 }
 
+void ViewportWidget::layout_hud() {
+  if (!hud_) return;
+  hud_->adjustSize();
+  hud_->move(std::max(10, (width() - hud_->width()) / 2), 10);
+}
+
+void ViewportWidget::resizeEvent(QResizeEvent* event) {
+  QOpenGLWidget::resizeEvent(event);
+  layout_hud();
+}
+
 void ViewportWidget::set_mesh(const api::MeshBuffer& mesh) {
-  tri_vertex_data_.clear();
-  edge_vertex_data_.clear();
-  mesh_bbox_ = BBox{};
-
-  tri_vertex_data_.reserve(mesh.triangles.size() * 27);
-  for (std::size_t i = 0; i < mesh.triangles.size(); ++i) {
-    const auto& t = mesh.triangles[i];
-    const Vec3& a = mesh.nodes[t[0]];
-    const Vec3& b = mesh.nodes[t[1]];
-    const Vec3& c = mesh.nodes[t[2]];
-    mesh_bbox_.expand(a);
-    mesh_bbox_.expand(b);
-    mesh_bbox_.expand(c);
-
-    const Vec3 n = triangle_normal(a, b, c);
-    const std::uint32_t vid =
-        (i < mesh.tri_volume_ids.size()) ? mesh.tri_volume_ids[i] : 0;
-    const Rgb col = palette_color(vid);
-    const std::array<Vec3, 3> pts = {a, b, c};
-    for (const Vec3& p : pts) {
-      tri_vertex_data_.push_back(static_cast<float>(p.x));
-      tri_vertex_data_.push_back(static_cast<float>(p.y));
-      tri_vertex_data_.push_back(static_cast<float>(p.z));
-      tri_vertex_data_.push_back(static_cast<float>(n.x));
-      tri_vertex_data_.push_back(static_cast<float>(n.y));
-      tri_vertex_data_.push_back(static_cast<float>(n.z));
-      tri_vertex_data_.push_back(col.r);
-      tri_vertex_data_.push_back(col.g);
-      tri_vertex_data_.push_back(col.b);
-    }
-  }
-
-  for (const auto& [p0, p1] : mesh.open_edges) {
-    for (const Vec3& p : {p0, p1}) {
-      edge_vertex_data_.push_back(static_cast<float>(p.x));
-      edge_vertex_data_.push_back(static_cast<float>(p.y));
-      edge_vertex_data_.push_back(static_cast<float>(p.z));
-      edge_vertex_data_.push_back(0.0f);
-      edge_vertex_data_.push_back(0.0f);
-      edge_vertex_data_.push_back(1.0f);
-      edge_vertex_data_.push_back(1.0f);  // Bright red open edges
-      edge_vertex_data_.push_back(0.1f);
-      edge_vertex_data_.push_back(0.1f);
-    }
-  }
-
-  buffers_dirty_ = true;
+  cached_mesh_ = mesh;
+  rebuild_mesh_vertices();
   fit_view();
   update();
+}
+
+void ViewportWidget::set_scene(const api::MeshBuffer& mesh,
+                               const std::vector<api::VolumeSummary>& volumes,
+                               const std::vector<api::SurfaceSummary>& surfaces) {
+  cached_mesh_ = mesh;
+  vol_materials_.clear();
+  for (const auto& v : volumes) vol_materials_[v.id] = v.material;
+  surf_bcs_.clear();
+  for (const auto& s : surfaces) {
+    if (!s.bc.empty()) surf_bcs_[s.id] = s.bc;
+  }
+  num_volumes_ = volumes.size();
+  num_surfaces_ = surfaces.size();
+  rebuild_mesh_vertices();
+  fit_view();
+  update();
+}
+
+void ViewportWidget::rebuild_mesh_vertices() {
+  auto bufs = build_scene_buffers(cached_mesh_, color_by_, vol_materials_, surf_bcs_);
+  tri_vertex_data_ = std::move(bufs.triangles);
+  edge_vertex_data_ = std::move(bufs.open_edges);
+  mesh_bbox_ = bufs.bbox;
+  buffers_dirty_ = true;
+  grid_dirty_ = true;
 }
 
 void ViewportWidget::fit_view() {
@@ -133,18 +98,51 @@ void ViewportWidget::fit_view() {
   update();
 }
 
-void ViewportWidget::set_wireframe(bool enabled) {
-  wireframe_ = enabled;
+void ViewportWidget::set_render_mode(RenderMode mode) {
+  render_mode_ = mode;
+  hud_->set_render_index(static_cast<int>(mode));
   update();
 }
 
-void ViewportWidget::set_xray(bool enabled) {
-  xray_ = enabled;
+void ViewportWidget::set_color_by(ColorByMode mode) {
+  color_by_ = mode;
+  hud_->set_color_by_index(static_cast<int>(mode));
+  rebuild_mesh_vertices();
   update();
+}
+
+void ViewportWidget::set_clip_plane(ClipAxis axis, float normalized_pos) {
+  clip_axis_ = axis;
+  clip_pos_ = std::clamp(normalized_pos, 0.0f, 1.0f);
+  hud_->set_clip_state(static_cast<int>(axis), static_cast<int>(clip_pos_ * 100.0f));
+  layout_hud();
+  update();
+}
+
+void ViewportWidget::set_show_grid(bool show) {
+  show_grid_ = show;
+  hud_->set_grid_checked(show);
+  update();
+}
+
+void ViewportWidget::set_orthographic(bool ortho) {
+  camera_.set_orthographic(ortho);
+  hud_->set_ortho_checked(ortho);
+  update();
+}
+
+void ViewportWidget::set_wireframe(bool enabled) {
+  set_render_mode(enabled ? RenderMode::Wireframe : RenderMode::ShadedEdges);
+}
+
+void ViewportWidget::set_xray(bool enabled) {
+  set_render_mode(enabled ? RenderMode::XRay : RenderMode::ShadedEdges);
 }
 
 void ViewportWidget::set_dark_theme(bool dark) {
   dark_theme_ = dark;
+  grid_dirty_ = true;
+  if (hud_) hud_->set_dark_theme(dark);
   update();
 }
 
@@ -155,11 +153,16 @@ void ViewportWidget::set_standard_view(float yaw_deg, float pitch_deg) {
 
 void ViewportWidget::initializeGL() {
   initializeOpenGLFunctions();
-  glEnable(GL_DEPTH_TEST);
+  glGenVertexArrays(1, &bg_vao_);
+
+  bg_shader_ = std::make_unique<QOpenGLShaderProgram>();
+  bg_shader_->addShaderFromSourceCode(QOpenGLShader::Vertex, backdrop_vertex_shader());
+  bg_shader_->addShaderFromSourceCode(QOpenGLShader::Fragment, backdrop_fragment_shader());
+  bg_shader_->link();
 
   shader_ = std::make_unique<QOpenGLShaderProgram>();
-  shader_->addShaderFromSourceCode(QOpenGLShader::Vertex, kVertShader);
-  shader_->addShaderFromSourceCode(QOpenGLShader::Fragment, kFragShader);
+  shader_->addShaderFromSourceCode(QOpenGLShader::Vertex, scene_vertex_shader());
+  shader_->addShaderFromSourceCode(QOpenGLShader::Fragment, scene_fragment_shader());
   shader_->link();
 
   auto setup_vao = [&](GLuint& vao, GLuint& vbo) {
@@ -180,19 +183,29 @@ void ViewportWidget::initializeGL() {
   };
   setup_vao(tri_vao_, tri_vbo_);
   setup_vao(edge_vao_, edge_vbo_);
+  setup_vao(grid_vao_, grid_vbo_);
 }
 
 void ViewportWidget::upload_buffers() {
-  if (!buffers_dirty_) return;
-  buffers_dirty_ = false;
-  glBindBuffer(GL_ARRAY_BUFFER, tri_vbo_);
-  glBufferData(GL_ARRAY_BUFFER,
-               static_cast<GLsizeiptr>(tri_vertex_data_.size() * sizeof(float)),
-               tri_vertex_data_.data(), GL_STATIC_DRAW);
-  glBindBuffer(GL_ARRAY_BUFFER, edge_vbo_);
-  glBufferData(GL_ARRAY_BUFFER,
-               static_cast<GLsizeiptr>(edge_vertex_data_.size() * sizeof(float)),
-               edge_vertex_data_.data(), GL_STATIC_DRAW);
+  if (buffers_dirty_) {
+    buffers_dirty_ = false;
+    glBindBuffer(GL_ARRAY_BUFFER, tri_vbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(tri_vertex_data_.size() * sizeof(float)),
+                 tri_vertex_data_.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, edge_vbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(edge_vertex_data_.size() * sizeof(float)),
+                 edge_vertex_data_.data(), GL_STATIC_DRAW);
+  }
+  if (grid_dirty_) {
+    grid_dirty_ = false;
+    grid_vertex_data_ = build_ground_grid(mesh_bbox_, dark_theme_);
+    glBindBuffer(GL_ARRAY_BUFFER, grid_vbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(grid_vertex_data_.size() * sizeof(float)),
+                 grid_vertex_data_.data(), GL_STATIC_DRAW);
+  }
 }
 
 void ViewportWidget::resizeGL(int w, int h) {
@@ -201,18 +214,30 @@ void ViewportWidget::resizeGL(int w, int h) {
 
 void ViewportWidget::paintGL() {
   upload_buffers();
-  if (dark_theme_) {
-    glClearColor(0.11f, 0.13f, 0.16f, 1.0f);
-  } else {
-    glClearColor(0.93f, 0.95f, 0.97f, 1.0f);
-  }
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-  if (!shader_ || !shader_->isLinked()) return;
 
-  const float aspect =
-      (height() > 0) ? (static_cast<float>(width()) / height()) : 1.0f;
+  // 1. Studio gradient backdrop
+  if (bg_shader_ && bg_shader_->isLinked()) {
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    bg_shader_->bind();
+    bg_shader_->setUniformValue("u_bottom",
+                                dark_theme_ ? QVector3D(0.086f, 0.098f, 0.118f)
+                                            : QVector3D(0.902f, 0.925f, 0.957f));
+    bg_shader_->setUniformValue("u_top",
+                                dark_theme_ ? QVector3D(0.129f, 0.153f, 0.200f)
+                                            : QVector3D(0.969f, 0.976f, 0.988f));
+    glBindVertexArray(bg_vao_);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(0);
+    bg_shader_->release();
+    glDepthMask(GL_TRUE);
+  }
+
+  const float aspect = (height() > 0) ? (static_cast<float>(width()) / height()) : 1.0f;
   const auto proj = camera_.projection_matrix(aspect);
   const auto view = camera_.view_matrix();
+  const Vec3 eye = camera_.eye_position();
 
   QMatrix4x4 m_proj;
   QMatrix4x4 m_view;
@@ -222,43 +247,120 @@ void ViewportWidget::paintGL() {
       m_view(r, c) = view[c * 4 + r];
     }
   }
-  const QMatrix4x4 mvp = m_proj * m_view;
 
-  shader_->bind();
-  shader_->setUniformValue("u_mvp", mvp);
+  // 2. 3D scene
+  if (shader_ && shader_->isLinked()) {
+    glEnable(GL_DEPTH_TEST);
+    shader_->bind();
+    shader_->setUniformValue("u_mvp", m_proj * m_view);
+    shader_->setUniformValue("u_eye", QVector3D(static_cast<float>(eye.x),
+                                                static_cast<float>(eye.y),
+                                                static_cast<float>(eye.z)));
+    shader_->setUniformValue("u_use_override", 0);
 
-  if (!tri_vertex_data_.empty()) {
-    glBindVertexArray(tri_vao_);
-    if (xray_) {
-      glEnable(GL_BLEND);
-      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-      glDepthMask(GL_FALSE);
+    if (show_grid_ && !grid_vertex_data_.empty()) {
+      shader_->setUniformValue("u_clip_enabled", 0);
+      shader_->setUniformValue("u_unlit", 1);
+      shader_->setUniformValue("u_alpha", 1.0f);
+      glLineWidth(1.0f);
+      glBindVertexArray(grid_vao_);
+      glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(grid_vertex_data_.size() / 9));
+      glBindVertexArray(0);
     }
-    glPolygonMode(GL_FRONT_AND_BACK, wireframe_ ? GL_LINE : GL_FILL);
-    shader_->setUniformValue("u_alpha", xray_ ? 0.35f : 1.0f);
-    shader_->setUniformValue("u_unlit", 0);
-    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(tri_vertex_data_.size() / 9));
-    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-    if (xray_) {
-      glDepthMask(GL_TRUE);
-      glDisable(GL_BLEND);
+
+    const bool clip_on = (clip_axis_ != ClipAxis::None && !mesh_bbox_.empty());
+    if (clip_on) {
+      glEnable(GL_CLIP_DISTANCE0);
+      QVector4D plane(0, 0, 0, 0);
+      if (clip_axis_ == ClipAxis::X) {
+        const double x = mesh_bbox_.lo.x + clip_pos_ * (mesh_bbox_.hi.x - mesh_bbox_.lo.x);
+        plane = QVector4D(-1.0f, 0.0f, 0.0f, static_cast<float>(x));
+      } else if (clip_axis_ == ClipAxis::Y) {
+        const double y = mesh_bbox_.lo.y + clip_pos_ * (mesh_bbox_.hi.y - mesh_bbox_.lo.y);
+        plane = QVector4D(0.0f, -1.0f, 0.0f, static_cast<float>(y));
+      } else {
+        const double z = mesh_bbox_.lo.z + clip_pos_ * (mesh_bbox_.hi.z - mesh_bbox_.lo.z);
+        plane = QVector4D(0.0f, 0.0f, -1.0f, static_cast<float>(z));
+      }
+      shader_->setUniformValue("u_clip_enabled", 1);
+      shader_->setUniformValue("u_clip_plane", plane);
+    } else {
+      shader_->setUniformValue("u_clip_enabled", 0);
     }
-    glBindVertexArray(0);
+
+    if (!tri_vertex_data_.empty()) {
+      const GLsizei tri_verts = static_cast<GLsizei>(tri_vertex_data_.size() / 9);
+      glBindVertexArray(tri_vao_);
+      const bool xray = (render_mode_ == RenderMode::XRay);
+      const bool wire = (render_mode_ == RenderMode::Wireframe);
+      if (xray) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+      }
+      if (render_mode_ == RenderMode::ShadedEdges) {
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(1.0f, 1.0f);
+      }
+      glPolygonMode(GL_FRONT_AND_BACK, wire ? GL_LINE : GL_FILL);
+      shader_->setUniformValue("u_alpha", xray ? 0.32f : 1.0f);
+      shader_->setUniformValue("u_unlit", 0);
+      glDrawArrays(GL_TRIANGLES, 0, tri_verts);
+
+      if (render_mode_ == RenderMode::ShadedEdges) {
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+        glLineWidth(1.0f);
+        shader_->setUniformValue("u_use_override", 1);
+        shader_->setUniformValue("u_override_col",
+                                 dark_theme_ ? QVector3D(0.10f, 0.12f, 0.16f)
+                                             : QVector3D(0.18f, 0.22f, 0.28f));
+        shader_->setUniformValue("u_alpha", 0.75f);
+        glDrawArrays(GL_TRIANGLES, 0, tri_verts);
+        shader_->setUniformValue("u_use_override", 0);
+      }
+      glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+      if (xray) {
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+      }
+      glBindVertexArray(0);
+    }
+
+    if (!edge_vertex_data_.empty()) {
+      glBindVertexArray(edge_vao_);
+      glLineWidth(2.5f);
+      shader_->setUniformValue("u_alpha", 1.0f);
+      shader_->setUniformValue("u_unlit", 1);
+      glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(edge_vertex_data_.size() / 9));
+      glBindVertexArray(0);
+    }
+
+    if (clip_on) glDisable(GL_CLIP_DISTANCE0);
+    shader_->release();
+    glDisable(GL_DEPTH_TEST);
   }
 
-  if (!edge_vertex_data_.empty()) {
-    glBindVertexArray(edge_vao_);
-    glLineWidth(2.5f);
-    shader_->setUniformValue("u_alpha", 1.0f);
-    shader_->setUniformValue("u_unlit", 1);
-    glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(edge_vertex_data_.size() / 9));
-    glBindVertexArray(0);
-  }
+  // 3. 2D Overlays (XYZ Triad, View Cube, Stats Pill)
+  OverlayStats stats;
+  stats.volumes = num_volumes_;
+  stats.surfaces = num_surfaces_;
+  stats.triangles = cached_mesh_.triangles.size();
+  stats.open_edges = cached_mesh_.open_edges.size();
+  stats.orthographic = camera_.is_orthographic();
+  stats.dark_theme = dark_theme_;
 
-  shader_->release();
+  QPainter painter(this);
+  paint_viewport_overlays(painter, size(), view, stats);
 }
 
 void ViewportWidget::mousePressEvent(QMouseEvent* event) {
+  if (event->button() == Qt::LeftButton) {
+    if (auto hit = hit_test_view_cube(event->pos(), size())) {
+      set_standard_view(hit->yaw_deg, hit->pitch_deg);
+      return;
+    }
+  }
   last_mouse_ = event->pos();
 }
 
@@ -278,6 +380,21 @@ void ViewportWidget::wheelEvent(QWheelEvent* event) {
   const float steps = static_cast<float>(event->angleDelta().y()) / 120.0f;
   camera_.zoom(steps);
   update();
+}
+
+void ViewportWidget::keyPressEvent(QKeyEvent* event) {
+  switch (event->key()) {
+    case Qt::Key_F: fit_view(); return;
+    case Qt::Key_1: set_standard_view(0, 0); return;
+    case Qt::Key_3: set_standard_view(90, 0); return;
+    case Qt::Key_7: set_standard_view(0, 89); return;
+    case Qt::Key_5: set_orthographic(!camera_.is_orthographic()); return;
+    case Qt::Key_W: set_wireframe(render_mode_ != RenderMode::Wireframe); return;
+    case Qt::Key_X: set_xray(render_mode_ != RenderMode::XRay); return;
+    case Qt::Key_G: set_show_grid(!show_grid_); return;
+    default: break;
+  }
+  QOpenGLWidget::keyPressEvent(event);
 }
 
 }  // namespace cad2dagmc::gui
