@@ -54,7 +54,20 @@ target_include_directories(cad2dagmc_core PUBLIC
 )
 target_link_libraries(cad2dagmc_core PRIVATE cad2dagmc_warnings)
 
-# Shared-edge watertight OCCT faceting (depends only on core + OCCT)
+# OCCT-first geometry model, queries, and persistence (depends on core + OCCT)
+add_library(cad2dagmc_geom STATIC
+  src/geom/model.cpp
+  src/geom/queries.cpp
+  src/geom/persistence.cpp
+)
+add_library(cad2dagmc::geom ALIAS cad2dagmc_geom)
+target_include_directories(cad2dagmc_geom SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
+target_link_libraries(cad2dagmc_geom
+  PUBLIC cad2dagmc::core
+  PRIVATE TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKGeomAlgo TKTopAlgo cad2dagmc_warnings
+)
+
+# Shared-edge watertight OCCT faceting (depends on geom + OCCT)
 add_library(cad2dagmc_facet STATIC
   src/facet/faceted_model.cpp
   src/facet/shared_edge_facet.cpp
@@ -62,7 +75,7 @@ add_library(cad2dagmc_facet STATIC
 add_library(cad2dagmc::facet ALIAS cad2dagmc_facet)
 target_include_directories(cad2dagmc_facet SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
 target_link_libraries(cad2dagmc_facet
-  PUBLIC cad2dagmc::core
+  PUBLIC cad2dagmc::geom
   PRIVATE TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKTopAlgo TKMesh cad2dagmc_warnings
 )
 
