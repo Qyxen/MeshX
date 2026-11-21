@@ -179,12 +179,13 @@ bool is_gmsh_available() { return !find_gmsh_executable().empty(); }
 std::string build_gmsh_geo_script(const std::string& brep_filename,
                                   const std::string& msh_filename,
                                   const geom::Model& model,
-                                  const FacetingSpec& spec) {
+                                  const FacetingSpec& spec,
+                                  bool safe_fallback) {
   const double diag = std::max(1e-6, model.bbox().diagonal());
   const double ang = std::clamp(spec.angular_deg > 0.0 ? spec.angular_deg : 15.0,
                                 1.0, 60.0);
   const int pts_per_circle = std::max(12, static_cast<int>(std::lround(360.0 / ang)));
-  const int nthreads = resolve_gmsh_threads(spec);
+  const int nthreads = safe_fallback ? 1 : resolve_gmsh_threads(spec);
 
   double global_max = spec.max_mesh_size;
   if (global_max <= 0.0) {
@@ -206,14 +207,18 @@ std::string build_gmsh_geo_script(const std::string& brep_filename,
   std::ostringstream out;
   out << std::setprecision(12);
   out << "SetFactory(\"OpenCASCADE\");\n";
+  // Keep 1D/2D single-threaded so OCCT B-Rep evaluations stay thread-safe and
+  // Mesh.AlgorithmSwitchOnFailure catches face failures instead of aborting OpenMP;
+  // use all threads for pure-C++ 3D HXT tetrahedral meshing.
   out << "General.NumThreads = " << nthreads << ";\n";
-  out << "Mesh.MaxNumThreads1D = " << nthreads << ";\n";
-  out << "Mesh.MaxNumThreads2D = " << nthreads << ";\n";
+  out << "Mesh.MaxNumThreads1D = 1;\n";
+  out << "Mesh.MaxNumThreads2D = 1;\n";
   out << "Mesh.MaxNumThreads3D = " << nthreads << ";\n";
-  if (nthreads > 1) out << "Geometry.OCCParallel = 1;\n";
   out << "Merge \"" << brep_filename << "\";\n";
-  out << "Mesh.Algorithm = 6;\n";
-  out << "Mesh.MeshSizeFromCurvature = " << pts_per_circle << ";\n";
+  out << "Mesh.Algorithm = " << (safe_fallback ? 1 : 5) << ";\n";
+  out << "Mesh.AlgorithmSwitchOnFailure = 1;\n";
+  out << "Mesh.LcIntegrationPrecision = " << (safe_fallback ? "1e-3" : "1e-4") << ";\n";
+  out << "Mesh.MeshSizeFromCurvature = " << (safe_fallback ? 0 : pts_per_circle) << ";\n";
   out << "Mesh.MeshSizeMin = " << global_min << ";\n";
   out << "Mesh.MeshSizeMax = " << global_max << ";\n";
 
@@ -254,7 +259,7 @@ std::string build_gmsh_geo_script(const std::string& brep_filename,
   }
 
   if (spec.generate_volume_tets) {
-    out << "Mesh.Algorithm3D = 10;\n";  // HXT multi-threaded 3D Delaunay
+    out << "Mesh.Algorithm3D = " << (safe_fallback ? 1 : 10) << ";\n";  // HXT or standard Delaunay
     out << "Mesh 3;\n";
   } else {
     out << "Mesh 2;\n";
@@ -420,19 +425,34 @@ Result<FacetModel> facet_gmsh_subprocess(const geom::Model& model,
                                    "Failed to export B-Rep for Gmsh");
   }
 
-  {
+  auto write_geo = [&](bool safe_fallback) -> Status {
     std::ofstream geo_out(geo_path);
     if (!geo_out) {
-      return Result<FacetModel>::err(ErrorCode::IoError,
-                                     "Failed to write Gmsh .geo script");
+      return Status::err(ErrorCode::IoError, "Failed to write Gmsh .geo script");
     }
-    geo_out << build_gmsh_geo_script("model.brep", "mesh.msh", model, spec);
+    geo_out << build_gmsh_geo_script("model.brep", "mesh.msh", model, spec, safe_fallback);
+    return Status::ok();
+  };
+
+  if (Status wst = write_geo(false); wst.is_err()) {
+    return Result<FacetModel>::err(wst.error().code, wst.error().message);
   }
 
   std::string gmsh_log;
   Status rst = run_gmsh_process(gmsh_bin, tmp.dir, geo_path,
                                 resolve_gmsh_threads(spec), spec.cancel, gmsh_log);
-  if (rst.is_err()) {
+  if (rst.is_err() && rst.error().code != ErrorCode::Cancelled) {
+    std::error_code rm_ec;
+    std::filesystem::remove(msh_path, rm_ec);
+    if (Status wst = write_geo(true); wst.is_err()) {
+      return Result<FacetModel>::err(wst.error().code, wst.error().message);
+    }
+    std::string fallback_log;
+    Status fb_rst = run_gmsh_process(gmsh_bin, tmp.dir, geo_path, 1, spec.cancel, fallback_log);
+    if (fb_rst.is_err()) {
+      return Result<FacetModel>::err(fb_rst.error().code, fb_rst.error().message);
+    }
+  } else if (rst.is_err()) {
     return Result<FacetModel>::err(rst.error().code, rst.error().message);
   }
 
