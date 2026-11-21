@@ -78,10 +78,12 @@ target_link_libraries(cad2dagmc_geom
     cad2dagmc_warnings
 )
 
-# Shared-edge watertight OCCT faceting + faceted file import
+# Shared-edge watertight OCCT faceting + Gmsh backend + faceted file import
 add_library(cad2dagmc_facet STATIC
   src/facet/faceted_model.cpp
   src/facet/shared_edge_facet.cpp
+  src/facet/gmsh_facet.cpp
+  src/facet/gmsh_msh_io.cpp
   src/facet/facet_import.cpp
   src/facet/faceting.cpp
 )
@@ -159,13 +161,20 @@ endif()
 if(CAD2DAGMC_WITH_GUI)
   find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
   set(CMAKE_AUTOMOC ON)
+  set(CMAKE_AUTORCC ON)
   add_library(cad2dagmc_gui_lib STATIC
+    resources/gui.qrc
+    include/cad2dagmc/gui/app_state.hpp
+    include/cad2dagmc/gui/design_tokens.hpp
     include/cad2dagmc/gui/icons.hpp
     include/cad2dagmc/gui/theme.hpp
+    include/cad2dagmc/gui/ui_components.hpp
+    include/cad2dagmc/gui/pipeline_state.hpp
     include/cad2dagmc/gui/pipeline_worker.hpp
+    include/cad2dagmc/gui/project_snapshot.hpp
+    include/cad2dagmc/gui/project_tree_model.hpp
     include/cad2dagmc/gui/collapsible_card.hpp
     include/cad2dagmc/gui/diagnostics_panel.hpp
-    include/cad2dagmc/gui/local_mesh_panel.hpp
     include/cad2dagmc/gui/materials_panel.hpp
     include/cad2dagmc/gui/properties_panel.hpp
     include/cad2dagmc/gui/command_dock.hpp
@@ -175,10 +184,12 @@ if(CAD2DAGMC_WITH_GUI)
     include/cad2dagmc/gui/viewport_scene.hpp
     include/cad2dagmc/gui/viewport_widget.hpp
     include/cad2dagmc/gui/main_window.hpp
+    src/gui/design_tokens.cpp
     src/gui/icons.cpp
     src/gui/theme.cpp
+    src/gui/ui_components.cpp
+    src/gui/project_tree_model.cpp
     src/gui/diagnostics_panel.cpp
-    src/gui/local_mesh_panel.cpp
     src/gui/materials_panel.cpp
     src/gui/properties_panel.cpp
     src/gui/command_dock.cpp
@@ -188,7 +199,9 @@ if(CAD2DAGMC_WITH_GUI)
     src/gui/viewport_scene.cpp
     src/gui/viewport_input.cpp
     src/gui/viewport_widget.cpp
+    src/gui/main_window_menus.cpp
     src/gui/main_window_docks.cpp
+    src/gui/main_window_export.cpp
     src/gui/main_window.cpp
   )
   target_link_libraries(cad2dagmc_gui_lib
@@ -241,5 +254,6 @@ set(CPACK_PACKAGE_CONTACT "approx-infinity")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Convert CAD geometry into watertight DAGMC .h5m models")
 set(CPACK_GENERATOR "DEB")
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "gmsh")
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 include(CPack)

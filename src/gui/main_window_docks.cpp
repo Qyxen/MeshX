@@ -1,428 +1,463 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/gui/main_window.hpp"
 
+#include <QButtonGroup>
 #include <QDockWidget>
-#include <QFile>
-#include <QFileDialog>
 #include <QFormLayout>
 #include <QHeaderView>
-#include <QInputDialog>
+#include <QItemSelectionModel>
+#include <QMenu>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSplitter>
 #include <QTabWidget>
-#include <QTextStream>
 #include <QVBoxLayout>
 
-#include "cad2dagmc/gui/collapsible_card.hpp"
 #include "cad2dagmc/gui/command_exec.hpp"
 
 namespace cad2dagmc::gui {
 
 void MainWindow::setup_docks() {
-  // Left Dock: Tabbed Explorer (Volumes | Materials & BCs)
-  auto* tree_dock = new QDockWidget("EXPLORER", this);
-  tree_dock->setObjectName("ModelTreeDock");
-  tree_dock->setMinimumWidth(275);
-  auto* explorer_tabs = new QTabWidget(tree_dock);
-  auto* tree_panel = new QWidget(explorer_tabs);
+  // Left Dock: Clean EXPLORER (Volumes | Materials & BCs)
+  tree_dock_ = new QDockWidget("EXPLORER", this);
+  tree_dock_->setObjectName("ModelTreeDock");
+  tree_dock_->setMinimumWidth(260);
+  tree_dock_->setTitleBarWidget(new DockTitleBar("EXPLORER", tree_dock_));
+  explorer_tabs_ = new QTabWidget(tree_dock_);
+  auto* tree_panel = new QWidget(explorer_tabs_);
   auto* tree_lay = new QVBoxLayout(tree_panel);
   tree_lay->setContentsMargins(6, 6, 6, 6);
   tree_lay->setSpacing(6);
 
   tree_filter_ = new QLineEdit(tree_panel);
-  tree_filter_->setPlaceholderText("Search volumes or materials...");
-  connect(tree_filter_, &QLineEdit::textChanged, this, [this](const QString& q) {
-    for (int i = 0; i < volume_tree_->topLevelItemCount(); ++i) {
-      auto* item = volume_tree_->topLevelItem(i);
-      const bool match = q.isEmpty() ||
-                         item->text(1).contains(q, Qt::CaseInsensitive) ||
-                         item->text(2).contains(q, Qt::CaseInsensitive);
-      item->setHidden(!match);
-    }
-  });
+  tree_filter_->setPlaceholderText("Search volumes, IDs, or materials (Ctrl+F)...");
 
-  volume_tree_ = new QTreeWidget(tree_panel);
-  volume_tree_->setHeaderLabels({"ID", "Name", "Material", "Vol"});
-  volume_tree_->setRootIsDecorated(false);
+  auto* pill_row = new QHBoxLayout();
+  pill_row->setContentsMargins(0, 0, 0, 0);
+  pill_row->setSpacing(4);
+  auto* filter_grp = new QButtonGroup(tree_panel);
+  filter_grp->setExclusive(true);
+  const char* pill_names[4] = {"All", "Unassigned", "Issues", "Hidden"};
+  for (int i = 0; i < 4; ++i) {
+    auto* b = new QToolButton(tree_panel);
+    b->setText(pill_names[i]);
+    b->setCheckable(true);
+    b->setChecked(i == 0);
+    b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    filter_grp->addButton(b, i);
+    pill_row->addWidget(b);
+  }
+
+  tree_model_ = new ProjectTreeModel(this);
+  tree_proxy_ = new ProjectTreeFilterProxy(this);
+  tree_proxy_->setSourceModel(tree_model_);
+
+  connect(tree_filter_, &QLineEdit::textChanged, tree_proxy_, &ProjectTreeFilterProxy::set_search_text);
+  connect(filter_grp, &QButtonGroup::idClicked, tree_proxy_, &ProjectTreeFilterProxy::set_pill_mode);
+
+  volume_tree_ = new QTreeView(tree_panel);
+  volume_tree_->setModel(tree_proxy_);
+  volume_tree_->setUniformRowHeights(true);
   volume_tree_->setAlternatingRowColors(true);
   volume_tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+  volume_tree_->setSelectionBehavior(QAbstractItemView::SelectRows);
+  volume_tree_->setItemDelegateForColumn(2, new MaterialComboDelegate(tree_model_, volume_tree_));
+  volume_tree_->setContextMenuPolicy(Qt::CustomContextMenu);
   auto* hdr = volume_tree_->header();
   hdr->setStretchLastSection(false);
-  hdr->setSectionResizeMode(0, QHeaderView::Fixed);
+  hdr->setMinimumSectionSize(44);
+  hdr->setSectionResizeMode(0, QHeaderView::ResizeToContents);
   hdr->setSectionResizeMode(1, QHeaderView::Stretch);
-  hdr->setSectionResizeMode(2, QHeaderView::Interactive);
+  hdr->setSectionResizeMode(2, QHeaderView::ResizeToContents);
   hdr->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-  volume_tree_->setColumnWidth(0, 48);
-  volume_tree_->setColumnWidth(2, 76);
 
-  connect(volume_tree_, &QTreeWidget::itemSelectionChanged, this, [this] {
-    std::set<std::uint32_t> sel;
-    for (auto* item : volume_tree_->selectedItems()) sel.insert(item->text(0).toUInt());
-    viewport_->set_selected_volumes(sel);
-    update_properties_panel(sel);
-  });
-  connect(volume_tree_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item, int col) {
-    if (col != 0) return;
-    auto hidden = viewport_->hidden_volumes();
-    const std::uint32_t id = item->text(0).toUInt();
-    if (item->checkState(0) == Qt::Checked) hidden.erase(id);
-    else hidden.insert(id);
-    viewport_->set_hidden_volumes(hidden);
-  });
-  connect(volume_tree_, &QTreeWidget::itemDoubleClicked, this,
-          [this](QTreeWidgetItem* item, int) {
-            bool ok = false;
-            const QString mat = QInputDialog::getText(
-                this, "Assign Material",
-                "Material name for " + item->text(1) + ":", QLineEdit::Normal,
-                item->text(2), &ok);
-            if (ok && !mat.isEmpty()) {
-              execute_command("material id " + item->text(0) + " " +
-                                  quote_command_arg(mat),
-                              false);
-            }
-          });
-  tree_lay->addWidget(tree_filter_);
-  tree_lay->addWidget(volume_tree_);
-  explorer_tabs->addTab(tree_panel, "Volumes");
-
-  materials_panel_ = new MaterialsPanel(explorer_tabs);
-  connect(materials_panel_, &MaterialsPanel::material_selected_volumes_requested, this,
-          [this](const QString& mat) {
-            const auto& sel = viewport_->selected_volumes();
-            if (sel.empty()) {
-              command_dock_->log_error("Select one or more volumes first.");
+  connect(volume_tree_->selectionModel(), &QItemSelectionModel::selectionChanged,
+          this, [this](const QItemSelection&, const QItemSelection&) {
+            const auto rows = volume_tree_->selectionModel()->selectedRows(0);
+            if (rows.size() == 1 &&
+                rows.first().data(KindRole).toInt() == static_cast<int>(TreeItemKind::Surface)) {
+              app_state_.select_surface(rows.first().data(EntityIdRole).toUInt());
               return;
             }
+            std::set<std::uint32_t> sel;
+            for (const QModelIndex& idx : rows) {
+              if (idx.data(KindRole).toInt() == static_cast<int>(TreeItemKind::Volume)) {
+                sel.insert(idx.data(EntityIdRole).toUInt());
+              }
+            }
+            app_state_.select_volumes(sel);
+          });
+  connect(tree_model_, &ProjectTreeModel::volume_visibility_toggled, this,
+          [this](std::uint32_t vid, bool vis) {
+            auto hidden = app_state_.selection().hidden;
+            if (vis) hidden.erase(vid); else hidden.insert(vid);
+            app_state_.set_hidden(hidden);
+          });
+  connect(tree_model_, &ProjectTreeModel::volume_material_edited, this,
+          [this](std::uint32_t vid, const QString& mat) {
+            execute_command(QString("material id %1 %2").arg(vid).arg(quote_command_arg(mat)), false);
+          });
+  connect(tree_model_, &ProjectTreeModel::surface_bc_edited, this,
+          [this](std::uint32_t sid, const QString& bc) {
+            if (worker_) return;
+            project_.set_surface_bc({sid}, bc.toStdString());
+            on_settings_changed(pipeline_state_, StepId::Materials);
+            mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+          });
+  connect(volume_tree_, &QTreeView::customContextMenuRequested, this, [this](const QPoint& pos) {
+    QMenu menu(this);
+    menu.addAction("Fit View (F)", this, [this] { execute_command("fit", false); });
+    menu.addAction("Isolate Selected (I)", this, [this] { execute_command("isolate", false); });
+    menu.addAction("Hide Selected (H)", this, [this] { execute_command("hide", false); });
+    menu.addAction("Show All (Shift+H)", this, [this] { execute_command("show all", false); });
+    menu.exec(volume_tree_->viewport()->mapToGlobal(pos));
+  });
+
+  tree_lay->addWidget(tree_filter_);
+  tree_lay->addLayout(pill_row);
+  tree_lay->addWidget(volume_tree_);
+  explorer_tabs_->addTab(tree_panel, "Volumes");
+
+  materials_panel_ = new MaterialsPanel(explorer_tabs_);
+  connect(materials_panel_, &MaterialsPanel::material_selected_volumes_requested, this,
+          [this](const QString& mat) {
+            if (worker_) return;
+            const auto& sel = app_state_.selection().volumes;
+            if (sel.empty()) { command_dock_->log_error("Select one or more volumes first."); return; }
             std::vector<std::uint32_t> ids(sel.begin(), sel.end());
             project_.assign_material(ids, mat.toStdString(), true);
-            refresh_volume_tree();
-            refresh_viewport();
+            on_settings_changed(pipeline_state_, StepId::Materials);
+            mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
             update_properties_panel(sel);
             command_dock_->echo_command("material selected " + quote_command_arg(mat));
           });
   connect(materials_panel_, &MaterialsPanel::material_glob_requested, this,
           [this](const QString& glob, const QString& mat) {
-            execute_command("material " + quote_command_arg(glob) + " " +
-                                quote_command_arg(mat),
-                            false);
+            execute_command("material " + quote_command_arg(glob) + " " + quote_command_arg(mat), false);
           });
-  connect(materials_panel_, &MaterialsPanel::auto_assign_cad_names_requested, this,
-          [this] {
-            const std::size_t n = project_.assign_from_cad_names();
-            refresh_volume_tree();
-            refresh_viewport();
-            command_dock_->log_info(
-                QString("Auto-assigned materials from CAD names to %1 volume(s).").arg(n));
+  connect(materials_panel_, &MaterialsPanel::auto_assign_cad_names_requested, this, [this] {
+    if (worker_) return;
+    const std::size_t n = project_.assign_from_cad_names();
+    on_settings_changed(pipeline_state_, StepId::Materials);
+    mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+    command_dock_->log_info(QString("Auto-assigned materials from CAD names to %1 volume(s).").arg(n));
+  });
+  connect(materials_panel_, &MaterialsPanel::auto_assign_rules_applied, this,
+          [this](const std::map<std::uint32_t, std::string>& assignments) {
+            if (worker_) return;
+            for (const auto& [vid, mat] : assignments) project_.assign_material({vid}, mat, true);
+            on_settings_changed(pipeline_state_, StepId::Materials);
+            mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+            command_dock_->log_info(QString("Applied Auto-Assign Rules to %1 volume(s).").arg(assignments.size()));
           });
-  connect(materials_panel_, &MaterialsPanel::select_volumes_requested, this,
-          [this](const std::set<std::uint32_t>& ids) {
-            viewport_->set_selected_volumes(ids);
-            sync_selection_to_tree(ids);
-            update_properties_panel(ids);
+  connect(materials_panel_, &MaterialsPanel::material_color_changed, this,
+          [this](const QString&, const QColor&) {
+            tree_model_->set_material_colors(materials_panel_->material_colors());
           });
+  connect(materials_panel_, &MaterialsPanel::select_volumes_requested, &app_state_, &AppState::select_volumes);
   connect(materials_panel_, &MaterialsPanel::assign_plane_bc_requested, this,
           [this](int axis, double offset, const QString& kind, double tol) {
-            const Vec3 pt = (axis == 0) ? Vec3{offset, 0, 0}
-                                        : ((axis == 1) ? Vec3{0, offset, 0} : Vec3{0, 0, offset});
-            const Vec3 nm = (axis == 0) ? Vec3{1, 0, 0}
-                                        : ((axis == 1) ? Vec3{0, 1, 0} : Vec3{0, 0, 1});
-            const std::size_t n =
-                project_.assign_bc_by_plane(pt, nm, kind.toStdString(), tol);
-            refresh_viewport();
-            command_dock_->log_info(
-                QString("Assigned '%1' BC to %2 surface(s).").arg(kind).arg(n));
-            command_dock_->echo_command(
-                QString("bc plane %1 %2 %3 %4 %5 %6 %7")
-                    .arg(pt.x).arg(pt.y).arg(pt.z).arg(nm.x).arg(nm.y).arg(nm.z).arg(kind));
+            if (worker_) return;
+            const Vec3 pt = (axis == 0) ? Vec3{offset, 0, 0} : ((axis == 1) ? Vec3{0, offset, 0} : Vec3{0, 0, offset});
+            const Vec3 nm = (axis == 0) ? Vec3{1, 0, 0} : ((axis == 1) ? Vec3{0, 1, 0} : Vec3{0, 0, 1});
+            const std::size_t n = project_.assign_bc_by_plane(pt, nm, kind.toStdString(), tol);
+            on_settings_changed(pipeline_state_, StepId::Materials);
+            mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+            command_dock_->log_info(QString("Assigned '%1' BC to %2 surface(s).").arg(kind).arg(n));
+            command_dock_->echo_command(QString("bc plane %1 %2 %3 %4 %5 %6 %7").arg(pt.x).arg(pt.y).arg(pt.z).arg(nm.x).arg(nm.y).arg(nm.z).arg(kind));
           });
-  explorer_tabs->addTab(materials_panel_, "Materials && BCs");
-  tree_dock->setWidget(explorer_tabs);
-  addDockWidget(Qt::LeftDockWidgetArea, tree_dock);
+  connect(materials_panel_, &MaterialsPanel::pick_planar_face_requested, this,
+          [this](int, const QString& kind, double) {
+            const auto& surfs = app_state_.selection().surfaces;
+            if (surfs.empty()) { command_dock_->log_error("Select a surface in the 3D viewport or Explorer first."); return; }
+            const std::uint32_t sid = *surfs.begin();
+            project_.set_surface_bc({sid}, kind.toStdString());
+            on_settings_changed(pipeline_state_, StepId::Materials);
+            mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+            update_surface_properties(sid);
+          });
+  explorer_tabs_->addTab(materials_panel_, "Materials && BCs");
+  tree_dock_->setWidget(explorer_tabs_);
+  addDockWidget(Qt::LeftDockWidgetArea, tree_dock_);
 
-  // Right Dock: Collapsible Pipeline Stepper + Context Properties Inspector
-  auto* pipe_dock = new QDockWidget("PIPELINE & INSPECTOR", this);
-  pipe_dock->setObjectName("PipelineDock");
-  pipe_dock->setMinimumWidth(315);
-  auto* scroll = new QScrollArea(pipe_dock);
+  // Right Dock: PIPELINE & INSPECTOR (7 Left-Aligned Collapsible Step Cards + Stacked Inspector)
+  pipe_dock_ = new QDockWidget("PIPELINE & INSPECTOR", this);
+  pipe_dock_->setObjectName("PipelineDock");
+  pipe_dock_->setMinimumWidth(285);
+  pipe_dock_->setTitleBarWidget(new DockTitleBar("PIPELINE & INSPECTOR", pipe_dock_));
+  auto* scroll = new QScrollArea(pipe_dock_);
   scroll->setWidgetResizable(true);
+  scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   auto* panel = new QWidget(scroll);
   auto* lay = new QVBoxLayout(panel);
-  lay->setContentsMargins(6, 6, 6, 6);
+  lay->setSizeConstraint(QLayout::SetMinimumSize);
+  lay->setContentsMargins(5, 6, 5, 6);
   lay->setSpacing(6);
 
-  // 1. Heal (collapsed by default so all 5 steps are visible at a glance)
-  auto* heal_card = new CollapsibleCard("1.", "Heal Geometry", false, panel);
-  auto* heal_form = new QFormLayout();
-  heal_tol_ = new QDoubleSpinBox(heal_card);
-  heal_tol_->setDecimals(8);
-  heal_tol_->setRange(1e-9, 1.0);
-  heal_tol_->setValue(1e-6);
-  auto* btn_heal = new QPushButton("Run Heal", heal_card);
-  connect(btn_heal, &QPushButton::clicked, this, &MainWindow::on_heal);
-  heal_form->addRow("Tolerance:", heal_tol_);
-  heal_card->body_layout()->addLayout(heal_form);
-  heal_card->body_layout()->addWidget(btn_heal);
-  lay->addWidget(heal_card);
+  // 1. Import
+  step_cards_[0] = new CollapsibleCard("1.", "Import Geometry", false, panel);
+  auto* imp_btns = new QHBoxLayout();
+  auto* btn_imp_cad = new QPushButton("Import CAD / Mesh...", step_cards_[0]);
+  auto* btn_open_prj = new QPushButton("Open Project...", step_cards_[0]);
+  connect(btn_imp_cad, &QPushButton::clicked, this, &MainWindow::on_import);
+  connect(btn_open_prj, &QPushButton::clicked, this, &MainWindow::on_open_project);
+  imp_btns->addWidget(btn_imp_cad); imp_btns->addWidget(btn_open_prj);
+  step_cards_[0]->body_layout()->addLayout(imp_btns);
+  lay->addWidget(step_cards_[0]);
 
-  // 2. Imprint & Merge
-  auto* imp_card = new CollapsibleCard("2.", "Imprint && Merge", false, panel);
+  // 2. Heal
+  step_cards_[1] = new CollapsibleCard("2.", "Heal Geometry", true, panel);
+  auto* heal_form = new QFormLayout();
+  heal_tol_ = new QDoubleSpinBox(step_cards_[1]);
+  heal_tol_->setDecimals(8); heal_tol_->setRange(1e-9, 1.0); heal_tol_->setValue(settings_.heal_tol);
+  connect(heal_tol_, &QDoubleSpinBox::valueChanged, this, [this](double v) {
+    settings_.heal_tol = v; on_settings_changed(pipeline_state_, StepId::Heal); refresh_pipeline_cards(); mark_dirty();
+  });
+  heal_form->addRow("Tolerance:", heal_tol_);
+  auto* heal_btns = new QHBoxLayout();
+  auto* btn_heal = new QPushButton("Run Heal", step_cards_[1]);
+  auto* btn_heal_from = new QPushButton("Run From Here", step_cards_[1]);
+  connect(btn_heal, &QPushButton::clicked, this, &MainWindow::on_heal);
+  connect(btn_heal_from, &QPushButton::clicked, this, [this] { run_from_step(StepId::Heal); });
+  heal_btns->addWidget(btn_heal); heal_btns->addWidget(btn_heal_from);
+  step_cards_[1]->body_layout()->addLayout(heal_form);
+  step_cards_[1]->body_layout()->addLayout(heal_btns);
+  lay->addWidget(step_cards_[1]);
+
+  // 3. Imprint & Merge
+  step_cards_[2] = new CollapsibleCard("3.", "Imprint && Merge", false, panel);
   auto* imp_form = new QFormLayout();
-  imprint_fuzzy_ = new QDoubleSpinBox(imp_card);
-  imprint_fuzzy_->setDecimals(8);
-  imprint_fuzzy_->setRange(0.0, 1.0);
-  imprint_fuzzy_->setValue(0.0);
-  overlap_policy_ = new QComboBox(imp_card);
+  imprint_fuzzy_ = new QDoubleSpinBox(step_cards_[2]);
+  imprint_fuzzy_->setDecimals(8); imprint_fuzzy_->setRange(0.0, 1.0); imprint_fuzzy_->setValue(settings_.imprint_fuzzy);
+  connect(imprint_fuzzy_, &QDoubleSpinBox::valueChanged, this, [this](double v) {
+    settings_.imprint_fuzzy = v; on_settings_changed(pipeline_state_, StepId::Imprint); refresh_pipeline_cards(); mark_dirty();
+  });
+  overlap_policy_ = new QComboBox(step_cards_[2]);
   overlap_policy_->addItems({"error", "priority", "split", "ignore"});
-  auto* btn_imp = new QPushButton("Run Imprint", imp_card);
-  connect(btn_imp, &QPushButton::clicked, this, &MainWindow::on_imprint);
+  connect(overlap_policy_, &QComboBox::currentTextChanged, this, [this](const QString& t) {
+    settings_.overlaps = t.toStdString(); on_settings_changed(pipeline_state_, StepId::Imprint); refresh_pipeline_cards(); mark_dirty();
+  });
   imp_form->addRow("Fuzzy (0=auto):", imprint_fuzzy_);
   imp_form->addRow("Overlaps:", overlap_policy_);
-  imp_card->body_layout()->addLayout(imp_form);
-  imp_card->body_layout()->addWidget(btn_imp);
-  lay->addWidget(imp_card);
+  auto* imp2_btns = new QHBoxLayout();
+  auto* btn_imp = new QPushButton("Run Imprint", step_cards_[2]);
+  auto* btn_imp_from = new QPushButton("Run From Here", step_cards_[2]);
+  connect(btn_imp, &QPushButton::clicked, this, &MainWindow::on_imprint);
+  connect(btn_imp_from, &QPushButton::clicked, this, [this] { run_from_step(StepId::Imprint); });
+  imp2_btns->addWidget(btn_imp); imp2_btns->addWidget(btn_imp_from);
+  step_cards_[2]->body_layout()->addLayout(imp_form);
+  step_cards_[2]->body_layout()->addLayout(imp2_btns);
+  lay->addWidget(step_cards_[2]);
 
-  // 3. Materials & Graveyard
-  auto* mat_card = new CollapsibleCard("3.", "Materials && Graveyard", false, panel);
+  // 4. Materials & Graveyard
+  step_cards_[3] = new CollapsibleCard("4.", "Materials && Graveyard", false, panel);
   auto* mat_form = new QFormLayout();
-  mat_glob_ = new QLineEdit("*", mat_card);
-  mat_name_ = new QLineEdit("steel", mat_card);
-  auto* btn_mat = new QPushButton("Assign by Glob", mat_card);
-  connect(btn_mat, &QPushButton::clicked, this, &MainWindow::on_assign_material);
-  graveyard_cb_ = new QCheckBox("Add Graveyard shell (3D preview)", mat_card);
-  connect(graveyard_cb_, &QCheckBox::toggled, this, [this](bool on) {
-    viewport_->set_graveyard_preview(on);
+  graveyard_cb_ = new QCheckBox("Enable Graveyard shell (3D preview)", step_cards_[3]);
+  graveyard_margin_sb_ = new QDoubleSpinBox(step_cards_[3]);
+  graveyard_margin_sb_->setDecimals(3); graveyard_margin_sb_->setRange(0.01, 5.0); graveyard_margin_sb_->setValue(settings_.gy_margin);
+  graveyard_thick_sb_ = new QDoubleSpinBox(step_cards_[3]);
+  graveyard_thick_sb_->setDecimals(3); graveyard_thick_sb_->setRange(0.01, 1e4); graveyard_thick_sb_->setValue(settings_.gy_thickness);
+  auto update_gy_preview = [this] {
+    settings_.graveyard = graveyard_cb_->isChecked();
+    settings_.gy_margin = graveyard_margin_sb_->value();
+    settings_.gy_thickness = graveyard_thick_sb_->value();
+    if (settings_.graveyard) project_.enable_graveyard(settings_.gy_margin, 0.0, settings_.gy_thickness);
+    else project_.disable_graveyard();
+    viewport_->set_graveyard_preview(settings_.graveyard, settings_.gy_margin, settings_.gy_thickness);
+    on_settings_changed(pipeline_state_, StepId::Materials);
+    refresh_pipeline_cards(); mark_dirty();
+  };
+  connect(graveyard_cb_, &QCheckBox::toggled, this, update_gy_preview);
+  connect(graveyard_margin_sb_, &QDoubleSpinBox::valueChanged, this, update_gy_preview);
+  connect(graveyard_thick_sb_, &QDoubleSpinBox::valueChanged, this, update_gy_preview);
+  mat_form->addRow("Margin frac:", graveyard_margin_sb_);
+  mat_form->addRow("Thickness (cm):", graveyard_thick_sb_);
+  auto* btn_open_mats = new QPushButton("Open Materials && BCs Tab...", step_cards_[3]);
+  connect(btn_open_mats, &QPushButton::clicked, this, [this] {
+    if (tree_dock_) tree_dock_->show();
+    if (explorer_tabs_) explorer_tabs_->setCurrentIndex(1);
   });
-  mat_form->addRow("Glob:", mat_glob_);
-  mat_form->addRow("Material:", mat_name_);
-  mat_card->body_layout()->addLayout(mat_form);
-  mat_card->body_layout()->addWidget(btn_mat);
-  mat_card->body_layout()->addWidget(graveyard_cb_);
-  lay->addWidget(mat_card);
+  step_cards_[3]->body_layout()->addWidget(btn_open_mats);
+  step_cards_[3]->body_layout()->addWidget(graveyard_cb_);
+  step_cards_[3]->body_layout()->addLayout(mat_form);
+  lay->addWidget(step_cards_[3]);
 
-  // 4. Faceting & Local Mesh Size
-  auto* fac_card = new CollapsibleCard("4.", "Faceting && Mesh Size", false, panel);
+  // 5. Faceting & Mesh Size
+  step_cards_[4] = new CollapsibleCard("5.", "Faceting && Mesh Size", false, panel);
+  facet_preset_seg_ = new SegmentedControl({"Medium", "Coarse", "Fine", "Custom"}, step_cards_[4]);
+  step_cards_[4]->body_layout()->addWidget(facet_preset_seg_);
   auto* fac_form = new QFormLayout();
-  auto* fac_preset = new QComboBox(fac_card);
-  fac_preset->addItems({"Medium (Balanced)", "Coarse (Fast)", "Fine (High Accuracy)", "Custom"});
-  deflection_ = new QDoubleSpinBox(fac_card);
-  deflection_->setDecimals(6);
-  deflection_->setRange(0.0, 10.0);
-  deflection_->setValue(0.01);
-  angular_deg_ = new QDoubleSpinBox(fac_card);
-  angular_deg_->setRange(1.0, 60.0);
-  angular_deg_->setValue(15.0);
-  min_mesh_size_ = new QDoubleSpinBox(fac_card);
-  min_mesh_size_->setDecimals(5);
-  min_mesh_size_->setRange(0.0, 1e5);
-  min_mesh_size_->setValue(0.0);
-  max_mesh_size_ = new QDoubleSpinBox(fac_card);
-  max_mesh_size_->setDecimals(5);
-  max_mesh_size_->setRange(0.0, 1e5);
-  max_mesh_size_->setValue(0.0);
-  connect(fac_preset, &QComboBox::currentIndexChanged, this, [this](int idx) {
-    if (idx == 0) { deflection_->setValue(0.01); angular_deg_->setValue(15.0); }
-    else if (idx == 1) { deflection_->setValue(0.05); angular_deg_->setValue(25.0); }
-    else if (idx == 2) { deflection_->setValue(0.002); angular_deg_->setValue(8.0); }
+  auto mark_fac_dirty = [this] { on_settings_changed(pipeline_state_, StepId::Facet); refresh_pipeline_cards(); mark_dirty(); };
+  mesher_combo_ = new QComboBox(step_cards_[4]);
+  mesher_combo_->addItem("OCCT TKMesh (Fast)", "occt");
+  const bool gmsh_ok = api::is_gmsh_backend_available();
+  mesher_combo_->addItem(gmsh_ok ? "Gmsh (Conformal 2D)" : "Gmsh (install gmsh)", "gmsh");
+  mesher_combo_->setToolTip(
+      "Choose surface mesher backend: OpenCASCADE TKMesh (built-in) or Gmsh Frontal-Delaunay.");
+  connect(mesher_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
+          [this, mark_fac_dirty](int) {
+            settings_.mesher = mesher_combo_->currentData().toString().toStdString();
+            if (settings_.mesher != "gmsh" && settings_.volume_tets) {
+              settings_.volume_tets = false;
+              sync_widgets_from_settings();
+            }
+            mark_fac_dirty();
+          });
+  fac_form->addRow("Mesher:", mesher_combo_);
+  volume_tets_cb_ = new QCheckBox("Generate 3D Volume Mesh (Tet)", step_cards_[4]);
+  volume_tets_cb_->setToolTip(
+      "Run Gmsh Mesh 3 to produce conformal 3D tetrahedra sharing exact surface nodes with DAGMC .h5m.");
+  connect(volume_tets_cb_, &QCheckBox::toggled, this, [this, mark_fac_dirty](bool on) {
+    settings_.volume_tets = on;
+    if (on && settings_.mesher != "gmsh") {
+      settings_.mesher = "gmsh";
+      sync_widgets_from_settings();
+    }
+    mark_fac_dirty();
   });
-  auto* btn_fac = new QPushButton("Run Facet", fac_card);
-  connect(btn_fac, &QPushButton::clicked, this, &MainWindow::on_facet);
-  fac_form->addRow("Preset:", fac_preset);
+  step_cards_[4]->body_layout()->addWidget(volume_tets_cb_);
+  deflection_ = new QDoubleSpinBox(step_cards_[4]);
+  deflection_->setDecimals(6); deflection_->setRange(0.0, 10.0); deflection_->setValue(settings_.deflection);
+  connect(deflection_, &QDoubleSpinBox::valueChanged, this, [this, mark_fac_dirty](double v) { settings_.deflection = v; mark_fac_dirty(); });
+  angular_deg_ = new QDoubleSpinBox(step_cards_[4]);
+  angular_deg_->setRange(1.0, 60.0); angular_deg_->setValue(settings_.angular_deg);
+  connect(angular_deg_, &QDoubleSpinBox::valueChanged, this, [this, mark_fac_dirty](double v) { settings_.angular_deg = v; mark_fac_dirty(); });
+  min_mesh_size_ = new QDoubleSpinBox(step_cards_[4]);
+  min_mesh_size_->setDecimals(5); min_mesh_size_->setRange(0.0, 1e5); min_mesh_size_->setValue(settings_.min_size);
+  connect(min_mesh_size_, &QDoubleSpinBox::valueChanged, this, [this, mark_fac_dirty](double v) { settings_.min_size = v; mark_fac_dirty(); });
+  max_mesh_size_ = new QDoubleSpinBox(step_cards_[4]);
+  max_mesh_size_->setDecimals(5); max_mesh_size_->setRange(0.0, 1e5); max_mesh_size_->setValue(settings_.max_size);
+  connect(max_mesh_size_, &QDoubleSpinBox::valueChanged, this, [this, mark_fac_dirty](double v) { settings_.max_size = v; mark_fac_dirty(); });
+  connect(facet_preset_seg_, &SegmentedControl::current_index_changed, this, [this](int idx) {
+    if (idx <= 2) { const auto p = facet_preset_values(idx); deflection_->setValue(p.deflection); angular_deg_->setValue(p.angular_deg); }
+  });
   fac_form->addRow("Deflection:", deflection_);
   fac_form->addRow("Angular (deg):", angular_deg_);
   fac_form->addRow("Min size:", min_mesh_size_);
   fac_form->addRow("Max size:", max_mesh_size_);
-  fac_card->body_layout()->addLayout(fac_form);
+  step_cards_[4]->body_layout()->addLayout(fac_form);
 
-  local_mesh_panel_ = new LocalMeshPanel(fac_card);
-  connect(local_mesh_panel_, &LocalMeshPanel::override_set_requested, this,
-          [this](bool is_surface, std::uint32_t id, double mn, double mx) {
-            const QString kind = is_surface ? "surf" : "vol";
-            execute_command(
-                QString("meshsize %1 %2 %3 %4").arg(kind).arg(id).arg(mn).arg(mx), false);
-          });
-  connect(local_mesh_panel_, &LocalMeshPanel::override_clear_requested, this,
-          [this] { execute_command("meshsize clear", false); });
-  fac_card->body_layout()->addWidget(local_mesh_panel_);
-  fac_card->body_layout()->addWidget(btn_fac);
-  lay->addWidget(fac_card);
+  local_override_lbl_ = new QLabel("0 active override(s) — edit in Inspector", step_cards_[4]);
+  local_override_lbl_->setProperty("role", "muted");
+  local_override_lbl_->setWordWrap(true);
+  override_chips_box_ = new QWidget(step_cards_[4]);
+  override_chips_lay_ = new QVBoxLayout(override_chips_box_);
+  override_chips_lay_->setContentsMargins(0, 0, 0, 0); override_chips_lay_->setSpacing(2);
+  auto* fac_btns = new QHBoxLayout();
+  auto* btn_fac = new QPushButton("Run Facet", step_cards_[4]);
+  auto* btn_fac_from = new QPushButton("Run From Here", step_cards_[4]);
+  connect(btn_fac, &QPushButton::clicked, this, &MainWindow::on_facet);
+  connect(btn_fac_from, &QPushButton::clicked, this, [this] { run_from_step(StepId::Facet); });
+  fac_btns->addWidget(btn_fac); fac_btns->addWidget(btn_fac_from);
+  step_cards_[4]->body_layout()->addWidget(local_override_lbl_);
+  step_cards_[4]->body_layout()->addWidget(override_chips_box_);
+  step_cards_[4]->body_layout()->addLayout(fac_btns);
+  lay->addWidget(step_cards_[4]);
 
-  // 5. Verify & Export
-  auto* ver_card = new CollapsibleCard("5.", "Verify && Export", false, panel);
+  // 6. Verify
+  step_cards_[5] = new CollapsibleCard("6.", "Verify Watertightness", false, panel);
   auto* ver_form = new QFormLayout();
-  ray_samples_ = new QSpinBox(ver_card);
-  ray_samples_->setRange(0, 100000);
-  ray_samples_->setValue(1000);
+  ray_samples_ = new QSpinBox(step_cards_[5]);
+  ray_samples_->setRange(0, 100000); ray_samples_->setValue(static_cast<int>(settings_.ray_samples));
+  connect(ray_samples_, &QSpinBox::valueChanged, this, [this](int v) {
+    settings_.ray_samples = static_cast<std::size_t>(v);
+    on_settings_changed(pipeline_state_, StepId::Verify); refresh_pipeline_cards(); mark_dirty();
+  });
   ver_form->addRow("Ray samples:", ray_samples_);
-  ver_card->body_layout()->addLayout(ver_form);
-
-  auto* btn_ver = new QPushButton("Run Verify", ver_card);
+  auto* btn_ver = new QPushButton("Run Verify (F7)", step_cards_[5]);
   connect(btn_ver, &QPushButton::clicked, this, &MainWindow::on_verify);
-  auto* btn_exp = new QPushButton("Export .h5m...", ver_card);
+  step_cards_[5]->body_layout()->addLayout(ver_form);
+  step_cards_[5]->body_layout()->addWidget(btn_ver);
+  lay->addWidget(step_cards_[5]);
+
+  // 7. Export
+  step_cards_[6] = new CollapsibleCard("7.", "Export DAGMC && Scripts", false, panel);
+  auto* btn_exp = new QPushButton("Export .h5m (Ctrl+E)...", step_cards_[6]);
   btn_exp->setProperty("primary", true);
   connect(btn_exp, &QPushButton::clicked, this, &MainWindow::on_export_h5m);
   auto* exp_row = new QHBoxLayout();
-  auto* btn_rec = new QPushButton("Save Recipe", ver_card);
+  auto* btn_rec = new QPushButton("Save Recipe", step_cards_[6]);
+  auto* btn_py = new QPushButton("Export Python", step_cards_[6]);
   connect(btn_rec, &QPushButton::clicked, this, &MainWindow::on_save_recipe);
-  auto* btn_py = new QPushButton("Export Python", ver_card);
   connect(btn_py, &QPushButton::clicked, this, &MainWindow::on_export_python);
-  exp_row->addWidget(btn_rec);
-  exp_row->addWidget(btn_py);
-  ver_card->body_layout()->addWidget(btn_ver);
-  ver_card->body_layout()->addWidget(btn_exp);
-  ver_card->body_layout()->addLayout(exp_row);
-  lay->addWidget(ver_card);
+  exp_row->addWidget(btn_rec); exp_row->addWidget(btn_py);
+  step_cards_[6]->body_layout()->addWidget(btn_exp);
+  auto* btn_exp_vol = new QPushButton("Export Volume Mesh (.msh/.vtk)...", step_cards_[6]);
+  connect(btn_exp_vol, &QPushButton::clicked, this, &MainWindow::on_export_volume_mesh);
+  step_cards_[6]->body_layout()->addWidget(btn_exp_vol);
+  step_cards_[6]->body_layout()->addLayout(exp_row);
+  lay->addWidget(step_cards_[6]);
 
   lay->addStretch();
   scroll->setWidget(panel);
 
-  props_panel_ = new PropertiesPanel(pipe_dock);
-  connect(props_panel_, &PropertiesPanel::material_assign_requested, this,
-          [this](const std::vector<std::uint32_t>& ids, const QString& mat) {
-            project_.assign_material(ids, mat.toStdString(), true);
-            refresh_volume_tree();
-            refresh_viewport();
-            std::set<std::uint32_t> s(ids.begin(), ids.end());
-            sync_selection_to_tree(s);
-            update_properties_panel(s);
-            command_dock_->echo_command("material selected " + quote_command_arg(mat));
-          });
-  connect(props_panel_, &PropertiesPanel::local_mesh_size_requested, this,
-          [this](const std::vector<std::uint32_t>& ids, double mn, double mx) {
-            for (std::uint32_t vid : ids) {
-              project_.set_volume_mesh_size(vid, mn, mx);
-              command_dock_->echo_command(
-                  QString("meshsize vol %1 %2 %3").arg(vid).arg(mn).arg(mx));
-            }
-            if (local_mesh_panel_) {
-              local_mesh_panel_->refresh(project_.volume_mesh_sizes(),
-                                         project_.surface_mesh_sizes());
-            }
-            command_dock_->log_info(
-                QString("Set local mesh size (min=%1, max=%2) on %3 volume(s).")
-                    .arg(mn).arg(mx).arg(ids.size()));
-          });
+  props_panel_ = new PropertiesPanel(pipe_dock_);
+  connect(props_panel_, &PropertiesPanel::volume_rename_requested, this, [this](std::uint32_t vid, const QString& new_name) {
+    if (worker_) return;
+    if (project_.rename_volume(vid, new_name.toStdString())) {
+      mark_dirty(); refresh_snapshot(); refresh_volume_tree(); update_properties_panel(app_state_.selection().volumes);
+    }
+  });
+  connect(props_panel_, &PropertiesPanel::material_assign_requested, this, [this](const std::vector<std::uint32_t>& ids, const QString& mat) {
+    if (worker_) return;
+    project_.assign_material(ids, mat.toStdString(), true);
+    on_settings_changed(pipeline_state_, StepId::Materials);
+    mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+    update_properties_panel(std::set<std::uint32_t>(ids.begin(), ids.end()));
+    command_dock_->echo_command("material selected " + quote_command_arg(mat));
+  });
+  connect(props_panel_, &PropertiesPanel::surface_bc_assign_requested, this, [this](std::uint32_t sid, const QString& bc) {
+    if (worker_) return;
+    project_.set_surface_bc({sid}, bc.toStdString());
+    on_settings_changed(pipeline_state_, StepId::Materials);
+    mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors(); update_surface_properties(sid);
+  });
+  connect(props_panel_, &PropertiesPanel::jump_to_volume_requested, this,
+          [this](std::uint32_t vid) { app_state_.select_volumes({vid}); });
+  connect(props_panel_, &PropertiesPanel::local_mesh_size_requested, this, [this](const std::vector<std::uint32_t>& ids, double mn, double mx) {
+    if (worker_) return;
+    for (std::uint32_t vid : ids) {
+      project_.set_volume_mesh_size(vid, mn, mx);
+      command_dock_->echo_command(QString("meshsize vol %1 %2 %3").arg(vid).arg(mn).arg(mx));
+    }
+    on_settings_changed(pipeline_state_, StepId::Facet); mark_dirty(); refresh_snapshot();
+  });
+  connect(props_panel_, &PropertiesPanel::surface_mesh_size_requested, this, [this](std::uint32_t sid, double mn, double mx) {
+    execute_command(QString("meshsize surf %1 %2 %3").arg(sid).arg(mn).arg(mx), false);
+  });
 
-  auto* right_split = new QSplitter(Qt::Vertical, pipe_dock);
+  auto* right_split = new QSplitter(Qt::Vertical, pipe_dock_);
   right_split->addWidget(scroll);
   right_split->addWidget(props_panel_);
   right_split->setStretchFactor(0, 3);
-  right_split->setStretchFactor(1, 1);
-  pipe_dock->setWidget(right_split);
-  addDockWidget(Qt::RightDockWidgetArea, pipe_dock);
+  right_split->setStretchFactor(1, 2);
+  pipe_dock_->setWidget(right_split);
+  addDockWidget(Qt::RightDockWidgetArea, pipe_dock_);
 
-  // Bottom Dock: Command Line, Diagnostics & Report
-  auto* cmd_dock = new QDockWidget("COMMAND LINE & DIAGNOSTICS", this);
-  cmd_dock->setObjectName("CommandLineDock");
-  command_dock_ = new CommandDockWidget(cmd_dock);
+  // Bottom Dock: COMMAND LINE & DIAGNOSTICS (compact, no bulky top chrome)
+  cmd_dock_ = new QDockWidget("COMMAND LINE & DIAGNOSTICS", this);
+  cmd_dock_->setObjectName("CommandLineDock");
+  cmd_dock_->setMinimumWidth(180);
+  cmd_dock_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  auto* empty_cmd_hdr = new QWidget(cmd_dock_);
+  empty_cmd_hdr->setFixedHeight(0);
+  cmd_dock_->setTitleBarWidget(empty_cmd_hdr);
+  command_dock_ = new CommandDockWidget(cmd_dock_);
+  connect(command_dock_, &CommandDockWidget::close_requested, cmd_dock_, &QDockWidget::close);
   connect(command_dock_, &CommandDockWidget::command_requested, this,
           [this](const QString& cmd) { execute_command(cmd, true); });
-  connect(command_dock_, &CommandDockWidget::script_requested, this,
-          &MainWindow::enqueue_commands);
+  connect(command_dock_, &CommandDockWidget::script_requested, this, &MainWindow::enqueue_commands);
+  connect(command_dock_, &CommandDockWidget::error_logged, this, [this] {
+    if (cmd_dock_) cmd_dock_->show();
+    if (toast_) toast_->show_message("Operation error — check Console / Problems", true);
+  });
   connect(command_dock_, &CommandDockWidget::diagnostic_activated, this,
-          [this](std::uint32_t entity_id, Vec3 location) {
-            viewport_->focus_point(location);
-            if (entity_id != 0) {
-              std::set<std::uint32_t> sel{entity_id};
-              viewport_->set_selected_volumes(sel);
-              sync_selection_to_tree(sel);
-              update_properties_panel(sel);
-            }
-          });
-  cmd_dock->setWidget(command_dock_);
-  addDockWidget(Qt::BottomDockWidgetArea, cmd_dock);
-}
-
-void MainWindow::sync_selection_to_tree(const std::set<std::uint32_t>& selected) {
-  volume_tree_->blockSignals(true);
-  volume_tree_->clearSelection();
-  for (int i = 0; i < volume_tree_->topLevelItemCount(); ++i) {
-    auto* item = volume_tree_->topLevelItem(i);
-    if (selected.count(item->text(0).toUInt()) != 0) item->setSelected(true);
-  }
-  volume_tree_->blockSignals(false);
-}
-
-void MainWindow::sync_visibility_to_tree(const std::set<std::uint32_t>& hidden) {
-  volume_tree_->blockSignals(true);
-  for (int i = 0; i < volume_tree_->topLevelItemCount(); ++i) {
-    auto* item = volume_tree_->topLevelItem(i);
-    const bool vis = (hidden.count(item->text(0).toUInt()) == 0);
-    item->setCheckState(0, vis ? Qt::Checked : Qt::Unchecked);
-  }
-  volume_tree_->blockSignals(false);
-}
-
-void MainWindow::update_properties_panel(const std::set<std::uint32_t>& selected) {
-  if (!props_panel_) return;
-  std::vector<api::VolumeSummary> vols;
-  for (const auto& v : project_.volumes()) {
-    if (selected.count(v.id) != 0) vols.push_back(v);
-  }
-  std::size_t adj_surfs = 0;
-  for (const auto& s : project_.surfaces()) {
-    if (selected.count(s.fwd_vol) != 0 || selected.count(s.rev_vol) != 0) ++adj_surfs;
-  }
-  props_panel_->set_selection(vols, adj_surfs, project_.volume_mesh_sizes());
-}
-
-void MainWindow::on_save_recipe() {
-  const QString path = QFileDialog::getSaveFileName(
-      this, "Save Pipeline Recipe", "recipe.yaml", "YAML Recipe (*.yaml *.yml)");
-  if (path.isEmpty()) return;
-  QFile f(path);
-  if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    command_dock_->log_error("Cannot write recipe file: " + path);
-    return;
-  }
-  QTextStream out(&f);
-  out << "units: cm\n";
-  out << "input: " << (last_import_path_.isEmpty() ? "model.step" : last_import_path_) << "\n";
-  out << "heal:\n  enabled: true\n  tolerance: " << heal_tol_->value() << "\n";
-  out << "imprint:\n  enabled: true\n  fuzzy: " << imprint_fuzzy_->value() << "\n";
-  out << "  overlaps: " << overlap_policy_->currentText() << "\n";
-  out << "graveyard:\n  enabled: " << (graveyard_cb_->isChecked() ? "true" : "false")
-      << "\n  margin: 0.20\n  thickness: 5.0\n";
-  out << "facet:\n  deflection: " << deflection_->value()
-      << "\n  angular_deg: " << angular_deg_->value() << "\n";
-  out << "verify:\n  ray_samples: " << ray_samples_->value() << "\n";
-  out << "output:\n  h5m: model.h5m\n";
-  command_dock_->log_info("Saved recipe: " + path);
-}
-
-void MainWindow::on_export_python() {
-  const QString path = QFileDialog::getSaveFileName(
-      this, "Export Python Script", "convert_dagmc.py", "Python Script (*.py)");
-  if (path.isEmpty()) return;
-  QFile f(path);
-  if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    command_dock_->log_error("Cannot write Python script: " + path);
-    return;
-  }
-  QTextStream out(&f);
-  out << "#!/usr/bin/env python3\nimport cad2dagmc\n\n";
-  out << "proj = cad2dagmc.Project(units=\"cm\")\n";
-  out << "proj.import_cad(\""
-      << (last_import_path_.isEmpty() ? "model.step" : last_import_path_) << "\")\n";
-  out << "proj.heal(tolerance=" << heal_tol_->value() << ")\n";
-  out << "proj.imprint(fuzzy=" << imprint_fuzzy_->value()
-      << ", overlaps=\"" << overlap_policy_->currentText() << "\")\n";
-  for (const auto& v : project_.volumes()) {
-    if (!v.material.empty()) {
-      out << "proj.assign_material([" << v.id << "], \""
-          << QString::fromStdString(v.material) << "\")\n";
-    }
-  }
-  if (graveyard_cb_->isChecked()) {
-    out << "proj.enable_graveyard(margin_fraction=0.20, thickness=5.0)\n";
-  }
-  out << "proj.facet(deflection=" << deflection_->value()
-      << ", angular_deg=" << angular_deg_->value() << ")\n";
-  out << "report = proj.verify(ray_samples=" << ray_samples_->value() << ")\n";
-  out << "print(report.text_report)\n";
-  out << "proj.export_dagmc(\"model.h5m\")\n";
-  command_dock_->log_info("Exported Python script: " + path);
+          [this](std::uint32_t, Vec3 location) { viewport_->focus_point(location); });
+  cmd_dock_->setWidget(command_dock_);
+  addDockWidget(Qt::BottomDockWidgetArea, cmd_dock_);
+  setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
+  setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
+  resizeDocks({tree_dock_, pipe_dock_}, {305, 295}, Qt::Horizontal);
 }
 
 }  // namespace cad2dagmc::gui

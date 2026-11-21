@@ -19,6 +19,11 @@ enum class FacetPreset {
   Fine,
 };
 
+enum class MesherBackend {
+  Occt,
+  Gmsh,
+};
+
 struct FacetingOverride {
   double deflection = 0.0;       // <= 0 inherits global
   double angular_deg = 0.0;      // <= 0 inherits global
@@ -27,6 +32,8 @@ struct FacetingOverride {
 };
 
 struct FacetingSpec {
+  MesherBackend backend = MesherBackend::Occt;
+  bool generate_volume_tets = false;  // Gmsh Mesh 3 (conformal surface + volume tets)
   double deflection = 0.0;       // <= 0 uses model.tolerances().deflection
   double angular_deg = 15.0;
   double min_mesh_size = 0.0;    // <= 0 no minimum edge clamp
@@ -46,6 +53,7 @@ FacetingSpec make_faceting_spec(FacetPreset preset, double model_diagonal);
 
 struct FacetingQuality {
   std::size_t total_triangles = 0;
+  std::size_t total_tetrahedra = 0;
   std::size_t degenerate_triangles = 0;
   double min_edge_length = 0.0;
   double max_edge_length = 0.0;

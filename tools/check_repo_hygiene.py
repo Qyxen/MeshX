@@ -31,6 +31,7 @@ LAYER_DEPS = {
 }
 
 INCLUDE_RE = re.compile(r'^\s*#include\s+[<"]cad2dagmc/([a-z]+)/')
+HEX_COLOR_RE = re.compile(r'"#[0-9A-Fa-f]{6}"')
 SKIP_DIRS = {".git", "build", "out", "__pycache__", ".pytest_cache"}
 
 
@@ -75,6 +76,15 @@ def main() -> int:
                         f"{rel}:{lineno}: module '{mod}' must not include "
                         f"'cad2dagmc/{m.group(1)}/...'"
                     )
+                if mod == "gui" and path.name != "design_tokens.cpp":
+                    if HEX_COLOR_RE.search(line):
+                        errors.append(
+                            f"{rel}:{lineno}: hardcoded hex color literal outside design_tokens.cpp"
+                        )
+                    if "QInputDialog" in line:
+                        errors.append(
+                            f"{rel}:{lineno}: QInputDialog forbidden in GUI (use Inspector / MaterialsPanel)"
+                        )
 
     if errors:
         print("Hygiene check FAILED:", file=sys.stderr)

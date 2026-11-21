@@ -132,6 +132,13 @@ VerifyReport verify_dagmc_model(const DagmcModel& model,
       }
     }
   }
+  for (const FacetVolume& v : mesh.volumes) {
+    for (const auto& tet : v.tets) {
+      for (std::uint32_t nid : tet) {
+        if (nid < node_used.size()) node_used[nid] = true;
+      }
+    }
+  }
   for (bool u : node_used) {
     if (!u) ++rep.unreferenced_nodes;
   }

@@ -304,6 +304,8 @@ CadFormat probe_cad_format(std::string_view filepath) {
     if (head.rfind("solid ", 0) == 0 && head.find("facet") != std::string::npos) {
       return CadFormat::Stl;
     }
+    if (head.find("$MeshFormat") != std::string::npos) return CadFormat::Msh;
+    if (head.find("# vtk DataFile") != std::string::npos) return CadFormat::Vtk;
   }
 
   const std::string ext = lower_ext(filepath);
@@ -314,6 +316,8 @@ CadFormat probe_cad_format(std::string_view filepath) {
   if (ext == ".obj") return CadFormat::Obj;
   if (ext == ".ply") return CadFormat::Ply;
   if (ext == ".off") return CadFormat::Off;
+  if (ext == ".msh") return CadFormat::Msh;
+  if (ext == ".vtk") return CadFormat::Vtk;
   return CadFormat::Unknown;
 }
 
@@ -326,6 +330,8 @@ const char* cad_format_name(CadFormat fmt) {
     case CadFormat::Obj:      return "OBJ";
     case CadFormat::Ply:      return "PLY";
     case CadFormat::Off:      return "OFF";
+    case CadFormat::Msh:      return "MSH";
+    case CadFormat::Vtk:      return "VTK";
     case CadFormat::External: return "External";
     case CadFormat::Unknown:  return "Unknown";
   }
@@ -353,6 +359,8 @@ Result<Model> import_cad(std::string_view filepath,
     case CadFormat::Obj:
     case CadFormat::Ply:
     case CadFormat::Off:
+    case CadFormat::Msh:
+    case CadFormat::Vtk:
       return Result<Model>::err(
           ErrorCode::UnsupportedFormat,
           "Faceted format (" + std::string(cad_format_name(fmt)) +

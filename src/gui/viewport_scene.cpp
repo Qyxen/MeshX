@@ -4,28 +4,35 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <functional>
 #include <limits>
+#include <unordered_map>
 
 #include "cad2dagmc/core/predicates.hpp"
+#include "cad2dagmc/gui/design_tokens.hpp"
 
 namespace cad2dagmc::gui {
 namespace {
 
 Rgb palette_color(std::size_t idx) {
   static constexpr std::array<Rgb, 10> kPalette = {{
-      {0.27f, 0.54f, 0.82f},
-      {0.86f, 0.52f, 0.24f},
-      {0.31f, 0.70f, 0.46f},
-      {0.78f, 0.36f, 0.42f},
-      {0.58f, 0.45f, 0.80f},
-      {0.82f, 0.72f, 0.28f},
-      {0.24f, 0.71f, 0.73f},
-      {0.74f, 0.48f, 0.66f},
-      {0.46f, 0.65f, 0.34f},
-      {0.42f, 0.53f, 0.76f},
+      {0.34f, 0.65f, 0.94f}, {0.95f, 0.60f, 0.28f}, {0.36f, 0.80f, 0.55f},
+      {0.91f, 0.43f, 0.49f}, {0.68f, 0.54f, 0.92f}, {0.93f, 0.80f, 0.34f},
+      {0.28f, 0.82f, 0.84f}, {0.86f, 0.55f, 0.78f}, {0.56f, 0.78f, 0.38f},
+      {0.48f, 0.62f, 0.90f},
   }};
   return kPalette[idx % kPalette.size()];
+}
+
+// Deterministic FNV-1a hash for stable material colors across runs (GUI-4.4 / R5).
+std::size_t fnv1a_hash(std::string_view s) {
+  std::uint64_t h = 14695981039346656037ULL;
+  for (unsigned char c : s) {
+    h ^= c;
+    h *= 1099511628211ULL;
+  }
+  return static_cast<std::size_t>(h);
 }
 
 Rgb mix_rgb(const Rgb& a, const Rgb& b, float t) {
@@ -44,24 +51,47 @@ void push_line_vert(std::vector<float>& buf, const Vec3& p, const Rgb& c) {
   buf.push_back(c.b);
 }
 
+float tri_aspect_heat(const Vec3& a, const Vec3& b, const Vec3& c) {
+  const double l0 = length(b - a), l1 = length(c - b), l2 = length(a - c);
+  const double area = 0.5 * length(cross(b - a, c - a));
+  if (area <= 1e-18) return 1.0f;
+  const double lmax = std::max({l0, l1, l2});
+  const double perim = l0 + l1 + l2;
+  // Equilateral triangle has (lmax * perim) / (4*sqrt(3)*area) == 1.0.
+  const double ar = (lmax * perim) / (6.928203230275509 * area);
+  return std::clamp(static_cast<float>((ar - 1.2) / 6.0), 0.0f, 1.0f);
+}
+
+Rgb heatmap_ramp(float t) {
+  const Rgb good{0.14f, 0.70f, 0.64f};
+  const Rgb mid{0.96f, 0.78f, 0.18f};
+  const Rgb bad{0.92f, 0.22f, 0.22f};
+  return (t < 0.5f) ? mix_rgb(good, mid, t * 2.0f) : mix_rgb(mid, bad, (t - 0.5f) * 2.0f);
+}
+
 Rgb resolve_color(ColorByMode mode,
                   std::uint32_t vol_id,
                   std::uint32_t surf_id,
-                  bool has_open_edges,
+                  bool vol_has_issue,
+                  bool vol_has_overlap,
+                  float tri_heat,
                   const std::map<std::uint32_t, std::string>& vol_materials,
                   const std::map<std::uint32_t, std::string>& surf_bcs) {
   switch (mode) {
     case ColorByMode::Volume:
+    case ColorByMode::CadColor:
       return palette_color(vol_id);
     case ColorByMode::Material: {
       auto it = vol_materials.find(vol_id);
-      if (it == vol_materials.end() || it->second.empty()) {
-        return Rgb{0.62f, 0.65f, 0.70f};
-      }
-      return palette_color(std::hash<std::string>{}(it->second));
+      if (it == vol_materials.end() || it->second.empty()) return Rgb{0.92f, 0.68f, 0.22f};
+      return palette_color(fnv1a_hash(it->second));
     }
-    case ColorByMode::Status:
-      return has_open_edges ? Rgb{0.88f, 0.30f, 0.30f} : Rgb{0.06f, 0.72f, 0.50f};
+    case ColorByMode::Status: {
+      if (vol_has_overlap || vol_has_issue) return Rgb{0.90f, 0.22f, 0.22f};
+      auto it = vol_materials.find(vol_id);
+      if (it == vol_materials.end() || it->second.empty()) return Rgb{0.92f, 0.65f, 0.16f};
+      return Rgb{0.10f, 0.72f, 0.48f};
+    }
     case ColorByMode::BoundaryCondition: {
       auto it = surf_bcs.find(surf_id);
       if (it == surf_bcs.end() || it->second.empty()) return Rgb{0.72f, 0.76f, 0.82f};
@@ -70,8 +100,19 @@ Rgb resolve_color(ColorByMode mode,
       if (it->second == "white") return Rgb{0.96f, 0.62f, 0.04f};
       return Rgb{0.15f, 0.68f, 0.55f};
     }
+    case ColorByMode::QualityHeatmap: {
+      if (vol_has_overlap) return Rgb{0.95f, 0.16f, 0.42f};
+      if (vol_has_issue) return Rgb{0.92f, 0.25f, 0.20f};
+      return heatmap_ramp(tri_heat);
+    }
   }
   return palette_color(vol_id);
+}
+
+std::uint64_t edge_key(std::uint32_t a, std::uint32_t b) {
+  const std::uint32_t lo = std::min(a, b);
+  const std::uint32_t hi = std::max(a, b);
+  return (static_cast<std::uint64_t>(lo) << 32) | hi;
 }
 
 }  // namespace
@@ -131,12 +172,16 @@ in vec3 v_pos;
 in vec3 v_norm;
 in vec3 v_col;
 uniform vec3 u_eye;
+uniform vec3 u_key_dir;
+uniform vec3 u_fill_dir;
 uniform float u_alpha;
 uniform int u_unlit;
 uniform int u_use_override;
 uniform vec3 u_override_col;
 out vec4 frag_color;
+bool u_col_discard(vec3 c) { return c.r < -0.5; }
 void main() {
+  if (u_col_discard(v_col)) discard;
   if (u_use_override != 0) {
     frag_color = vec4(u_override_col, u_alpha);
     return;
@@ -148,15 +193,15 @@ void main() {
   vec3 n = normalize(v_norm);
   vec3 v = normalize(u_eye - v_pos);
   if (dot(n, v) < 0.0) n = -n;
-  vec3 key_dir  = normalize(vec3(0.55, 0.45, 0.70));
-  vec3 fill_dir = normalize(vec3(-0.65, -0.35, 0.40));
-  vec3 rim_dir  = normalize(vec3(-0.20, 0.80, -0.45));
-  float hemi = 0.24 + 0.08 * (0.5 + 0.5 * n.z);
-  float key  = 0.52 * max(dot(n, key_dir), 0.0);
+  vec3 key_dir  = normalize(u_key_dir);
+  vec3 fill_dir = normalize(u_fill_dir);
+  float hemi = 0.32 + 0.08 * (0.5 + 0.5 * n.z);
+  float key  = 0.58 * max(dot(n, key_dir), 0.0);
   float fill = 0.22 * max(dot(n, fill_dir), 0.0);
-  float rim  = 0.14 * pow(1.0 - max(dot(n, v), 0.0), 2.5) * max(dot(n, rim_dir) * 0.5 + 0.5, 0.0);
+  float rim  = 0.16 * pow(1.0 - max(dot(n, v), 0.0), 2.6);
   vec3 h = normalize(key_dir + v);
-  float spec = 0.12 * pow(max(dot(n, h), 0.0), 28.0);
+  float nh = max(dot(n, h), 0.0);
+  float spec = 0.34 * pow(nh, 48.0) + 0.12 * pow(nh, 14.0);
   vec3 lit = v_col * (hemi + key + fill) + vec3(rim + spec);
   frag_color = vec4(clamp(lit, 0.0, 1.0), u_alpha);
 }
@@ -170,10 +215,26 @@ ViewportVertexBuffers build_scene_buffers(
     const std::map<std::uint32_t, std::string>& surf_bcs,
     const std::set<std::uint32_t>& selected_volumes,
     const std::set<std::uint32_t>& hidden_volumes,
-    std::uint32_t hovered_volume) {
+    std::uint32_t hovered_volume,
+    std::uint32_t selected_surface,
+    double dihedral_deg) {
   ViewportVertexBuffers out;
   out.triangles.reserve(mesh.triangles.size() * 27);
-  const bool has_open = !mesh.open_edges.empty();
+  out.tri_ids.reserve(mesh.triangles.size() * 6);
+  out.tri_quality.reserve(mesh.triangles.size());
+
+  // Per-surface smooth vertex normals + feature edge extraction (GUI-4.1, GUI-4.3)
+  struct EdgeAdj {
+    std::uint32_t n0 = 0;
+    std::uint32_t n1 = 0;
+    std::uint32_t surf_a = 0;
+    std::uint32_t surf_b = 0;
+    Vec3 norm_a{};
+    Vec3 norm_b{};
+    int count = 0;
+  };
+  std::unordered_map<std::uint64_t, EdgeAdj> edge_map;
+  edge_map.reserve(mesh.triangles.size() * 2);
 
   for (std::size_t i = 0; i < mesh.triangles.size(); ++i) {
     const auto& t = mesh.triangles[i];
@@ -190,8 +251,14 @@ ViewportVertexBuffers build_scene_buffers(
 
     const std::uint32_t sid =
         (i < mesh.tri_surface_ids.size()) ? mesh.tri_surface_ids[i] : 0;
-    Rgb col = resolve_color(color_by, vid, sid, has_open, vol_materials, surf_bcs);
-    if (selected_volumes.count(vid) != 0) {
+    const float heat = tri_aspect_heat(a, b, c);
+    out.tri_quality.push_back(heat);
+    const bool v_iss = (mesh.issue_volume_ids.count(vid) != 0);
+    const bool v_ov = (mesh.overlap_volume_ids.count(vid) != 0);
+    Rgb col = resolve_color(color_by, vid, sid, v_iss, v_ov, heat, vol_materials, surf_bcs);
+    if (selected_surface != 0 && sid == selected_surface) {
+      col = mix_rgb(col, Rgb{0.05f, 0.85f, 0.95f}, 0.65f);
+    } else if (selected_volumes.count(vid) != 0) {
       col = mix_rgb(col, Rgb{0.98f, 0.78f, 0.18f}, 0.52f);
     } else if (hovered_volume != 0 && vid == hovered_volume) {
       col = mix_rgb(col, Rgb{1.0f, 1.0f, 1.0f}, 0.25f);
@@ -208,76 +275,114 @@ ViewportVertexBuffers build_scene_buffers(
       out.triangles.push_back(col.r);
       out.triangles.push_back(col.g);
       out.triangles.push_back(col.b);
+      out.tri_ids.push_back(static_cast<float>(vid));
+      out.tri_ids.push_back(static_cast<float>(sid));
+    }
+
+    const std::uint32_t verts[3] = {t[0], t[1], t[2]};
+    for (int e = 0; e < 3; ++e) {
+      const std::uint32_t u = verts[e];
+      const std::uint32_t v = verts[(e + 1) % 3];
+      auto& adj = edge_map[edge_key(u, v)];
+      if (adj.count == 0) {
+        adj.n0 = u;
+        adj.n1 = v;
+        adj.surf_a = sid;
+        adj.norm_a = n;
+        adj.count = 1;
+      } else if (adj.count == 1) {
+        adj.surf_b = sid;
+        adj.norm_b = n;
+        adj.count = 2;
+      } else {
+        ++adj.count;
+      }
+    }
+  }
+
+  // Extract CAD feature edges: surface-ID boundaries or sharp dihedral angles >= dihedral_deg (GUI-4.3)
+  const double cos_thresh = std::cos(dihedral_deg * 3.14159265358979323846 / 180.0);
+  const Rgb feat_col = active_tokens().mesh_edge_overlay;
+  for (const auto& [_, adj] : edge_map) {
+    const bool is_boundary = (adj.count == 1) || (adj.surf_a != adj.surf_b);
+    const bool is_sharp = (adj.count >= 2) && (dot(adj.norm_a, adj.norm_b) < cos_thresh);
+    if (is_boundary || is_sharp) {
+      push_line_vert(out.feature_edges, mesh.nodes[adj.n0], feat_col);
+      push_line_vert(out.feature_edges, mesh.nodes[adj.n1], feat_col);
     }
   }
 
   for (const auto& [p0, p1] : mesh.open_edges) {
-    push_line_vert(out.open_edges, p0, Rgb{0.95f, 0.12f, 0.12f});
-    push_line_vert(out.open_edges, p1, Rgb{0.95f, 0.12f, 0.12f});
+    push_line_vert(out.open_edges, p0, Rgb{0.98f, 0.10f, 0.10f});
+    push_line_vert(out.open_edges, p1, Rgb{0.98f, 0.10f, 0.10f});
+  }
+  const double mrad = std::max(1e-3, out.bbox.diagonal() * 0.025);
+  for (const auto& m : mesh.issue_markers) {
+    const Rgb mc = (m.kind == 2) ? Rgb{0.96f, 0.12f, 0.85f}
+                                 : (m.kind == 1 ? Rgb{1.0f, 0.55f, 0.0f} : Rgb{0.98f, 0.10f, 0.10f});
+    const Vec3& c = m.position;
+    push_line_vert(out.open_edges, {c.x - mrad, c.y, c.z}, mc); push_line_vert(out.open_edges, {c.x + mrad, c.y, c.z}, mc);
+    push_line_vert(out.open_edges, {c.x, c.y - mrad, c.z}, mc); push_line_vert(out.open_edges, {c.x, c.y + mrad, c.z}, mc);
+    push_line_vert(out.open_edges, {c.x, c.y, c.z - mrad}, mc); push_line_vert(out.open_edges, {c.x, c.y, c.z + mrad}, mc);
   }
   return out;
 }
 
-std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme) {
-  std::vector<float> out;
-  const Vec3 ctr = bbox.empty() ? Vec3{0, 0, 0} : bbox.center();
-  const double diag = bbox.empty() ? 20.0 : std::max(1.0, bbox.diagonal());
-  const double z = bbox.empty() ? 0.0 : (bbox.lo.z - diag * 0.005);
-  const double half = std::pow(10.0, std::floor(std::log10(diag))) * 2.0;
-  const int steps = 10;
-  const double step = (2.0 * half) / steps;
-
-  const Rgb minor_col = dark_theme ? Rgb{0.22f, 0.25f, 0.31f} : Rgb{0.80f, 0.84f, 0.90f};
-  const Rgb major_col = dark_theme ? Rgb{0.34f, 0.38f, 0.46f} : Rgb{0.66f, 0.72f, 0.80f};
-
-  for (int i = -steps / 2; i <= steps / 2; ++i) {
-    const Rgb c = (i == 0) ? major_col : minor_col;
-    const double off = i * step;
-    push_line_vert(out, {ctr.x - half, ctr.y + off, z}, c);
-    push_line_vert(out, {ctr.x + half, ctr.y + off, z}, c);
-    push_line_vert(out, {ctr.x + off, ctr.y - half, z}, c);
-    push_line_vert(out, {ctr.x + off, ctr.y + half, z}, c);
-  }
-  return out;
-}
-
-std::vector<float> build_graveyard_wireframe(const BBox& bbox,
-                                             double margin_fraction,
-                                             double thickness) {
-  std::vector<float> out;
-  if (bbox.empty()) return out;
-
-  const Vec3 ext = bbox.hi - bbox.lo;
-  const double diag = std::max(1e-3, bbox.diagonal());
-  const Vec3 pad{std::max(ext.x * margin_fraction, diag * 0.05),
-                 std::max(ext.y * margin_fraction, diag * 0.05),
-                 std::max(ext.z * margin_fraction, diag * 0.05)};
-  const Vec3 in_lo = bbox.lo - pad;
-  const Vec3 in_hi = bbox.hi + pad;
-  const Vec3 thick{thickness, thickness, thickness};
-  const Vec3 out_lo = in_lo - thick;
-  const Vec3 out_hi = in_hi + thick;
-
-  auto append_box = [&](const Vec3& lo, const Vec3& hi, const Rgb& c) {
-    const std::array<Vec3, 8> p = {{
-        {lo.x, lo.y, lo.z}, {hi.x, lo.y, lo.z},
-        {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z},
-        {lo.x, lo.y, hi.z}, {hi.x, lo.y, hi.z},
-        {lo.x, hi.y, hi.z}, {hi.x, hi.y, hi.z},
-    }};
-    static constexpr int kEdges[12][2] = {
-        {0, 1}, {2, 3}, {4, 5}, {6, 7},
-        {0, 2}, {1, 3}, {4, 6}, {5, 7},
-        {0, 4}, {1, 5}, {2, 6}, {3, 7},
-    };
-    for (const auto& e : kEdges) {
-      push_line_vert(out, p[e[0]], c);
-      push_line_vert(out, p[e[1]], c);
+void update_scene_colors_in_place(
+    std::vector<float>& triangles,
+    const std::vector<float>& tri_ids,
+    const std::vector<float>& tri_quality,
+    const std::set<std::uint32_t>& issue_volumes,
+    const std::set<std::uint32_t>& overlap_volumes,
+    ColorByMode color_by,
+    const std::map<std::uint32_t, std::string>& vol_materials,
+    const std::map<std::uint32_t, std::string>& surf_bcs,
+    const std::set<std::uint32_t>& selected_volumes,
+    const std::set<std::uint32_t>& hidden_volumes,
+    std::uint32_t hovered_volume,
+    std::uint32_t selected_surface) {
+  const std::size_t n_verts = tri_ids.size() / 2;
+  if (triangles.size() < n_verts * 9) return;
+  for (std::size_t v = 0; v < n_verts; ++v) {
+    const std::uint32_t vid = static_cast<std::uint32_t>(tri_ids[v * 2]);
+    const std::uint32_t sid = static_cast<std::uint32_t>(tri_ids[v * 2 + 1]);
+    if (hidden_volumes.count(vid) != 0) {
+      triangles[v * 9 + 6] = -1.0f;
+      triangles[v * 9 + 7] = -1.0f;
+      triangles[v * 9 + 8] = -1.0f;
+      continue;
     }
-  };
-  append_box(in_lo, in_hi, Rgb{0.85f, 0.47f, 0.02f});
-  append_box(out_lo, out_hi, Rgb{0.96f, 0.62f, 0.04f});
-  return out;
+    const std::size_t ti = v / 3;
+    const float heat = (ti < tri_quality.size()) ? tri_quality[ti] : 0.0f;
+    Rgb col = resolve_color(color_by, vid, sid, issue_volumes.count(vid) != 0,
+                            overlap_volumes.count(vid) != 0, heat, vol_materials, surf_bcs);
+    if (selected_surface != 0 && sid == selected_surface) {
+      col = mix_rgb(col, Rgb{0.05f, 0.85f, 0.95f}, 0.65f);
+    } else if (selected_volumes.count(vid) != 0) {
+      col = mix_rgb(col, Rgb{0.98f, 0.78f, 0.18f}, 0.52f);
+    } else if (hovered_volume != 0 && vid == hovered_volume) {
+      col = mix_rgb(col, Rgb{1.0f, 1.0f, 1.0f}, 0.25f);
+    }
+    triangles[v * 9 + 6] = col.r;
+    triangles[v * 9 + 7] = col.g;
+    triangles[v * 9 + 8] = col.b;
+  }
+}
+
+Bvh build_mesh_bvh(const api::MeshBuffer& mesh) {
+  Bvh bvh;
+  if (mesh.triangles.empty()) return bvh;
+  std::vector<BBox> boxes;
+  boxes.reserve(mesh.triangles.size());
+  for (const auto& t : mesh.triangles) {
+    BBox b;
+    b.expand(mesh.nodes[t[0]]);
+    b.expand(mesh.nodes[t[1]]);
+    b.expand(mesh.nodes[t[2]]);
+    boxes.push_back(b);
+  }
+  bvh.build(boxes);
+  return bvh;
 }
 
 PickResult pick_mesh_ray(const api::MeshBuffer& mesh,
@@ -285,14 +390,15 @@ PickResult pick_mesh_ray(const api::MeshBuffer& mesh,
                          const Vec3& ray_dir,
                          const std::set<std::uint32_t>& hidden_volumes,
                          bool clip_enabled,
-                         const std::array<double, 4>& clip_plane) {
+                         const std::array<double, 4>& clip_plane,
+                         const Bvh* bvh) {
   PickResult best;
   double best_t = std::numeric_limits<double>::infinity();
 
-  for (std::size_t i = 0; i < mesh.triangles.size(); ++i) {
+  auto test_triangle = [&](std::size_t i) {
     const std::uint32_t vid =
         (i < mesh.tri_volume_ids.size()) ? mesh.tri_volume_ids[i] : 0;
-    if (hidden_volumes.count(vid) != 0) continue;
+    if (hidden_volumes.count(vid) != 0) return;
 
     const auto& tri = mesh.triangles[i];
     const Vec3& a = mesh.nodes[tri[0]];
@@ -303,25 +409,25 @@ PickResult pick_mesh_ray(const api::MeshBuffer& mesh,
     const Vec3 e2 = c - a;
     const Vec3 pvec = cross(ray_dir, e2);
     const double det = dot(e1, pvec);
-    if (std::abs(det) < 1e-12) continue;
+    if (std::abs(det) < 1e-12) return;
 
     const double inv_det = 1.0 / det;
     const Vec3 tvec = ray_origin - a;
     const double u = dot(tvec, pvec) * inv_det;
-    if (u < 0.0 || u > 1.0) continue;
+    if (u < 0.0 || u > 1.0) return;
 
     const Vec3 qvec = cross(tvec, e1);
     const double v = dot(ray_dir, qvec) * inv_det;
-    if (v < 0.0 || u + v > 1.0) continue;
+    if (v < 0.0 || u + v > 1.0) return;
 
     const double t = dot(e2, qvec) * inv_det;
-    if (t <= 1e-6 || t >= best_t) continue;
+    if (t <= 1e-6 || t >= best_t) return;
 
     const Vec3 hit_pt = ray_origin + ray_dir * t;
     if (clip_enabled) {
       const double side = clip_plane[0] * hit_pt.x + clip_plane[1] * hit_pt.y +
                           clip_plane[2] * hit_pt.z + clip_plane[3];
-      if (side < 0.0) continue;
+      if (side < 0.0) return;
     }
 
     best_t = t;
@@ -329,6 +435,19 @@ PickResult pick_mesh_ray(const api::MeshBuffer& mesh,
     best.volume_id = vid;
     best.surface_id = (i < mesh.tri_surface_ids.size()) ? mesh.tri_surface_ids[i] : 0;
     best.hit_point = hit_pt;
+  };
+
+  if (bvh && !bvh->empty()) {
+    std::vector<std::uint32_t> candidates;
+    bvh->query_ray(Ray{ray_origin, ray_dir}, 1e-6, 1e12, candidates);
+    for (std::uint32_t idx : candidates) {
+      if (idx < mesh.triangles.size()) test_triangle(idx);
+    }
+    return best;
+  }
+
+  for (std::size_t i = 0; i < mesh.triangles.size(); ++i) {
+    test_triangle(i);
   }
   return best;
 }

@@ -41,6 +41,21 @@ void c2d_enable_graveyard(c2d_project* p,
                           double thickness);
 
 int c2d_facet(c2d_project* p, double deflection, double angular_deg);
+int c2d_facet_with_mesher(c2d_project* p,
+                          double deflection,
+                          double angular_deg,
+                          double min_size,
+                          double max_size,
+                          const char* mesher);
+int c2d_facet_mesh(c2d_project* p,
+                   double deflection,
+                   double angular_deg,
+                   double min_size,
+                   double max_size,
+                   const char* mesher,
+                   int volume_tets);
+int c2d_is_gmsh_available(void);
+size_t c2d_tet_count(const c2d_project* p);
 
 typedef struct c2d_verify_result {
   int passed;
@@ -63,6 +78,11 @@ int c2d_export_dagmc(c2d_project* p,
                      const char* h5m_path,
                      const char* vtk_path,
                      const char* report_json_path);
+int c2d_export_dagmc_ex(c2d_project* p,
+                        const char* h5m_path,
+                        const char* vtk_path,
+                        const char* report_json_path,
+                        const char* msh_path);
 
 // Queries
 size_t c2d_volume_count(const c2d_project* p);

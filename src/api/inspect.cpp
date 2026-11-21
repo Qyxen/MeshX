@@ -13,7 +13,8 @@ Result<InspectSummary> inspect_file(std::string_view filepath) {
   out.format = geom::cad_format_name(fmt);
 
   if (fmt == geom::CadFormat::Stl || fmt == geom::CadFormat::Obj ||
-      fmt == geom::CadFormat::Ply || fmt == geom::CadFormat::Off) {
+      fmt == geom::CadFormat::Ply || fmt == geom::CadFormat::Off ||
+      fmt == geom::CadFormat::Msh || fmt == geom::CadFormat::Vtk) {
     auto res = import_faceted_file(filepath);
     if (res.is_err()) {
       return Result<InspectSummary>::err(res.error().code, res.error().message);

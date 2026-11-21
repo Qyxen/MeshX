@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <filesystem>
 #include <optional>
 #include <set>
 #include <utility>
@@ -48,45 +49,25 @@ bool has_ext_ci(std::string_view path, std::string_view suffix) {
 }
 
 bool simple_glob_match(std::string_view pat, std::string_view str) {
-  std::size_t p = 0;
-  std::size_t s = 0;
-  std::size_t star = std::string_view::npos;
-  std::size_t match = 0;
+  std::size_t p = 0, s = 0, star = std::string_view::npos, match = 0;
   while (s < str.size()) {
-    if (p < pat.size() && (pat[p] == '?' || pat[p] == str[s])) {
-      ++p;
-      ++s;
-    } else if (p < pat.size() && pat[p] == '*') {
-      star = p++;
-      match = s;
-    } else if (star != std::string_view::npos) {
-      p = star + 1;
-      s = ++match;
-    } else {
-      return false;
-    }
+    if (p < pat.size() && (pat[p] == '?' || pat[p] == str[s])) { ++p; ++s; }
+    else if (p < pat.size() && pat[p] == '*') { star = p++; match = s; }
+    else if (star != std::string_view::npos) { p = star + 1; s = ++match; }
+    else return false;
   }
   while (p < pat.size() && pat[p] == '*') ++p;
   return p == pat.size();
 }
 
 VerifySummary to_verify_summary(const verify::VerifyReport& r) {
-  VerifySummary out;
-  out.passed = r.passed;
-  out.watertight = r.watertight;
-  out.total_volumes = r.total_volumes;
-  out.total_surfaces = r.total_surfaces;
-  out.total_triangles = r.total_triangles;
-  out.total_open_edges = r.total_open_edges;
-  out.total_ray_leaks = r.total_ray_leaks;
-  out.total_faceted_overlaps = r.total_faceted_overlaps;
-  out.text_report = verify::format_verify_report_text(r);
+  VerifySummary out{r.passed, r.watertight, r.total_volumes, r.total_surfaces,
+                    r.total_triangles, r.total_open_edges, r.total_ray_leaks,
+                    r.total_faceted_overlaps, verify::format_verify_report_text(r), {}};
   for (const auto& iss : r.issues) {
-    const char* sev = (iss.severity == verify::Severity::Info)
-                          ? "info"
-                          : (iss.severity == verify::Severity::Warning ? "warning" : "error");
-    out.issues.push_back(
-        IssueSummary{sev, iss.code, iss.entity_id, iss.location, iss.message});
+    const char* sev = (iss.severity == verify::Severity::Info) ? "info"
+                      : (iss.severity == verify::Severity::Warning ? "warning" : "error");
+    out.issues.push_back(IssueSummary{sev, iss.code, iss.entity_id, iss.location, iss.message});
   }
   return out;
 }
@@ -102,13 +83,10 @@ struct Project::Impl {
   GraveyardOptions graveyard_opts;
   std::map<std::uint32_t, MeshSizeOverride> vol_mesh_sizes;
   std::map<std::uint32_t, MeshSizeOverride> surf_mesh_sizes;
-
   explicit Impl(LengthUnit u) : working_unit(u), geom_model(u) {}
 };
 
-Project::Project(LengthUnit working_unit)
-    : impl_(std::make_unique<Impl>(working_unit)) {}
-
+Project::Project(LengthUnit working_unit) : impl_(std::make_unique<Impl>(working_unit)) {}
 Project::~Project() = default;
 Project::Project(Project&&) noexcept = default;
 Project& Project::operator=(Project&&) noexcept = default;
@@ -116,37 +94,30 @@ Project& Project::operator=(Project&&) noexcept = default;
 Status Project::import_cad(std::string_view filepath) {
   if (has_ext_ci(filepath, ".h5m")) {
     auto hres = read_h5m(filepath);
-    if (hres.is_err()) {
-      return Status::err(hres.error().code, hres.error().message);
-    }
+    if (hres.is_err()) return Status::err(hres.error().code, hres.error().message);
     impl_->geom_model = geom::Model(impl_->working_unit);
     impl_->dagmc_model = std::move(hres.value());
     impl_->last_verify.reset();
     return Status::ok();
   }
-
   const geom::CadFormat fmt = geom::probe_cad_format(filepath);
   if (fmt == geom::CadFormat::Stl || fmt == geom::CadFormat::Obj ||
       fmt == geom::CadFormat::Ply || fmt == geom::CadFormat::Off ||
-      has_ext_ci(filepath, ".vtk")) {
+      fmt == geom::CadFormat::Msh || fmt == geom::CadFormat::Vtk ||
+      has_ext_ci(filepath, ".vtk") || has_ext_ci(filepath, ".msh")) {
     FacetImportOptions fopts;
     fopts.working_unit = impl_->working_unit;
     auto fres = import_faceted_file(filepath, fopts);
-    if (fres.is_err()) {
-      return Status::err(fres.error().code, fres.error().message);
-    }
+    if (fres.is_err()) return Status::err(fres.error().code, fres.error().message);
     impl_->geom_model = geom::Model(impl_->working_unit);
     impl_->dagmc_model = make_dagmc_model(std::move(fres.value()));
     impl_->last_verify.reset();
     return Status::ok();
   }
-
   geom::CadImportOptions opts;
   opts.working_unit = impl_->working_unit;
   auto res = geom::import_cad(filepath, opts);
-  if (res.is_err()) {
-    return Status::err(res.error().code, res.error().message);
-  }
+  if (res.is_err()) return Status::err(res.error().code, res.error().message);
   impl_->geom_model = std::move(res.value());
   impl_->dagmc_model.reset();
   impl_->last_verify.reset();
@@ -157,9 +128,7 @@ Status Project::import_brep_bytes(std::string_view brep_data) {
   geom::CadImportOptions opts;
   opts.working_unit = impl_->working_unit;
   auto res = geom::import_brep_bytes(brep_data, opts);
-  if (res.is_err()) {
-    return Status::err(res.error().code, res.error().message);
-  }
+  if (res.is_err()) return Status::err(res.error().code, res.error().message);
   impl_->geom_model = std::move(res.value());
   impl_->dagmc_model.reset();
   impl_->last_verify.reset();
@@ -171,144 +140,140 @@ Status Project::heal(double tolerance, bool unify_faces) {
   opts.tolerance = tolerance;
   opts.unify_same_domain = unify_faces;
   auto res = geom::heal_model(impl_->geom_model, opts);
-  if (res.is_err()) {
-    return Status::err(res.error().code, res.error().message);
-  }
-  return Status::ok();
+  return res.is_err() ? Status::err(res.error().code, res.error().message) : Status::ok();
 }
 
-Status Project::imprint(double fuzzy,
-                        std::string_view overlaps_policy,
-                        ProgressSink progress,
-                        CancelToken cancel) {
+Status Project::imprint(double fuzzy, std::string_view overlaps_policy,
+                        ProgressSink progress, CancelToken cancel) {
   geom::ImprintOptions opts;
   opts.fuzzy = fuzzy;
   opts.overlaps = parse_overlap_policy(overlaps_policy);
   opts.progress = std::move(progress);
   opts.cancel = std::move(cancel);
   auto res = geom::imprint_and_merge(impl_->geom_model, opts);
-  if (res.is_err()) {
-    return Status::err(res.error().code, res.error().message);
-  }
-  return Status::ok();
+  return res.is_err() ? Status::err(res.error().code, res.error().message) : Status::ok();
 }
 
 std::size_t Project::assign_from_cad_names() {
   return cad2dagmc::assign_from_cad_names(impl_->geom_model).assigned;
 }
 
-std::size_t Project::assign_material_by_glob(std::string_view pattern,
-                                             std::string_view material,
-                                             bool overwrite) {
+std::size_t Project::assign_material_by_glob(std::string_view pattern, std::string_view material, bool overwrite) {
   if (impl_->geom_model.empty() && impl_->dagmc_model.has_value()) {
     std::size_t n = 0;
     for (auto& v : impl_->dagmc_model->mesh.volumes) {
-      const std::string label =
-          v.name.empty() ? ("vol_" + std::to_string(v.global_id)) : v.name;
-      if (simple_glob_match(pattern, label) && (overwrite || v.material.empty())) {
-        v.material = std::string(material);
-        ++n;
-      }
+      const std::string label = v.name.empty() ? ("vol_" + std::to_string(v.global_id)) : v.name;
+      if (simple_glob_match(pattern, label) && (overwrite || v.material.empty())) { v.material = std::string(material); ++n; }
     }
-    if (n > 0) {
-      impl_->dagmc_model = make_dagmc_model(std::move(impl_->dagmc_model->mesh),
-                                            impl_->dagmc_model->provenance);
-    }
+    if (n > 0) impl_->dagmc_model = make_dagmc_model(std::move(impl_->dagmc_model->mesh), impl_->dagmc_model->provenance);
     return n;
   }
-  return cad2dagmc::assign_material_by_glob(impl_->geom_model, pattern, material,
-                                            overwrite)
-      .assigned;
+  return cad2dagmc::assign_material_by_glob(impl_->geom_model, pattern, material, overwrite).assigned;
 }
-
-std::size_t Project::assign_material_by_color(Rgb color,
-                                              std::string_view material,
-                                              float tol,
-                                              bool overwrite) {
-  return cad2dagmc::assign_material_by_color(impl_->geom_model, color, material,
-                                             tol, overwrite)
-      .assigned;
+std::size_t Project::assign_material_by_color(Rgb color, std::string_view material, float tol, bool overwrite) {
+  return cad2dagmc::assign_material_by_color(impl_->geom_model, color, material, tol, overwrite).assigned;
 }
-
-std::size_t Project::assign_material(const std::vector<std::uint32_t>& volume_ids,
-                                     std::string_view material,
-                                     bool overwrite) {
+std::size_t Project::assign_material(const std::vector<std::uint32_t>& volume_ids, std::string_view material, bool overwrite) {
   if (impl_->geom_model.empty() && impl_->dagmc_model.has_value()) {
     std::set<std::uint32_t> target(volume_ids.begin(), volume_ids.end());
     std::size_t n = 0;
     for (auto& v : impl_->dagmc_model->mesh.volumes) {
-      if (target.count(v.global_id) != 0 && (overwrite || v.material.empty())) {
-        v.material = std::string(material);
-        ++n;
-      }
+      if (target.count(v.global_id) != 0 && (overwrite || v.material.empty())) { v.material = std::string(material); ++n; }
     }
-    if (n > 0) {
-      impl_->dagmc_model = make_dagmc_model(std::move(impl_->dagmc_model->mesh),
-                                            impl_->dagmc_model->provenance);
-    }
+    if (n > 0) impl_->dagmc_model = make_dagmc_model(std::move(impl_->dagmc_model->mesh), impl_->dagmc_model->provenance);
     return n;
   }
   std::vector<VolumeId> ids;
   ids.reserve(volume_ids.size());
   for (std::uint32_t raw : volume_ids) ids.push_back(VolumeId{raw});
-  return cad2dagmc::assign_material_to_volumes(impl_->geom_model, ids, material,
-                                               overwrite)
-      .assigned;
+  return cad2dagmc::assign_material_to_volumes(impl_->geom_model, ids, material, overwrite).assigned;
 }
 
 std::vector<std::uint32_t> Project::unassigned_volumes() const {
   std::vector<std::uint32_t> out;
-  for (VolumeId id : cad2dagmc::find_unassigned_volumes(impl_->geom_model)) {
-    out.push_back(id.value);
+  if (impl_->geom_model.empty() && impl_->dagmc_model.has_value()) {
+    for (const auto& v : impl_->dagmc_model->mesh.volumes) {
+      if (v.material.empty()) out.push_back(v.global_id);
+    }
+    return out;
   }
+  for (VolumeId id : cad2dagmc::find_unassigned_volumes(impl_->geom_model)) out.push_back(id.value);
   return out;
 }
 
-std::size_t Project::assign_bc_by_plane(Vec3 point,
-                                        Vec3 normal,
-                                        std::string_view kind,
-                                        double tol) {
-  return cad2dagmc::assign_bc_by_plane(impl_->geom_model, point, normal,
-                                       parse_bc_kind(kind), tol);
+bool Project::rename_volume(std::uint32_t volume_id, std::string_view new_name) {
+  if (!impl_->geom_model.empty()) {
+    if (auto* v = impl_->geom_model.find_volume(VolumeId{volume_id})) {
+      v->name = std::string(new_name);
+      return true;
+    }
+  }
+  if (impl_->dagmc_model.has_value()) {
+    for (auto& v : impl_->dagmc_model->mesh.volumes) {
+      if (v.global_id == volume_id) { v.name = std::string(new_name); return true; }
+    }
+  }
+  return false;
 }
 
-void Project::enable_graveyard(double margin_fraction,
-                               double margin_abs,
-                               double thickness) {
+std::size_t Project::set_surface_bc(const std::vector<std::uint32_t>& surface_ids,
+                                    std::string_view kind) {
+  std::set<std::uint32_t> target(surface_ids.begin(), surface_ids.end());
+  std::size_t n = 0;
+  if (!impl_->geom_model.empty()) {
+    for (auto& s : impl_->geom_model.surfaces_mut()) {
+      if (target.count(s.id.value) != 0) { s.bc = std::string(kind); ++n; }
+    }
+  }
+  if (impl_->dagmc_model.has_value()) {
+    for (auto& s : impl_->dagmc_model->mesh.surfaces) {
+      if (target.count(s.global_id) != 0) { s.bc = std::string(kind); ++n; }
+    }
+    if (n > 0) {
+      impl_->dagmc_model = make_dagmc_model(std::move(impl_->dagmc_model->mesh),
+                                            impl_->dagmc_model->provenance);
+    }
+  }
+  return n;
+}
+
+std::size_t Project::assign_bc_by_plane(Vec3 point, Vec3 normal, std::string_view kind, double tol) {
+  return cad2dagmc::assign_bc_by_plane(impl_->geom_model, point, normal, parse_bc_kind(kind), tol);
+}
+
+void Project::enable_graveyard(double margin_fraction, double margin_abs, double thickness) {
   impl_->want_graveyard = true;
   impl_->graveyard_opts = GraveyardOptions{margin_fraction, margin_abs, thickness};
 }
+
+void Project::disable_graveyard() { impl_->want_graveyard = false; }
 
 void Project::set_volume_mesh_size(std::uint32_t volume_id, double min_size, double max_size) {
   if (min_size <= 0.0 && max_size <= 0.0) impl_->vol_mesh_sizes.erase(volume_id);
   else impl_->vol_mesh_sizes[volume_id] = MeshSizeOverride{min_size, max_size};
 }
-
 void Project::set_surface_mesh_size(std::uint32_t surface_id, double min_size, double max_size) {
   if (min_size <= 0.0 && max_size <= 0.0) impl_->surf_mesh_sizes.erase(surface_id);
   else impl_->surf_mesh_sizes[surface_id] = MeshSizeOverride{min_size, max_size};
 }
-
 void Project::clear_mesh_size_overrides() {
   impl_->vol_mesh_sizes.clear();
   impl_->surf_mesh_sizes.clear();
 }
-
-std::map<std::uint32_t, MeshSizeOverride> Project::volume_mesh_sizes() const {
-  return impl_->vol_mesh_sizes;
-}
-
-std::map<std::uint32_t, MeshSizeOverride> Project::surface_mesh_sizes() const {
-  return impl_->surf_mesh_sizes;
-}
+std::map<std::uint32_t, MeshSizeOverride> Project::volume_mesh_sizes() const { return impl_->vol_mesh_sizes; }
+std::map<std::uint32_t, MeshSizeOverride> Project::surface_mesh_sizes() const { return impl_->surf_mesh_sizes; }
 
 Status Project::facet(double deflection,
                       double angular_deg,
                       ProgressSink progress,
                       CancelToken cancel,
                       double min_mesh_size,
-                      double max_mesh_size) {
+                      double max_mesh_size,
+                      std::string_view mesher,
+                      bool volume_tets) {
   FacetingSpec spec;
+  spec.backend = (mesher == "gmsh") ? MesherBackend::Gmsh : MesherBackend::Occt;
+  spec.generate_volume_tets = volume_tets;
   spec.deflection = deflection;
   spec.angular_deg = angular_deg;
   spec.min_mesh_size = min_mesh_size;
@@ -329,11 +294,8 @@ Status Project::facet(double deflection,
   FacetModel mesh = std::move(fres.value().model);
   if (impl_->want_graveyard) {
     Status gst = add_graveyard(mesh, impl_->graveyard_opts);
-    if (gst.is_err()) {
-      return gst;
-    }
+    if (gst.is_err()) return gst;
   }
-
   ProvenanceInfo prov;
   prov.working_unit = std::string(unit_name(impl_->geom_model.working_unit()));
   prov.source_unit = std::string(unit_name(impl_->geom_model.source_unit()));
@@ -342,13 +304,11 @@ Status Project::facet(double deflection,
   impl_->last_verify.reset();
   return Status::ok();
 }
-
 Result<VerifySummary> Project::verify(std::size_t ray_samples,
                                       std::size_t overlap_samples,
                                       bool require_materials) {
   if (!impl_->dagmc_model.has_value()) {
-    return Result<VerifySummary>::err(ErrorCode::InvalidArgument,
-                                      "Run facet() before verify()");
+    return Result<VerifySummary>::err(ErrorCode::InvalidArgument, "Run facet() before verify()");
   }
   verify::VerifyOptions vopts;
   vopts.ray_samples = ray_samples;
@@ -357,22 +317,14 @@ Result<VerifySummary> Project::verify(std::size_t ray_samples,
   impl_->last_verify = verify::verify_dagmc_model(*impl_->dagmc_model, vopts);
   return Result<VerifySummary>::ok(to_verify_summary(*impl_->last_verify));
 }
-
 Status Project::export_dagmc(std::string_view h5m_path,
                              std::string_view vtk_path,
-                             std::string_view report_json_path) {
-  if (!impl_->dagmc_model.has_value()) {
-    return Status::err(ErrorCode::InvalidArgument,
-                       "Run facet() before export_dagmc()");
-  }
-  Status st = write_h5m(*impl_->dagmc_model, h5m_path);
-  if (st.is_err()) {
-    return st;
-  }
-  if (!vtk_path.empty()) {
-    Status vst = write_vtk(*impl_->dagmc_model, vtk_path);
-    if (vst.is_err()) return vst;
-  }
+                             std::string_view report_json_path,
+                             std::string_view msh_path) {
+  if (!impl_->dagmc_model.has_value()) return Status::err(ErrorCode::InvalidArgument, "Run facet() before export_dagmc()");
+  if (!h5m_path.empty()) { Status st = write_h5m(*impl_->dagmc_model, h5m_path); if (st.is_err()) return st; }
+  if (!vtk_path.empty()) { Status vst = write_vtk(*impl_->dagmc_model, vtk_path); if (vst.is_err()) return vst; }
+  if (!msh_path.empty()) { Status mst = write_gmsh_msh(*impl_->dagmc_model, msh_path); if (mst.is_err()) return mst; }
   if (!report_json_path.empty() && impl_->last_verify.has_value()) {
     Status jst = verify::write_verify_report_json(*impl_->last_verify, report_json_path);
     if (jst.is_err()) return jst;
@@ -381,10 +333,24 @@ Status Project::export_dagmc(std::string_view h5m_path,
 }
 
 Status Project::save(std::string_view project_dir) const {
-  return geom::save_model_project(impl_->geom_model, project_dir);
+  if (!impl_->geom_model.empty()) {
+    return geom::save_model_project(impl_->geom_model, project_dir);
+  }
+  if (impl_->dagmc_model.has_value()) {
+    std::filesystem::create_directories(project_dir);
+    return write_h5m(*impl_->dagmc_model,
+                     (std::filesystem::path(project_dir) / "facets.h5m").string());
+  }
+  return Status::err(ErrorCode::InvalidArgument, "No geometry or facets to save");
 }
 
 Status Project::load(std::string_view project_dir) {
+  const std::filesystem::path facets_path =
+      std::filesystem::path(project_dir) / "facets.h5m";
+  if (std::filesystem::exists(facets_path) &&
+      !std::filesystem::exists(std::filesystem::path(project_dir) / "geometry.brep")) {
+    return import_cad(facets_path.string());
+  }
   auto res = geom::load_model_project(project_dir);
   if (res.is_err()) {
     return Status::err(res.error().code, res.error().message);
@@ -465,27 +431,39 @@ BBox Project::bbox() const {
 
 MeshBuffer Project::mesh_buffer() const {
   MeshBuffer buf;
-  if (!impl_->dagmc_model.has_value()) {
-    return buf;
-  }
+  if (!impl_->dagmc_model.has_value()) return buf;
   const FacetModel& mesh = impl_->dagmc_model->mesh;
   buf.nodes = mesh.nodes;
   for (const FacetSurface& s : mesh.surfaces) {
     std::uint32_t vid = 0;
-    if (s.fwd_vol >= 0 && static_cast<std::size_t>(s.fwd_vol) < mesh.volumes.size()) {
-      vid = mesh.volumes[s.fwd_vol].global_id;
-    } else if (s.rev_vol >= 0 && static_cast<std::size_t>(s.rev_vol) < mesh.volumes.size()) {
-      vid = mesh.volumes[s.rev_vol].global_id;
-    }
+    if (s.fwd_vol >= 0 && static_cast<std::size_t>(s.fwd_vol) < mesh.volumes.size()) vid = mesh.volumes[s.fwd_vol].global_id;
+    else if (s.rev_vol >= 0 && static_cast<std::size_t>(s.rev_vol) < mesh.volumes.size()) vid = mesh.volumes[s.rev_vol].global_id;
     for (const auto& t : s.tris) {
-      buf.triangles.push_back(t);
-      buf.tri_volume_ids.push_back(vid);
-      buf.tri_surface_ids.push_back(s.global_id);
+      buf.triangles.push_back(t); buf.tri_volume_ids.push_back(vid); buf.tri_surface_ids.push_back(s.global_id);
     }
   }
   if (impl_->last_verify.has_value()) {
-    for (const auto& oe : impl_->last_verify->open_edge_coords) {
-      buf.open_edges.emplace_back(oe.a, oe.b);
+    const auto& rep = *impl_->last_verify;
+    for (const auto& oe : rep.open_edge_coords) buf.open_edges.emplace_back(oe.a, oe.b);
+    for (const auto& vv : rep.volumes) {
+      if (vv.open_edges > 0 || vv.non_manifold_edges > 0 || vv.ray_parity_leaks > 0 || vv.signed_volume <= 0.0) {
+        buf.issue_volume_ids.insert(vv.global_id);
+      }
+    }
+    for (const auto& iss : rep.issues) {
+      if (iss.code == "faceted_overlap") {
+        if (iss.entity_id != 0) { buf.overlap_volume_ids.insert(iss.entity_id); buf.issue_volume_ids.insert(iss.entity_id); }
+        buf.issue_markers.push_back(DiagnosticMarker{iss.location, 2, iss.entity_id});
+      } else if (iss.code == "ray_parity_leak") {
+        buf.issue_markers.push_back(DiagnosticMarker{iss.location, 1, iss.entity_id});
+      }
+    }
+  } else if (buf.triangles.size() <= 250000) {
+    buf.open_edges = collect_open_edge_segments(mesh);
+    if (!buf.open_edges.empty()) {
+      for (std::uint32_t vi = 0; vi < mesh.volumes.size(); ++vi) {
+        if (count_volume_open_edges(mesh, vi) > 0) buf.issue_volume_ids.insert(mesh.volumes[vi].global_id);
+      }
     }
   }
   return buf;
@@ -493,5 +471,8 @@ MeshBuffer Project::mesh_buffer() const {
 
 bool Project::has_geometry() const { return !impl_->geom_model.empty(); }
 bool Project::has_facets() const { return impl_->dagmc_model.has_value(); }
+std::size_t Project::tetrahedra_count() const {
+  return impl_->dagmc_model.has_value() ? total_tetrahedra(impl_->dagmc_model->mesh) : 0;
+}
 
 }  // namespace cad2dagmc::api

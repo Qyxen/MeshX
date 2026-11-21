@@ -17,8 +17,8 @@
     },
     {
       "name": "gui",
-      "displayName": "Development with Qt6 GUI",
-      "inherits": "dev",
+      "displayName": "Release with Qt6 GUI",
+      "inherits": "release",
       "binaryDir": "${sourceDir}/build/gui",
       "cacheVariables": {
         "CAD2DAGMC_WITH_GUI": "ON"

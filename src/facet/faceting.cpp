@@ -8,6 +8,7 @@
 #include <unordered_set>
 
 #include "cad2dagmc/core/predicates.hpp"
+#include "cad2dagmc/facet/gmsh_facet.hpp"
 #include "cad2dagmc/facet/shared_edge_facet.hpp"
 
 namespace cad2dagmc {
@@ -404,29 +405,42 @@ Result<FacetingResult> facet_geom_model(const geom::Model& model,
   if (spec.cancel.is_cancelled()) {
     return Result<FacetingResult>::err(ErrorCode::Cancelled, "Faceting cancelled");
   }
-
-  report_progress(spec.progress, 0.1, "Running shared-edge OCCT tessellation");
-  SharedEdgeFacetParams params;
-  params.linear_deflection = resolve_effective_deflection(model, spec);
-  params.angular_deflection_deg = resolve_effective_angular(spec);
-  params.min_mesh_size = resolve_effective_min_size(spec);
-  params.relative = spec.relative;
-  params.parallel = spec.parallel;
-
-  std::vector<std::string> mats;
-  mats.reserve(model.volumes().size());
-  for (const auto& v : model.volumes()) {
-    mats.push_back(v.material);
-  }
-
-  auto raw = facet_occt_shared_edge(model.compound(), params, mats);
-  if (raw.is_err()) {
-    return Result<FacetingResult>::err(raw.error().code, raw.error().message);
+  if (spec.generate_volume_tets && spec.backend != MesherBackend::Gmsh) {
+    return Result<FacetingResult>::err(
+        ErrorCode::InvalidArgument,
+        "3D tetrahedral volume meshing requires the 'gmsh' mesher backend");
   }
 
   FacetingResult out;
-  out.model = std::move(raw.value().model);
-  out.edge_mismatches = raw.value().edge_mismatches;
+  if (spec.backend == MesherBackend::Gmsh) {
+    report_progress(spec.progress, 0.1, "Running Gmsh 2D conformal meshing");
+    auto gres = facet_gmsh_subprocess(model, spec);
+    if (gres.is_err()) {
+      return Result<FacetingResult>::err(gres.error().code, gres.error().message);
+    }
+    out.model = std::move(gres.value());
+  } else {
+    report_progress(spec.progress, 0.1, "Running shared-edge OCCT tessellation");
+    SharedEdgeFacetParams params;
+    params.linear_deflection = resolve_effective_deflection(model, spec);
+    params.angular_deflection_deg = resolve_effective_angular(spec);
+    params.min_mesh_size = resolve_effective_min_size(spec);
+    params.relative = spec.relative;
+    params.parallel = spec.parallel;
+
+    std::vector<std::string> mats;
+    mats.reserve(model.volumes().size());
+    for (const auto& v : model.volumes()) {
+      mats.push_back(v.material);
+    }
+
+    auto raw = facet_occt_shared_edge(model.compound(), params, mats);
+    if (raw.is_err()) {
+      return Result<FacetingResult>::err(raw.error().code, raw.error().message);
+    }
+    out.model = std::move(raw.value().model);
+    out.edge_mismatches = raw.value().edge_mismatches;
+  }
 
   // Carry over persistent IDs, names, materials, and surface BCs from geom::Model.
   for (std::size_t i = 0;
@@ -453,11 +467,14 @@ Result<FacetingResult> facet_geom_model(const geom::Model& model,
     }
   }
 
-  // Conformal refinement for global + per-volume / per-surface max_mesh_size.
-  refine_mesh_conformal(out.model, spec);
+  // Conformal refinement for global + per-volume / per-surface max_mesh_size (OCCT only).
+  if (spec.backend == MesherBackend::Occt) {
+    refine_mesh_conformal(out.model, spec);
+  }
 
   out.flipped_volumes = orient_volumes_outward(out.model);
   out.quality = compute_facet_quality(out.model);
+  out.quality.total_tetrahedra = total_tetrahedra(out.model);
   out.accuracy = audit_faceting_accuracy(model, out.model);
   report_progress(spec.progress, 1.0, "Faceting complete");
   return Result<FacetingResult>::ok(std::move(out));

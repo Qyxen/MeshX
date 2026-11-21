@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -60,6 +61,12 @@ struct MeshSizeOverride {
   double max_size = 0.0;
 };
 
+struct DiagnosticMarker {
+  Vec3 position;
+  std::uint8_t kind = 0;  // 0=open_edge, 1=ray_leak, 2=overlap
+  std::uint32_t entity_id = 0;
+};
+
 // Plain triangle mesh buffer for Python NumPy interop and the Qt6 3D viewport.
 struct MeshBuffer {
   std::vector<Vec3> nodes;
@@ -67,6 +74,9 @@ struct MeshBuffer {
   std::vector<std::uint32_t> tri_volume_ids;
   std::vector<std::uint32_t> tri_surface_ids;
   std::vector<std::pair<Vec3, Vec3>> open_edges;
+  std::set<std::uint32_t> issue_volume_ids;
+  std::set<std::uint32_t> overlap_volume_ids;
+  std::vector<DiagnosticMarker> issue_markers;
 };
 
 // Single facade used by CLI, Python, and GUI (ADR-7).
@@ -99,6 +109,9 @@ class Project {
   std::size_t assign_material(const std::vector<std::uint32_t>& volume_ids,
                               std::string_view material,
                               bool overwrite = true);
+  bool rename_volume(std::uint32_t volume_id, std::string_view new_name);
+  std::size_t set_surface_bc(const std::vector<std::uint32_t>& surface_ids,
+                             std::string_view kind);
   std::vector<std::uint32_t> unassigned_volumes() const;
   std::size_t assign_bc_by_plane(Vec3 point,
                                  Vec3 normal,
@@ -107,6 +120,7 @@ class Project {
   void enable_graveyard(double margin_fraction = 0.20,
                         double margin_abs = 0.0,
                         double thickness = 5.0);
+  void disable_graveyard();
 
   // Local per-volume / per-surface mesh size overrides (0 = inherit global)
   void set_volume_mesh_size(std::uint32_t volume_id, double min_size, double max_size);
@@ -121,13 +135,16 @@ class Project {
                ProgressSink progress = {},
                CancelToken cancel = {},
                double min_mesh_size = 0.0,
-               double max_mesh_size = 0.0);
+               double max_mesh_size = 0.0,
+               std::string_view mesher = "occt",
+               bool volume_tets = false);
   Result<VerifySummary> verify(std::size_t ray_samples = 1000,
                                std::size_t overlap_samples = 500,
                                bool require_materials = true);
   Status export_dagmc(std::string_view h5m_path,
                       std::string_view vtk_path = "",
-                      std::string_view report_json_path = "");
+                      std::string_view report_json_path = "",
+                      std::string_view msh_path = "");
 
   Status save(std::string_view project_dir) const;
   Status load(std::string_view project_dir);
@@ -139,6 +156,7 @@ class Project {
   MeshBuffer mesh_buffer() const;
   bool has_geometry() const;
   bool has_facets() const;
+  std::size_t tetrahedra_count() const;
 
  private:
   struct Impl;
@@ -160,13 +178,19 @@ struct Recipe {
   double graveyard_thickness = 5.0;
   double deflection = 0.0;
   double angular_deg = 15.0;
+  std::string mesher = "occt";
+  bool volume_tets = false;
   std::size_t ray_samples = 1000;
   std::string output_h5m;
   std::string output_vtk;
+  std::string output_msh;
   std::string output_report_json;
 };
 
+bool is_gmsh_backend_available();
+
 Result<Recipe> load_recipe_file(std::string_view filepath);
+Status save_recipe_file(const Recipe& recipe, std::string_view filepath);
 Result<VerifySummary> run_recipe(const Recipe& recipe,
                                  ProgressSink progress = {},
                                  CancelToken cancel = {});

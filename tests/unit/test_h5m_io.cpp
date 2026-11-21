@@ -7,6 +7,8 @@
 #include <gp_Pnt.hxx>
 
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 
 #include "cad2dagmc/dagmc/companion_io.hpp"
 #include "cad2dagmc/dagmc/dagmc_model.hpp"
@@ -14,6 +16,7 @@
 #include "cad2dagmc/dagmc/h5m_writer.hpp"
 #include "cad2dagmc/facet/facet_import.hpp"
 #include "cad2dagmc/facet/faceting.hpp"
+#include "cad2dagmc/facet/gmsh_facet.hpp"
 #include "cad2dagmc/geom/imprint.hpp"
 #include "cad2dagmc/geom/model.hpp"
 
@@ -83,4 +86,55 @@ C2D_TEST("Phase 7.4, 7.5, 7.6 & 7.7: H5M round-trip, retag, VTK, and binary STL"
   std::filesystem::remove(h5m_v2);
   std::filesystem::remove(vtk_p);
   std::filesystem::remove(stl_p);
+}
+
+C2D_TEST("Conformal 3D volume tets share boundary vertices with H5M and export MSH/VTK") {
+  FacetModel fm;
+  fm.nodes = {
+      {0, 0, 0}, {10, 0, 0}, {10, 10, 0}, {0, 10, 0},
+      {0, 0, 10}, {10, 0, 10}, {10, 10, 10}, {0, 10, 10},
+      {5, 5, 5},  // interior tet node
+  };
+  FacetSurface s;
+  s.global_id = 1;
+  s.fwd_vol = 0;
+  s.bc = "Reflecting";
+  s.tris = {
+      {0, 3, 2}, {0, 2, 1}, {4, 5, 6}, {4, 6, 7},
+      {0, 1, 5}, {0, 5, 4}, {2, 3, 7}, {2, 7, 6},
+      {0, 4, 7}, {0, 7, 3}, {1, 2, 6}, {1, 6, 5},
+  };
+  FacetVolume vol{1, "breeder", "Li4SiO4", {0}, {}};
+  for (const auto& t : s.tris) vol.tets.push_back({t[0], t[1], t[2], 8});
+  fm.surfaces.push_back(std::move(s));
+  fm.volumes.push_back(std::move(vol));
+
+  const DagmcModel dm = make_dagmc_model(std::move(fm));
+  const auto tmp = std::filesystem::temp_directory_path();
+  const auto h5m_out = tmp / "cad2dagmc_vol3d_io.h5m";
+  const auto vtk_out = tmp / "cad2dagmc_vol3d_io.vtk";
+  const auto msh_out = tmp / "cad2dagmc_vol3d_io.msh";
+  C2D_REQUIRE(write_h5m(dm, h5m_out.string()).is_ok());
+  C2D_REQUIRE(write_vtk(dm, vtk_out.string()).is_ok());
+  C2D_REQUIRE(write_gmsh_msh(dm, msh_out.string()).is_ok());
+
+  auto h5m_read = read_h5m(h5m_out.string());
+  C2D_REQUIRE(h5m_read.is_ok());
+  C2D_CHECK(h5m_read.value().mesh.nodes.size() == 8);
+  C2D_CHECK(count_volume_open_edges(h5m_read.value().mesh, 0) == 0);
+
+  auto reparsed = parse_gmsh_msh4(msh_out.string());
+  C2D_REQUIRE(reparsed.is_ok());
+  C2D_CHECK(reparsed.value().nodes.size() == 9);
+  C2D_CHECK(reparsed.value().volumes[0].tets.size() == 12);
+
+  {
+    std::ifstream vf(vtk_out);
+    std::string content((std::istreambuf_iterator<char>(vf)), std::istreambuf_iterator<char>());
+    C2D_CHECK(content.find("DATASET UNSTRUCTURED_GRID") != std::string::npos);
+    C2D_CHECK(content.find("CELLS 24") != std::string::npos);
+  }
+  std::filesystem::remove(h5m_out);
+  std::filesystem::remove(vtk_out);
+  std::filesystem::remove(msh_out);
 }

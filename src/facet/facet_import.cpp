@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/facet/facet_import.hpp"
+#include "cad2dagmc/facet/gmsh_facet.hpp"
 
 #include <algorithm>
 #include <array>
@@ -274,6 +275,105 @@ Result<FacetModel> import_faceted_file(std::string_view filepath,
   }
 
   const std::string ext = lower_ext(filepath);
+  if (ext == ".msh") {
+    auto mres = parse_gmsh_msh4(path_str);
+    if (mres.is_err()) {
+      return Result<FacetModel>::err(mres.error().code, mres.error().message);
+    }
+    GmshMshData& msh = mres.value();
+    const double scale = unit_scale_factor(opts.source_unit, opts.working_unit);
+    FacetModel model;
+    VertexWelder welder(model.nodes, opts.weld_tol);
+    std::vector<std::uint32_t> nremap(msh.nodes.size());
+    for (std::size_t i = 0; i < msh.nodes.size(); ++i) {
+      nremap[i] = welder.insert(msh.nodes[i] * scale);
+    }
+    if (!msh.volumes.empty()) {
+      std::unordered_map<int, std::size_t> sidx_by_tag;
+      for (const auto& gs : msh.surfaces) {
+        if (gs.tris.empty()) continue;
+        FacetSurface fs;
+        fs.global_id = static_cast<std::uint32_t>(model.surfaces.size() + 1);
+        if (auto it = msh.phys_names_2d.find(gs.phys_tag); it != msh.phys_names_2d.end()) {
+          const std::string& nm = it->second;
+          fs.bc = (nm.rfind("boundary:", 0) == 0) ? nm.substr(9) : nm;
+        }
+        for (const auto& t : gs.tris) {
+          const std::uint32_t a = nremap[t[0]], b = nremap[t[1]], c = nremap[t[2]];
+          if (a != b && b != c && c != a) fs.tris.push_back({a, b, c});
+        }
+        if (!fs.tris.empty()) {
+          sidx_by_tag[gs.tag] = model.surfaces.size();
+          model.surfaces.push_back(std::move(fs));
+        }
+      }
+      for (const auto& gv : msh.volumes) {
+        FacetVolume fv;
+        const std::uint32_t vi = static_cast<std::uint32_t>(model.volumes.size());
+        fv.global_id = vi + 1;
+        fv.name = "Vol_" + std::to_string(fv.global_id);
+        if (auto it = msh.phys_names_3d.find(gv.phys_tag); it != msh.phys_names_3d.end() && !it->second.empty()) {
+          const std::string& nm = it->second;
+          fv.material = (nm.rfind("mat:", 0) == 0) ? nm.substr(4) : nm;
+          fv.name = fv.material;
+        }
+        for (int stag : gv.surface_tags) {
+          if (auto sit = sidx_by_tag.find(stag); sit != sidx_by_tag.end()) {
+            const std::uint32_t si = static_cast<std::uint32_t>(sit->second);
+            fv.surf_indices.push_back(si);
+            FacetSurface& surf = model.surfaces[si];
+            if (surf.fwd_vol < 0) surf.fwd_vol = static_cast<std::int32_t>(vi);
+            else if (surf.rev_vol < 0 && surf.fwd_vol != static_cast<std::int32_t>(vi)) {
+              surf.rev_vol = static_cast<std::int32_t>(vi);
+            }
+          }
+        }
+        for (const auto& tet : gv.tets) {
+          fv.tets.push_back({nremap[tet[0]], nremap[tet[1]], nremap[tet[2]], nremap[tet[3]]});
+        }
+        if (!fv.surf_indices.empty() || !fv.tets.empty()) {
+          model.volumes.push_back(std::move(fv));
+          if (!model.volumes.back().surf_indices.empty() && volume_signed_volume(model, vi) < 0.0) {
+            for (std::uint32_t si : model.volumes[vi].surf_indices) {
+              if (model.surfaces[si].rev_vol < 0) {
+                for (auto& t : model.surfaces[si].tris) std::swap(t[1], t[2]);
+              }
+            }
+          }
+        }
+      }
+      bool need_skin = false;
+      for (const auto& v : model.volumes) {
+        if (v.surf_indices.empty() && !v.tets.empty()) { need_skin = true; break; }
+      }
+      if (need_skin || (model.surfaces.empty() && total_tetrahedra(model) > 0)) {
+        skin_tet_volumes_to_surfaces(model);
+      }
+      if (!model.volumes.empty()) return Result<FacetModel>::ok(std::move(model));
+    }
+    RawMesh msh_flat;
+    msh_flat.verts = std::move(msh.nodes);
+    for (const auto& gs : msh.surfaces) msh_flat.tris.insert(msh_flat.tris.end(), gs.tris.begin(), gs.tris.end());
+    if (msh_flat.tris.empty()) {
+      return Result<FacetModel>::err(ErrorCode::IoError, "No triangles in .msh file: " + path_str);
+    }
+    FacetModel flat_out;
+    VertexWelder fwelder(flat_out.nodes, opts.weld_tol);
+    std::vector<std::uint32_t> fvmap(msh_flat.verts.size());
+    for (std::size_t i = 0; i < msh_flat.verts.size(); ++i) fvmap[i] = fwelder.insert(msh_flat.verts[i] * scale);
+    FacetSurface s; s.global_id = 1; s.fwd_vol = 0;
+    for (const auto& t : msh_flat.tris) {
+      const std::uint32_t a = fvmap[t[0]], b = fvmap[t[1]], c = fvmap[t[2]];
+      if (a != b && b != c && c != a) s.tris.push_back({a, b, c});
+    }
+    flat_out.surfaces.push_back(std::move(s));
+    flat_out.volumes.push_back(FacetVolume{1, "Gmsh_Shell", "", {0}, {}});
+    if (volume_signed_volume(flat_out, 0) < 0.0) {
+      for (auto& t : flat_out.surfaces[0].tris) std::swap(t[1], t[2]);
+    }
+    return Result<FacetModel>::ok(std::move(flat_out));
+  }
+
   RawMesh raw;
   bool ok = false;
   if (ext == ".stl") {

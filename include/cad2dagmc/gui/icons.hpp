@@ -6,28 +6,47 @@
 
 namespace cad2dagmc::gui {
 
+// Complete Appendix A icon set (Sprint GUI-1.3).
 enum class IconId {
   AppLogo,
   Import,
+  Export,
+  Open,
+  Save,
+  Recipe,
+  Script,
+  RunAll,
+  Play,
   Heal,
   Imprint,
   Materials,
+  Boundary,
   Graveyard,
   Facet,
   Verify,
-  Export,
-  RunAll,
-  FitView,
+  PickVolume,
+  PickSurface,
+  Measure,
+  Shaded,
   Wireframe,
   XRay,
+  FitView,
+  ViewIso,
+  ViewFront,
+  ViewRight,
+  ViewTop,
+  Grid,
+  Ortho,
+  ClipPlane,
+  EyeOn,
+  EyeOff,
   ThemeToggle,
-  Play,
   Cancel,
-  Save,
-  Open,
+  Trash,
+  Eraser,
 };
 
-// Render a crisp, HiDPI custom vector icon in the requested stroke color.
+// Render and cache a crisp, HiDPI 24x24 vector icon in the requested stroke color.
 QIcon make_icon(IconId id, const QColor& color, int size = 20);
 
 }  // namespace cad2dagmc::gui

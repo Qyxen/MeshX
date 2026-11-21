@@ -16,8 +16,9 @@ void print_usage() {
                "Usage:\n"
                "  cad2dagmc inspect <cad-file>\n"
                "  cad2dagmc convert <in-cad> <out.h5m> [--material glob=mat] "
-               "[--deflection d] [--overlaps error|ignore|priority|split] "
-               "[--graveyard] [--vtk out.vtk] [--report out.json]\n"
+               "[--deflection d] [--mesher occt|gmsh] [--volume-tets] "
+               "[--overlaps error|ignore|priority|split] "
+               "[--graveyard] [--vtk out.vtk] [--msh out.msh] [--report out.json]\n"
                "  cad2dagmc run <recipe.yaml>\n"
                "  cad2dagmc verify <file.h5m> [--rays N] [--json out.json]\n"
                "  cad2dagmc retag <in.h5m> -o <out.h5m> [--rename old=new] "
@@ -64,12 +65,19 @@ int cmd_convert(int argc, char** argv) {
       }
     } else if (arg == "--deflection" && i + 1 < argc) {
       r.deflection = std::stod(argv[++i]);
+    } else if (arg == "--mesher" && i + 1 < argc) {
+      r.mesher = argv[++i];
+    } else if (arg == "--volume-tets") {
+      r.volume_tets = true;
+      r.mesher = "gmsh";
     } else if (arg == "--overlaps" && i + 1 < argc) {
       r.overlaps = argv[++i];
     } else if (arg == "--graveyard") {
       r.add_graveyard = true;
     } else if (arg == "--vtk" && i + 1 < argc) {
       r.output_vtk = argv[++i];
+    } else if (arg == "--msh" && i + 1 < argc) {
+      r.output_msh = argv[++i];
     } else if (arg == "--report" && i + 1 < argc) {
       r.output_report_json = argv[++i];
     }

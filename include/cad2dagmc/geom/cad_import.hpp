@@ -20,6 +20,8 @@ enum class CadFormat {
   Obj,
   Ply,
   Off,
+  Msh,
+  Vtk,
   External,
   Unknown,
 };

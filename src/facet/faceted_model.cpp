@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/facet/faceted_model.hpp"
 
+#include <algorithm>
+#include <map>
 #include <unordered_map>
 
 #include "cad2dagmc/core/predicates.hpp"
@@ -55,6 +57,98 @@ double volume_signed_volume(const FacetModel& model, std::uint32_t vol_idx) {
     }
   }
   return total;
+}
+
+std::size_t total_tetrahedra(const FacetModel& model) {
+  std::size_t n = 0;
+  for (const auto& v : model.volumes) n += v.tets.size();
+  return n;
+}
+
+std::vector<std::pair<Vec3, Vec3>> collect_open_edge_segments(const FacetModel& model) {
+  std::vector<std::pair<Vec3, Vec3>> out;
+  for (std::uint32_t vi = 0; vi < model.volumes.size(); ++vi) {
+    std::unordered_map<std::uint64_t, std::int32_t> directed;
+    for (std::uint32_t si : model.volumes[vi].surf_indices) {
+      if (si >= model.surfaces.size()) continue;
+      const FacetSurface& s = model.surfaces[si];
+      const bool rev = (s.rev_vol == static_cast<std::int32_t>(vi));
+      for (const auto& t : s.tris) {
+        const std::uint32_t a = t[0], b = rev ? t[2] : t[1], c = rev ? t[1] : t[2];
+        ++directed[edge_key(a, b)]; ++directed[edge_key(b, c)]; ++directed[edge_key(c, a)];
+      }
+    }
+    for (const auto& [key, count] : directed) {
+      const std::uint32_t u = static_cast<std::uint32_t>(key >> 32);
+      const std::uint32_t v = static_cast<std::uint32_t>(key & 0xFFFFFFFFULL);
+      const auto opp = directed.find(edge_key(v, u));
+      const std::int32_t opp_count = (opp != directed.end()) ? opp->second : 0;
+      if (count > opp_count && u < model.nodes.size() && v < model.nodes.size()) {
+        out.emplace_back(model.nodes[u], model.nodes[v]);
+      }
+    }
+  }
+  return out;
+}
+
+void skin_tet_volumes_to_surfaces(FacetModel& model) {
+  struct TriKey {
+    std::uint32_t a, b, c;
+    bool operator<(const TriKey& o) const { return std::tie(a, b, c) < std::tie(o.a, o.b, o.c); }
+  };
+  struct FaceRec {
+    std::array<std::uint32_t, 3> tri{};
+    std::int32_t vol0 = -1;
+    std::int32_t vol1 = -1;
+    int count = 0;
+  };
+  std::map<TriKey, FaceRec> faces;
+  for (std::uint32_t vi = 0; vi < model.volumes.size(); ++vi) {
+    if (model.volumes[vi].tets.empty()) continue;
+    model.volumes[vi].surf_indices.clear();
+    std::map<TriKey, std::array<std::uint32_t, 3>> vol_faces;
+    for (const auto& raw_tet : model.volumes[vi].tets) {
+      std::array<std::uint32_t, 4> t = raw_tet;
+      const Vec3& p0 = model.nodes[t[0]];
+      if (dot(cross(model.nodes[t[1]] - p0, model.nodes[t[2]] - p0), model.nodes[t[3]] - p0) < 0.0) {
+        std::swap(t[1], t[2]);
+      }
+      const std::array<std::array<std::uint32_t, 3>, 4> f4 = {{
+          {t[0], t[2], t[1]}, {t[0], t[1], t[3]}, {t[1], t[2], t[3]}, {t[0], t[3], t[2]},
+      }};
+      for (const auto& f : f4) {
+        std::array<std::uint32_t, 3> s = f;
+        std::sort(s.begin(), s.end());
+        const TriKey k{s[0], s[1], s[2]};
+        auto [it, ins] = vol_faces.emplace(k, f);
+        if (!ins) vol_faces.erase(it);  // Interior face shared by 2 tets in the same volume cancels out
+      }
+    }
+    for (const auto& [k, tri] : vol_faces) {
+      auto& rec = faces[k];
+      if (rec.count == 0) { rec.tri = tri; rec.vol0 = static_cast<std::int32_t>(vi); rec.count = 1; }
+      else if (rec.count == 1) { rec.vol1 = static_cast<std::int32_t>(vi); rec.count = 2; }
+    }
+  }
+  model.surfaces.clear();
+  std::map<std::pair<std::int32_t, std::int32_t>, std::uint32_t> surf_by_pair;
+  for (const auto& [_, rec] : faces) {
+    if (rec.count == 0) continue;
+    const auto pair_key = std::make_pair(rec.vol0, rec.vol1);
+    auto it = surf_by_pair.find(pair_key);
+    if (it == surf_by_pair.end()) {
+      const std::uint32_t si = static_cast<std::uint32_t>(model.surfaces.size());
+      FacetSurface fs;
+      fs.global_id = si + 1;
+      fs.fwd_vol = rec.vol0;
+      fs.rev_vol = rec.vol1;
+      model.surfaces.push_back(std::move(fs));
+      if (rec.vol0 >= 0) model.volumes[static_cast<std::size_t>(rec.vol0)].surf_indices.push_back(si);
+      if (rec.vol1 >= 0) model.volumes[static_cast<std::size_t>(rec.vol1)].surf_indices.push_back(si);
+      it = surf_by_pair.emplace(pair_key, si).first;
+    }
+    model.surfaces[it->second].tris.push_back(rec.tri);
+  }
 }
 
 }  // namespace cad2dagmc
