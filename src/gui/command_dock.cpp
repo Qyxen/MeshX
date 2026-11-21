@@ -16,6 +16,7 @@
 #include <QTextStream>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 
@@ -26,10 +27,19 @@ QString ts_prefix(const char* level) {
   return QString("[%1] [%2] ")
       .arg(QDateTime::currentDateTime().toString("HH:mm:ss"), level);
 }
+QFont compact_mono_font() {
+  QFont f = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+  const double app_pt = QApplication::font().pointSizeF();
+  const double base = (f.pointSizeF() > 0.0) ? f.pointSizeF() : 10.0;
+  const double target = (app_pt > 0.0) ? std::min(app_pt, base - 1.5) : (base - 1.5);
+  f.setPointSizeF(std::max(7.5, target));
+  f.setWeight(QFont::Normal);
+  return f;
+}
 }  // namespace
 
 CommandReplEdit::CommandReplEdit(QWidget* parent) : QPlainTextEdit(parent) {
-  setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  setFont(compact_mono_font());
   setUndoRedoEnabled(false);
   insert_prompt();
 }
@@ -224,7 +234,7 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   s_bar->addStretch();
 
   script_editor_ = new QPlainTextEdit(script_page);
-  script_editor_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  script_editor_->setFont(compact_mono_font());
   script_editor_->setPlaceholderText(
       "# Enter cad2dagmc commands (one per line):\n"
       "# import model.step\n# heal 1e-6\n# imprint 0 priority\n"
@@ -266,11 +276,11 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   // 5. Error & History tabs
   error_view_ = new QPlainTextEdit(tabs_);
   error_view_->setReadOnly(true);
-  error_view_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  error_view_->setFont(compact_mono_font());
   tabs_->addTab(error_view_, "Errors");
 
   history_list_ = new QListWidget(tabs_);
-  history_list_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  history_list_->setFont(compact_mono_font());
   connect(history_list_, &QListWidget::itemDoubleClicked, this,
           [this](QListWidgetItem* item) {
             if (item) emit command_requested(item->text());

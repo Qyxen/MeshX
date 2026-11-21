@@ -269,6 +269,9 @@ void test_main_window_smoke() {
   if (auto* pd = win.findChild<QDockWidget*>("PipelineDock")) {
     GUI_REQUIRE(pd->width() <= 290);
   }
+  if (auto* repl = win.findChild<CommandReplEdit*>()) {
+    GUI_REQUIRE(repl->font().pointSizeF() <= 9.0 && !repl->font().bold());
+  }
   const QPixmap grab_light = win.grab();
   GUI_REQUIRE(!grab_light.isNull() && grab_light.width() >= 1100);
   win.execute_command("theme dark", false);
