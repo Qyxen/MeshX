@@ -2,7 +2,6 @@
 #include "cad2dagmc/gui/diagnostics_panel.hpp"
 
 #include <QFile>
-#include <QFileDialog>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -16,6 +15,7 @@
 #include <set>
 
 #include "cad2dagmc/gui/design_tokens.hpp"
+#include "cad2dagmc/gui/ui_components.hpp"
 
 namespace cad2dagmc::gui {
 namespace {
@@ -246,7 +246,7 @@ void ReportPanel::set_report(const api::VerifySummary& s,
 }
 
 void ReportPanel::export_json_or_html() {
-  const QString path = QFileDialog::getSaveFileName(
+  const QString path = save_file_dialog(
       this, "Export Verification Report", "verify_report.json",
       "JSON Report (*.json);;HTML Report (*.html);;Text Report (*.txt)");
   if (path.isEmpty()) return;

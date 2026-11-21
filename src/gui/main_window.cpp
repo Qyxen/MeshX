@@ -7,7 +7,6 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QElapsedTimer>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
 #include <QMessageBox>
@@ -16,6 +15,7 @@
 #include <QStatusBar>
 
 #include "cad2dagmc/gui/command_exec.hpp"
+#include "cad2dagmc/gui/ui_components.hpp"
 
 namespace cad2dagmc::gui {
 
@@ -285,8 +285,8 @@ void MainWindow::dropEvent(QDropEvent* event) {
 }
 
 void MainWindow::on_import() {
-  const QStringList paths = QFileDialog::getOpenFileNames(
-      this, "Import CAD, Mesh, or DAGMC File(s)", "",
+  const QStringList paths = open_files_dialog(
+      this, "Import CAD, Mesh, or DAGMC File(s)",
       "All Supported (*.step *.stp *.iges *.igs *.brep *.h5m *.vtk *.stl *.obj *.off *.ply);;"
       "CAD B-Rep (*.step *.stp *.iges *.igs *.brep);;"
       "Mesh & DAGMC (*.h5m *.vtk *.stl *.obj *.off *.ply);;All Files (*)");

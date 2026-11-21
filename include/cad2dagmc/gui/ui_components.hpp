@@ -56,4 +56,12 @@ class Toast : public QFrame {
   QTimer* timer_ = nullptr;
 };
 
+// Shared compact, themed floating dialog helpers (non-native QFileDialog styled via app.qss).
+QStringList open_files_dialog(QWidget* parent, const QString& title, const QString& filter);
+QString open_file_dialog(QWidget* parent, const QString& title, const QString& filter);
+QString save_file_dialog(QWidget* parent, const QString& title, const QString& default_name,
+                         const QString& filter);
+QString choose_dir_dialog(QWidget* parent, const QString& title);
+void center_compact_dialog(class QDialog& dlg, QWidget* parent, int width, int height);
+
 }  // namespace cad2dagmc::gui

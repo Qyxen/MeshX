@@ -2,6 +2,8 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QFileDialog>
+#include <QTimer>
 
 #include <cmath>
 #include <cstdlib>
@@ -393,6 +395,35 @@ void test_main_window_smoke() {
   GUI_REQUIRE(std::filesystem::exists(recipe_h5m));
 }
 
+void test_compact_dialogs() {
+  QWidget host;
+  host.setStyleSheet(build_stylesheet(ThemeMode::Light));
+  host.resize(1200, 760);
+
+  int w = 0;
+  int h = 0;
+  bool non_native = false;
+  bool detail_view = false;
+  QTimer::singleShot(30, [&] {
+    if (auto* dlg = qobject_cast<QFileDialog*>(QApplication::activeModalWidget())) {
+      w = dlg->width();
+      h = dlg->height();
+      non_native = dlg->testOption(QFileDialog::DontUseNativeDialog);
+      detail_view = (dlg->viewMode() == QFileDialog::Detail);
+      GUI_REQUIRE(!dlg->grab().isNull());
+      dlg->reject();
+    }
+  });
+  const QStringList res = open_files_dialog(
+      &host, "Import CAD, Mesh, or DAGMC File(s)",
+      "All Supported (*.step *.stp);;All Files (*)");
+  GUI_REQUIRE(res.isEmpty());
+  GUI_REQUIRE(non_native);
+  GUI_REQUIRE(detail_view);
+  GUI_REQUIRE(w > 400 && w <= 640);
+  GUI_REQUIRE(h > 300 && h <= 420);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -402,6 +433,7 @@ int main(int argc, char** argv) {
   test_viewport_scene_and_picking();
   test_pipeline_state_and_500_vol_tree();
   test_main_window_smoke();
+  test_compact_dialogs();
   std::cout << "test_gui_widgets: all checks passed\n";
   return 0;
 }

@@ -16,6 +16,7 @@
 #include <functional>
 
 #include "cad2dagmc/gui/design_tokens.hpp"
+#include "cad2dagmc/gui/ui_components.hpp"
 
 namespace cad2dagmc::gui {
 namespace {
@@ -46,13 +47,17 @@ AutoAssignRulesDialog::AutoAssignRulesDialog(
     const std::vector<api::VolumeSummary>& volumes, QWidget* parent)
     : QDialog(parent), volumes_(volumes) {
   setWindowTitle("Auto-Assign Material Rules (Preview & Conflict Check)");
-  resize(680, 480);
+  center_compact_dialog(*this, parent, 580, 410);
   auto* root = new QVBoxLayout(this);
+  root->setContentsMargins(8, 8, 8, 8);
+  root->setSpacing(6);
 
   auto* rules_box = new QGroupBox(
       "Ordered Glob Rules (applied after CAD 'mat:<name>' / '_mat_<name>' prefix extraction)",
       this);
   auto* rlay = new QVBoxLayout(rules_box);
+  rlay->setContentsMargins(8, 8, 8, 8);
+  rlay->setSpacing(6);
   rules_table_ = new QTableWidget(4, 2, rules_box);
   rules_table_->setHorizontalHeaderLabels({"Volume Name Glob", "Material Tag (<=27 chars)"});
   rules_table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
@@ -82,6 +87,8 @@ AutoAssignRulesDialog::AutoAssignRulesDialog(
 
   auto* prev_box = new QGroupBox("Assignment Preview (Conflicts highlighted)", this);
   auto* play = new QVBoxLayout(prev_box);
+  play->setContentsMargins(8, 8, 8, 8);
+  play->setSpacing(6);
   preview_table_ = new QTableWidget(0, 4, prev_box);
   preview_table_->setHorizontalHeaderLabels({"Vol ID", "Name", "Current", "Proposed (Rule)"});
   preview_table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
@@ -91,6 +98,11 @@ AutoAssignRulesDialog::AutoAssignRulesDialog(
   root->addWidget(prev_box, 1);
 
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Apply | QDialogButtonBox::Cancel, this);
+  if (auto* apply_btn = buttons->button(QDialogButtonBox::Apply)) {
+    apply_btn->setProperty("primary", true);
+    apply_btn->style()->unpolish(apply_btn);
+    apply_btn->style()->polish(apply_btn);
+  }
   connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, this, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
   root->addWidget(buttons);

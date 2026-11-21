@@ -4,19 +4,21 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFile>
-#include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QPushButton>
 #include <QSet>
 #include <QSettings>
 #include <QStatusBar>
+#include <QStyle>
 #include <QTextStream>
 #include <QToolButton>
 
 #include "cad2dagmc/gui/command_exec.hpp"
 #include "cad2dagmc/gui/icons.hpp"
+#include "cad2dagmc/gui/ui_components.hpp"
 
 namespace cad2dagmc::gui {
 
@@ -98,7 +100,7 @@ void MainWindow::save_project_dir(const QString& dir_path) {
 }
 
 void MainWindow::on_open_project() {
-  const QString dir = QFileDialog::getExistingDirectory(this, "Open cad2dagmc Project Folder");
+  const QString dir = choose_dir_dialog(this, "Open cad2dagmc Project Folder");
   if (!dir.isEmpty()) open_project_dir(dir);
 }
 
@@ -108,7 +110,7 @@ void MainWindow::on_save_project() {
 }
 
 void MainWindow::on_save_project_as() {
-  const QString dir = QFileDialog::getExistingDirectory(this, "Save cad2dagmc Project Folder");
+  const QString dir = choose_dir_dialog(this, "Save cad2dagmc Project Folder");
   if (!dir.isEmpty()) save_project_dir(dir);
 }
 
@@ -116,6 +118,9 @@ void MainWindow::on_export_h5m() {
   QDialog dlg(this);
   dlg.setWindowTitle("Export DAGMC .h5m — Preflight & Mesh Settings");
   auto* form = new QFormLayout(&dlg);
+  form->setContentsMargins(10, 10, 10, 10);
+  form->setVerticalSpacing(5);
+  form->setHorizontalSpacing(10);
 
   std::size_t un_cnt = 0;
   for (const auto& v : snapshot_.volumes) if (v.material.empty()) ++un_cnt;
@@ -158,9 +163,15 @@ void MainWindow::on_export_h5m() {
   form->addRow(vtk_cb);
 
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+  if (auto* ok_btn = buttons->button(QDialogButtonBox::Ok)) {
+    ok_btn->setProperty("primary", true);
+    ok_btn->style()->unpolish(ok_btn);
+    ok_btn->style()->polish(ok_btn);
+  }
   connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
   form->addRow(buttons);
+  center_compact_dialog(dlg, this, 390, 310);
 
   if (dlg.exec() != QDialog::Accepted) return;
   settings_.min_size = min_sb->value();
@@ -169,8 +180,8 @@ void MainWindow::on_export_h5m() {
   settings_.angular_deg = ang_sb->value();
   sync_widgets_from_settings();
 
-  const QString path = QFileDialog::getSaveFileName(
-      this, "Export DAGMC .h5m", "model.h5m", "DAGMC H5M (*.h5m)");
+  const QString path =
+      save_file_dialog(this, "Export DAGMC .h5m", "model.h5m", "DAGMC H5M (*.h5m)");
   if (path.isEmpty()) return;
 
   if (refacet_cb->isChecked() && project_.has_geometry()) {
@@ -189,8 +200,8 @@ void MainWindow::on_export_h5m() {
 }
 
 void MainWindow::on_save_recipe() {
-  const QString path = QFileDialog::getSaveFileName(
-      this, "Save Pipeline Recipe", "recipe.yaml", "YAML Recipe (*.yaml *.yml)");
+  const QString path =
+      save_file_dialog(this, "Save Pipeline Recipe", "recipe.yaml", "YAML Recipe (*.yaml *.yml)");
   if (path.isEmpty()) return;
   api::Recipe r;
   r.units = "cm";
@@ -219,8 +230,8 @@ void MainWindow::on_save_recipe() {
 }
 
 void MainWindow::on_open_recipe() {
-  const QString path = QFileDialog::getOpenFileName(
-      this, "Open / Run Pipeline Recipe", "", "YAML Recipe (*.yaml *.yml);;All Files (*)");
+  const QString path = open_file_dialog(
+      this, "Open / Run Pipeline Recipe", "YAML Recipe (*.yaml *.yml);;All Files (*)");
   if (path.isEmpty()) return;
   auto res = api::load_recipe_file(path.toStdString());
   if (res.is_err()) {
@@ -247,12 +258,15 @@ void MainWindow::on_open_recipe() {
 void MainWindow::on_preferences() {
   QDialog dlg(this);
   dlg.setWindowTitle("cad2dagmc — Preferences");
-  dlg.resize(440, 320);
   auto* lay = new QVBoxLayout(&dlg);
+  lay->setContentsMargins(8, 8, 8, 8);
+  lay->setSpacing(6);
   auto* tabs = new QTabWidget(&dlg);
 
   auto* gen = new QWidget(tabs);
   auto* gf = new QFormLayout(gen);
+  gf->setContentsMargins(8, 8, 8, 8);
+  gf->setVerticalSpacing(6);
   auto* theme_cb = new QComboBox(gen);
   theme_cb->addItems({"Light (Default Engineering)", "Dark"});
   theme_cb->setCurrentIndex(theme_ == ThemeMode::Dark ? 1 : 0);
@@ -262,6 +276,8 @@ void MainWindow::on_preferences() {
 
   auto* vp = new QWidget(tabs);
   auto* vf = new QFormLayout(vp);
+  vf->setContentsMargins(8, 8, 8, 8);
+  vf->setVerticalSpacing(6);
   auto* grid_cb = new QCheckBox("Show ground reference grid by default", vp);
   grid_cb->setChecked(true);
   auto* ortho_cb = new QCheckBox("Use orthographic projection", vp);
@@ -271,6 +287,8 @@ void MainWindow::on_preferences() {
 
   auto* pipe = new QWidget(tabs);
   auto* pf = new QFormLayout(pipe);
+  pf->setContentsMargins(8, 8, 8, 8);
+  pf->setVerticalSpacing(6);
   auto* defl_sb = new QDoubleSpinBox(pipe);
   defl_sb->setDecimals(6); defl_sb->setRange(0.0, 10.0); defl_sb->setValue(settings_.deflection);
   auto* rays_sb = new QSpinBox(pipe);
@@ -281,9 +299,15 @@ void MainWindow::on_preferences() {
 
   lay->addWidget(tabs, 1);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+  if (auto* ok_btn = buttons->button(QDialogButtonBox::Ok)) {
+    ok_btn->setProperty("primary", true);
+    ok_btn->style()->unpolish(ok_btn);
+    ok_btn->style()->polish(ok_btn);
+  }
   connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
   lay->addWidget(buttons);
+  center_compact_dialog(dlg, this, 400, 260);
 
   if (dlg.exec() == QDialog::Accepted) {
     apply_theme(theme_cb->currentIndex() == 1 ? ThemeMode::Dark : ThemeMode::Light);
@@ -296,8 +320,8 @@ void MainWindow::on_preferences() {
 }
 
 void MainWindow::on_export_python() {
-  const QString path = QFileDialog::getSaveFileName(
-      this, "Export Python Script", "convert_dagmc.py", "Python Script (*.py)");
+  const QString path =
+      save_file_dialog(this, "Export Python Script", "convert_dagmc.py", "Python Script (*.py)");
   if (path.isEmpty()) return;
   QFile f(path);
   if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {

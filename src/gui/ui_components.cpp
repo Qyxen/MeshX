@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/gui/ui_components.hpp"
 
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QHBoxLayout>
+#include <QHeaderView>
+#include <QPushButton>
+#include <QSettings>
 #include <QStyle>
+#include <QTreeView>
 
 #include <cstring>
 
@@ -112,6 +121,101 @@ void Toast::show_message(const QString& text, bool is_error, int timeout_ms) {
   }
   show();
   timer_->start(timeout_ms);
+}
+
+namespace {
+
+QString initial_dialog_dir() {
+  QSettings settings("cad2dagmc", "cad2dagmc");
+  const QString saved = settings.value("lastDialogDir").toString();
+  if (!saved.isEmpty() && QDir(saved).exists()) return saved;
+  return QDir::currentPath();
+}
+
+void remember_dialog_dir(const QString& dir_path) {
+  if (dir_path.isEmpty() || !QDir(dir_path).exists()) return;
+  QSettings settings("cad2dagmc", "cad2dagmc");
+  settings.setValue("lastDialogDir", dir_path);
+}
+
+QStringList run_file_dialog(QWidget* parent, const QString& title, QFileDialog::AcceptMode accept_mode,
+                            QFileDialog::FileMode file_mode, const QString& filter,
+                            const QString& default_name) {
+  QFileDialog dlg(parent, title, initial_dialog_dir(), filter);
+  dlg.setOption(QFileDialog::DontUseNativeDialog, true);
+  dlg.setAcceptMode(accept_mode);
+  dlg.setFileMode(file_mode);
+  dlg.setViewMode(QFileDialog::Detail);
+  if (accept_mode == QFileDialog::AcceptSave && !default_name.isEmpty()) {
+    dlg.selectFile(default_name);
+  }
+  if (auto* lay = dlg.layout()) {
+    lay->setContentsMargins(8, 8, 8, 8);
+    lay->setSpacing(6);
+  }
+  if (auto* sidebar = dlg.findChild<QWidget*>("sidebar")) {
+    sidebar->setMaximumWidth(135);
+  }
+  if (auto* tv = dlg.findChild<QTreeView*>()) {
+    tv->header()->setStretchLastSection(true);
+    tv->setColumnWidth(0, 200);
+  }
+  if (auto* bbox = dlg.findChild<QDialogButtonBox*>()) {
+    for (auto role : {QDialogButtonBox::Open, QDialogButtonBox::Save}) {
+      if (auto* btn = bbox->button(role)) {
+        btn->setProperty("primary", true);
+        btn->style()->unpolish(btn);
+        btn->style()->polish(btn);
+      }
+    }
+  }
+  const int w = (file_mode == QFileDialog::Directory) ? 560 : 620;
+  const int h = (file_mode == QFileDialog::Directory) ? 360 : 400;
+  center_compact_dialog(dlg, parent, w, h);
+
+  if (dlg.exec() != QDialog::Accepted) return {};
+  const QStringList chosen = dlg.selectedFiles();
+  if (!chosen.isEmpty()) {
+    const QFileInfo fi(chosen.first());
+    remember_dialog_dir(
+        (file_mode == QFileDialog::Directory && fi.isDir()) ? fi.absoluteFilePath()
+                                                            : dlg.directory().absolutePath());
+  }
+  return chosen;
+}
+
+}  // namespace
+
+void center_compact_dialog(QDialog& dlg, QWidget* parent, int width, int height) {
+  dlg.resize(width, height);
+  if (parent && parent->window()) {
+    const QRect host = parent->window()->frameGeometry();
+    if (!host.isNull()) dlg.move(host.center() - QPoint(width / 2, height / 2));
+  }
+}
+
+QStringList open_files_dialog(QWidget* parent, const QString& title, const QString& filter) {
+  return run_file_dialog(parent, title, QFileDialog::AcceptOpen, QFileDialog::ExistingFiles,
+                         filter, {});
+}
+
+QString open_file_dialog(QWidget* parent, const QString& title, const QString& filter) {
+  const QStringList res = run_file_dialog(parent, title, QFileDialog::AcceptOpen,
+                                          QFileDialog::ExistingFile, filter, {});
+  return res.isEmpty() ? QString{} : res.first();
+}
+
+QString save_file_dialog(QWidget* parent, const QString& title, const QString& default_name,
+                         const QString& filter) {
+  const QStringList res = run_file_dialog(parent, title, QFileDialog::AcceptSave,
+                                          QFileDialog::AnyFile, filter, default_name);
+  return res.isEmpty() ? QString{} : res.first();
+}
+
+QString choose_dir_dialog(QWidget* parent, const QString& title) {
+  const QStringList res =
+      run_file_dialog(parent, title, QFileDialog::AcceptOpen, QFileDialog::Directory, {}, {});
+  return res.isEmpty() ? QString{} : res.first();
 }
 
 }  // namespace cad2dagmc::gui

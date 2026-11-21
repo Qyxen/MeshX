@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/gui/command_dock.hpp"
 #include "cad2dagmc/gui/command_exec.hpp"
+#include "cad2dagmc/gui/ui_components.hpp"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QDateTime>
 #include <QFile>
-#include <QFileDialog>
 #include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -195,7 +195,7 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   });
   connect(btn_clear, &QToolButton::clicked, repl_, &CommandReplEdit::clear_console);
   connect(btn_save_log, &QToolButton::clicked, this, [this] {
-    const QString path = QFileDialog::getSaveFileName(
+    const QString path = save_file_dialog(
         this, "Save Console Log", "cad2dagmc_console.log", "Log Files (*.log *.txt)");
     if (path.isEmpty()) return;
     QFile f(path);
@@ -245,8 +245,8 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
     if (!cmds.isEmpty()) emit script_requested(cmds);
   });
   connect(btn_open, &QPushButton::clicked, this, [this] {
-    const QString path = QFileDialog::getOpenFileName(
-        this, "Open Script", "", "Scripts (*.c2d *.txt *.jou);;All Files (*)");
+    const QString path = open_file_dialog(
+        this, "Open Script", "Scripts (*.c2d *.txt *.jou);;All Files (*)");
     if (path.isEmpty()) return;
     std::ifstream in{path.toStdString()};
     std::ostringstream buf;
@@ -254,7 +254,7 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
     script_editor_->setPlainText(QString::fromStdString(buf.str()));
   });
   connect(btn_save, &QPushButton::clicked, this, [this] {
-    const QString path = QFileDialog::getSaveFileName(
+    const QString path = save_file_dialog(
         this, "Save Script", "workflow.c2d", "cad2dagmc Script (*.c2d)");
     if (path.isEmpty()) return;
     std::ofstream out{path.toStdString()};

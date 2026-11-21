@@ -360,3 +360,60 @@ QProgressBar::chunk {
   background-color: @accent_primary@;
   border-radius: 4px;
 }
+
+/* Compact Cubit-style floating dialogs & non-native file browser */
+QDialog, QMessageBox {
+  background-color: @bg_base@;
+  color: @text_primary@;
+  font-size: 8pt;
+}
+QMessageBox QLabel {
+  color: @text_primary@;
+  font-size: 8pt;
+}
+QListView {
+  background-color: @bg_surface@;
+  alternate-background-color: @alt_row@;
+  border: 1px solid @border_subtle@;
+  border-radius: 2px;
+  selection-background-color: @accent_subtle@;
+  selection-color: @text_primary@;
+  outline: 0;
+}
+QListView::item {
+  padding: 2px 5px;
+}
+QListView::item:hover {
+  background-color: @bg_hover@;
+}
+QFileDialog {
+  background-color: @bg_base@;
+}
+QFileDialog QWidget#sidebar {
+  background-color: @bg_surface@;
+  border: 1px solid @border_subtle@;
+  border-radius: 2px;
+  min-width: 112px;
+  max-width: 136px;
+}
+QFileDialog QWidget#sidebar::item {
+  padding: 3px 6px;
+}
+QFileDialog QTreeView::item {
+  padding: 2px 4px;
+}
+QFileDialog QToolButton {
+  padding: 2px 4px;
+  border-radius: 2px;
+  min-height: 18px;
+  min-width: 18px;
+}
+QFileDialog QLineEdit, QFileDialog QComboBox {
+  min-height: 20px;
+  padding: 2px 6px;
+}
+QDialogButtonBox QPushButton {
+  min-width: 66px;
+  min-height: 22px;
+  padding: 3px 10px;
+}
