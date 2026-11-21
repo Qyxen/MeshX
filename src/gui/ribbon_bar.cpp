@@ -6,6 +6,8 @@
 #include <QLabel>
 #include <QVBoxLayout>
 
+#include "cad2dagmc/gui/design_tokens.hpp"
+
 namespace cad2dagmc::gui {
 
 RibbonBar::RibbonBar(QWidget* parent) : QWidget(parent) {
@@ -40,8 +42,8 @@ RibbonBar::RibbonBar(QWidget* parent) : QWidget(parent) {
 
     btn_import_ = make_btn("Import", IconId::Import, page);
     btn_export_ = make_btn("Export .h5m", IconId::Export, page);
-    auto* b_rec = make_btn("Recipe", IconId::Save, page);
-    auto* b_py = make_btn("Python", IconId::Open, page);
+    auto* b_rec = make_btn("Recipe", IconId::Recipe, page);
+    auto* b_py = make_btn("Python", IconId::Script, page);
     connect(btn_import_, &QToolButton::clicked, this, &RibbonBar::import_clicked);
     connect(btn_export_, &QToolButton::clicked, this, &RibbonBar::export_clicked);
     connect(b_rec, &QToolButton::clicked, this, &RibbonBar::save_recipe_clicked);
@@ -60,9 +62,9 @@ RibbonBar::RibbonBar(QWidget* parent) : QWidget(parent) {
     connect(btn_verify_, &QToolButton::clicked, this, &RibbonBar::verify_clicked);
     lay->addWidget(make_group("Pipeline", {btn_run_, b_heal, b_imp, b_fac, btn_verify_}, page));
 
-    btn_pick_vol_ = make_btn("Volume", IconId::AppLogo, page, true);
-    btn_pick_surf_ = make_btn("Surface", IconId::Facet, page, true);
-    btn_pick_meas_ = make_btn("Measure", IconId::FitView, page, true);
+    btn_pick_vol_ = make_btn("Volume", IconId::PickVolume, page, true);
+    btn_pick_surf_ = make_btn("Surface", IconId::PickSurface, page, true);
+    btn_pick_meas_ = make_btn("Measure", IconId::Measure, page, true);
     btn_pick_vol_->setChecked(true);
     pick_group_->addButton(btn_pick_vol_, 0);
     pick_group_->addButton(btn_pick_surf_, 1);
@@ -91,7 +93,7 @@ RibbonBar::RibbonBar(QWidget* parent) : QWidget(parent) {
     auto* b_m = make_btn("Medium", IconId::Facet, page);
     auto* b_f = make_btn("Fine", IconId::Facet, page);
     auto* b_go = make_btn("Run Facet", IconId::Play, page, false, true);
-    auto* b_clr = make_btn("Clear Local", IconId::Cancel, page);
+    auto* b_clr = make_btn("Clear Local", IconId::Trash, page);
     connect(b_c, &QToolButton::clicked, this, [this] { emit preset_clicked(1); });
     connect(b_m, &QToolButton::clicked, this, [this] { emit preset_clicked(0); });
     connect(b_f, &QToolButton::clicked, this, [this] { emit preset_clicked(2); });
@@ -112,7 +114,7 @@ RibbonBar::RibbonBar(QWidget* parent) : QWidget(parent) {
 
     auto* b_auto = make_btn("Auto CAD", IconId::Materials, page);
     auto* b_cmat = make_btn("By Material", IconId::Materials, page);
-    auto* b_cbc = make_btn("By BC", IconId::Verify, page);
+    auto* b_cbc = make_btn("By BC", IconId::Boundary, page);
     auto* b_gy = make_btn("Graveyard", IconId::Graveyard, page, true);
     connect(b_auto, &QToolButton::clicked, this, &RibbonBar::auto_assign_materials_clicked);
     connect(b_cmat, &QToolButton::clicked, this, [this] { emit color_by_clicked(1); });
@@ -131,7 +133,7 @@ RibbonBar::RibbonBar(QWidget* parent) : QWidget(parent) {
     lay->setContentsMargins(8, 4, 8, 4);
     lay->setSpacing(8);
 
-    auto* b_se = make_btn("Shaded", IconId::AppLogo, page);
+    auto* b_se = make_btn("Shaded", IconId::Shaded, page);
     auto* b_w = make_btn("Wireframe", IconId::Wireframe, page);
     auto* b_x = make_btn("X-Ray", IconId::XRay, page);
     connect(b_se, &QToolButton::clicked, this, [this] { emit render_mode_clicked(0); });
@@ -140,10 +142,10 @@ RibbonBar::RibbonBar(QWidget* parent) : QWidget(parent) {
     lay->addWidget(make_group("Display", {b_se, b_w, b_x}, page));
 
     auto* b_fit = make_btn("Fit View", IconId::FitView, page);
-    auto* b_iso = make_btn("Iso", IconId::AppLogo, page);
-    auto* b_fr = make_btn("Front", IconId::AppLogo, page);
-    auto* b_rt = make_btn("Right", IconId::AppLogo, page);
-    auto* b_tp = make_btn("Top", IconId::AppLogo, page);
+    auto* b_iso = make_btn("Iso", IconId::ViewIso, page);
+    auto* b_fr = make_btn("Front", IconId::ViewFront, page);
+    auto* b_rt = make_btn("Right", IconId::ViewRight, page);
+    auto* b_tp = make_btn("Top", IconId::ViewTop, page);
     connect(b_fit, &QToolButton::clicked, this, &RibbonBar::fit_clicked);
     connect(b_iso, &QToolButton::clicked, this, [this] { emit standard_view_clicked(45, 30); });
     connect(b_fr, &QToolButton::clicked, this, [this] { emit standard_view_clicked(0, 0); });
@@ -151,7 +153,7 @@ RibbonBar::RibbonBar(QWidget* parent) : QWidget(parent) {
     connect(b_tp, &QToolButton::clicked, this, [this] { emit standard_view_clicked(0, 89); });
     lay->addWidget(make_group("Camera", {b_fit, b_iso, b_fr, b_rt, b_tp}, page));
 
-    auto* b_clrm = make_btn("Clear Ruler", IconId::Cancel, page);
+    auto* b_clrm = make_btn("Clear Ruler", IconId::Eraser, page);
     connect(b_clrm, &QToolButton::clicked, this, &RibbonBar::clear_measure_clicked);
     lay->addWidget(make_group("Measurement", {b_clrm}, page));
 
@@ -203,8 +205,9 @@ QWidget* RibbonBar::make_group(const QString& title,
 
 void RibbonBar::refresh_icons(const QColor& icon_color, bool dark_theme) {
   btn_theme_->setText(dark_theme ? "Light Mode" : "Dark Mode");
+  const QColor on_accent(active_tokens().text_on_accent);
   for (const auto& b : icon_bindings_) {
-    b.btn->setIcon(make_icon(b.id, b.always_white ? QColor("#FFFFFF") : icon_color, 20));
+    b.btn->setIcon(make_icon(b.id, b.always_white ? on_accent : icon_color, 20));
   }
 }
 

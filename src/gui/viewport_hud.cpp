@@ -3,6 +3,8 @@
 
 #include <QHBoxLayout>
 
+#include "cad2dagmc/gui/design_tokens.hpp"
+
 namespace cad2dagmc::gui {
 
 ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
@@ -11,10 +13,8 @@ ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
   lay->setContentsMargins(8, 5, 8, 5);
   lay->setSpacing(6);
 
-  render_combo_ = new QComboBox(this);
-  render_combo_->addItems({"Shaded + Edges", "Shaded", "Wireframe", "X-Ray"});
-  render_combo_->setToolTip("Display mode (W = Wireframe, X = X-Ray)");
-  render_combo_->setFixedHeight(26);
+  render_seg_ = new SegmentedControl({"Edges", "Shaded", "Wire", "X-Ray"}, this);
+  render_seg_->setToolTip("Display mode (W = Wireframe, X = X-Ray)");
 
   color_combo_ = new QComboBox(this);
   color_combo_->addItems({"Color: Volume", "Color: Material", "Color: Status", "Color: BC"});
@@ -46,14 +46,14 @@ ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
   ortho_btn_->setFixedHeight(26);
   ortho_btn_->setToolTip("Toggle orthographic projection (5)");
 
-  lay->addWidget(render_combo_);
+  lay->addWidget(render_seg_);
   lay->addWidget(color_combo_);
   lay->addWidget(clip_combo_);
   lay->addWidget(clip_slider_);
   lay->addWidget(grid_btn_);
   lay->addWidget(ortho_btn_);
 
-  connect(render_combo_, &QComboBox::currentIndexChanged, this,
+  connect(render_seg_, &SegmentedControl::current_index_changed, this,
           &ViewportHud::render_mode_changed);
   connect(color_combo_, &QComboBox::currentIndexChanged, this,
           &ViewportHud::color_by_changed);
@@ -73,21 +73,14 @@ ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
 }
 
 void ViewportHud::set_dark_theme(bool dark) {
-  if (dark) {
-    setStyleSheet(
-        "QFrame#ViewportHud { background-color: rgba(24, 28, 36, 228);"
-        " border: 1px solid #363E4E; border-radius: 9px; }");
-  } else {
-    setStyleSheet(
-        "QFrame#ViewportHud { background-color: rgba(255, 255, 255, 238);"
-        " border: 1px solid #CBD5E1; border-radius: 9px; }");
-  }
+  const Tokens& t = tokens_for(dark ? ThemeMode::Dark : ThemeMode::Light);
+  setStyleSheet(QString("QFrame#ViewportHud { background-color: %1;"
+                        " border: 1px solid %2; border-radius: 9px; }")
+                    .arg(t.bg_surface, t.border_subtle));
 }
 
 void ViewportHud::set_render_index(int idx) {
-  render_combo_->blockSignals(true);
-  render_combo_->setCurrentIndex(idx);
-  render_combo_->blockSignals(false);
+  render_seg_->set_current_index(idx);
 }
 
 void ViewportHud::set_color_by_index(int idx) {

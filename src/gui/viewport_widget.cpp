@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "cad2dagmc/gui/design_tokens.hpp"
 #include "cad2dagmc/gui/viewport_hud.hpp"
 #include "cad2dagmc/gui/viewport_overlay.hpp"
 
@@ -268,17 +269,16 @@ void ViewportWidget::paintGL() {
   upload_buffers();
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-  // 1. Studio gradient backdrop
+  // 1. Studio gradient backdrop (token-driven)
+  const Tokens& tok = tokens_for(dark_theme_ ? ThemeMode::Dark : ThemeMode::Light);
   if (bg_shader_ && bg_shader_->isLinked()) {
     glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     bg_shader_->bind();
-    bg_shader_->setUniformValue("u_bottom",
-                                dark_theme_ ? QVector3D(0.086f, 0.098f, 0.118f)
-                                            : QVector3D(0.902f, 0.925f, 0.957f));
-    bg_shader_->setUniformValue("u_top",
-                                dark_theme_ ? QVector3D(0.129f, 0.153f, 0.200f)
-                                            : QVector3D(0.969f, 0.976f, 0.988f));
+    bg_shader_->setUniformValue(
+        "u_bottom", QVector3D(tok.viewport_bottom.r, tok.viewport_bottom.g, tok.viewport_bottom.b));
+    bg_shader_->setUniformValue(
+        "u_top", QVector3D(tok.viewport_top.r, tok.viewport_top.g, tok.viewport_top.b));
     glBindVertexArray(bg_vao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
@@ -357,9 +357,9 @@ void ViewportWidget::paintGL() {
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
         glLineWidth(1.0f);
         shader_->setUniformValue("u_use_override", 1);
-        shader_->setUniformValue("u_override_col",
-                                 dark_theme_ ? QVector3D(0.10f, 0.12f, 0.16f)
-                                             : QVector3D(0.18f, 0.22f, 0.28f));
+        shader_->setUniformValue(
+            "u_override_col",
+            QVector3D(tok.mesh_edge_overlay.r, tok.mesh_edge_overlay.g, tok.mesh_edge_overlay.b));
         shader_->setUniformValue("u_alpha", 0.75f);
         glDrawArrays(GL_TRIANGLES, 0, tri_verts);
         shader_->setUniformValue("u_use_override", 0);

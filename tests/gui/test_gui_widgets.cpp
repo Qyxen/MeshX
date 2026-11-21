@@ -11,12 +11,14 @@
 #include "cad2dagmc/api/project.hpp"
 #include "cad2dagmc/gui/command_dock.hpp"
 #include "cad2dagmc/gui/command_exec.hpp"
+#include "cad2dagmc/gui/design_tokens.hpp"
 #include "cad2dagmc/gui/diagnostics_panel.hpp"
 #include "cad2dagmc/gui/icons.hpp"
 #include "cad2dagmc/gui/main_window.hpp"
 #include "cad2dagmc/gui/materials_panel.hpp"
 #include "cad2dagmc/gui/properties_panel.hpp"
 #include "cad2dagmc/gui/theme.hpp"
+#include "cad2dagmc/gui/ui_components.hpp"
 #include "cad2dagmc/gui/viewport_hud.hpp"
 #include "cad2dagmc/gui/viewport_scene.hpp"
 #include "cad2dagmc/render/camera.hpp"
@@ -42,16 +44,49 @@ void test_theme_and_icons() {
   GUI_REQUIRE(!light.isEmpty());
   GUI_REQUIRE(!dark.isEmpty());
   GUI_REQUIRE(light != dark);
+  GUI_REQUIRE(!light.contains('@'));
+  GUI_REQUIRE(!dark.contains('@'));
+
+  // GUI-1.7: WCAG AA contrast check (>= 4.5:1) for all text/surface token pairs
+  for (ThemeMode m : {ThemeMode::Light, ThemeMode::Dark}) {
+    const Tokens& t = tokens_for(m);
+    const QColor surf(t.bg_surface);
+    const QColor base(t.bg_base);
+    GUI_REQUIRE(wcag_contrast_ratio(QColor(t.text_primary), surf) >= 4.5);
+    GUI_REQUIRE(wcag_contrast_ratio(QColor(t.text_primary), base) >= 4.5);
+    GUI_REQUIRE(wcag_contrast_ratio(QColor(t.text_muted), surf) >= 4.5);
+    GUI_REQUIRE(wcag_contrast_ratio(QColor(t.text_muted), base) >= 4.5);
+    GUI_REQUIRE(wcag_contrast_ratio(QColor(t.status_pass), surf) >= 4.5);
+    GUI_REQUIRE(wcag_contrast_ratio(QColor(t.status_warn), surf) >= 4.5);
+    GUI_REQUIRE(wcag_contrast_ratio(QColor(t.status_error), surf) >= 4.5);
+    GUI_REQUIRE(wcag_contrast_ratio(QColor(t.status_bc), surf) >= 4.5);
+    GUI_REQUIRE(wcag_contrast_ratio(QColor(t.status_info), surf) >= 4.5);
+    GUI_REQUIRE(wcag_contrast_ratio(QColor(t.text_on_accent), QColor(t.accent_primary)) >= 4.5);
+  }
 
   const QColor lc = icon_color_for_theme(ThemeMode::Light);
   const QColor dc = icon_color_for_theme(ThemeMode::Dark);
   GUI_REQUIRE(lc != dc);
 
-  for (IconId id : {IconId::AppLogo, IconId::Import, IconId::RunAll,
-                    IconId::Verify, IconId::Export, IconId::ThemeToggle}) {
+  for (IconId id : {IconId::AppLogo, IconId::Import, IconId::Export, IconId::Recipe,
+                    IconId::Script, IconId::RunAll, IconId::Heal, IconId::Imprint,
+                    IconId::Materials, IconId::Boundary, IconId::Graveyard,
+                    IconId::Facet, IconId::Verify, IconId::PickVolume,
+                    IconId::PickSurface, IconId::Measure, IconId::Shaded,
+                    IconId::Wireframe, IconId::XRay, IconId::FitView,
+                    IconId::ViewIso, IconId::ViewFront, IconId::ViewRight,
+                    IconId::ViewTop, IconId::Grid, IconId::Ortho,
+                    IconId::ClipPlane, IconId::EyeOn, IconId::EyeOff,
+                    IconId::ThemeToggle, IconId::Cancel, IconId::Trash, IconId::Eraser}) {
     const QIcon icon = make_icon(id, lc, 24);
     GUI_REQUIRE(!icon.isNull());
   }
+
+  Badge badge("Watertight", "pass");
+  GUI_REQUIRE(badge.text() == "Watertight");
+  SegmentedControl seg({"A", "B", "C"});
+  seg.set_current_index(2);
+  GUI_REQUIRE(seg.current_index() == 2);
 }
 
 void test_command_parser() {
@@ -139,6 +174,15 @@ void test_main_window_smoke() {
   };
 
   MainWindow win;
+  // GUI-1.7: verify offscreen Light and Dark theme rendering via QWidget::grab()
+  win.execute_command("theme light", false);
+  const QPixmap grab_light = win.grab();
+  GUI_REQUIRE(!grab_light.isNull() && grab_light.width() >= 1100);
+  win.execute_command("theme dark", false);
+  const QPixmap grab_dark = win.grab();
+  GUI_REQUIRE(!grab_dark.isNull() && grab_dark.toImage() != grab_light.toImage());
+  win.execute_command("theme light", false);
+
   win.open_cad_file(QString::fromStdString(stl_path.string()));
   wait_idle(win);
   GUI_REQUIRE(win.snapshot().has_facets);

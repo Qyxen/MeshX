@@ -8,6 +8,7 @@
 #include <limits>
 
 #include "cad2dagmc/core/predicates.hpp"
+#include "cad2dagmc/gui/design_tokens.hpp"
 
 namespace cad2dagmc::gui {
 namespace {
@@ -230,8 +231,9 @@ std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme) {
   const int steps = 10;
   const double step = (2.0 * half) / steps;
 
-  const Rgb minor_col = dark_theme ? Rgb{0.22f, 0.25f, 0.31f} : Rgb{0.80f, 0.84f, 0.90f};
-  const Rgb major_col = dark_theme ? Rgb{0.34f, 0.38f, 0.46f} : Rgb{0.66f, 0.72f, 0.80f};
+  const Tokens& tok = tokens_for(dark_theme ? ThemeMode::Dark : ThemeMode::Light);
+  const Rgb minor_col = tok.grid_minor;
+  const Rgb major_col = tok.grid_major;
 
   for (int i = -steps / 2; i <= steps / 2; ++i) {
     const Rgb c = (i == 0) ? major_col : minor_col;

@@ -6,6 +6,8 @@
 #include <QSlider>
 #include <QToolButton>
 
+#include "cad2dagmc/gui/ui_components.hpp"
+
 namespace cad2dagmc::gui {
 
 // Compact floating HUD anchored at the top-center of the 3D viewport.
@@ -29,7 +31,7 @@ class ViewportHud : public QFrame {
   void ortho_toggled(bool enabled);
 
  private:
-  QComboBox* render_combo_ = nullptr;
+  SegmentedControl* render_seg_ = nullptr;
   QComboBox* color_combo_ = nullptr;
   QComboBox* clip_combo_ = nullptr;
   QSlider* clip_slider_ = nullptr;

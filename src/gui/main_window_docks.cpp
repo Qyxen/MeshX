@@ -25,6 +25,7 @@ void MainWindow::setup_docks() {
   tree_dock_ = new QDockWidget("EXPLORER", this);
   tree_dock_->setObjectName("ModelTreeDock");
   tree_dock_->setMinimumWidth(260);
+  tree_dock_->setTitleBarWidget(new DockTitleBar("EXPLORER", tree_dock_));
   auto* explorer_tabs = new QTabWidget(tree_dock_);
   auto* tree_panel = new QWidget(explorer_tabs);
   auto* tree_lay = new QVBoxLayout(tree_panel);
@@ -180,6 +181,7 @@ void MainWindow::setup_docks() {
   pipe_dock_ = new QDockWidget("PIPELINE & INSPECTOR", this);
   pipe_dock_->setObjectName("PipelineDock");
   pipe_dock_->setMinimumWidth(300);
+  pipe_dock_->setTitleBarWidget(new DockTitleBar("PIPELINE & INSPECTOR", pipe_dock_));
   auto* scroll = new QScrollArea(pipe_dock_);
   scroll->setWidgetResizable(true);
   auto* panel = new QWidget(scroll);
@@ -363,6 +365,7 @@ void MainWindow::setup_docks() {
   // Bottom Dock: Command Line, Diagnostics & Report
   cmd_dock_ = new QDockWidget("COMMAND LINE & DIAGNOSTICS", this);
   cmd_dock_->setObjectName("CommandLineDock");
+  cmd_dock_->setTitleBarWidget(new DockTitleBar("COMMAND LINE & DIAGNOSTICS", cmd_dock_));
   command_dock_ = new CommandDockWidget(cmd_dock_);
   connect(command_dock_, &CommandDockWidget::command_requested, this,
           [this](const QString& cmd) { execute_command(cmd, true); });
@@ -370,6 +373,7 @@ void MainWindow::setup_docks() {
           &MainWindow::enqueue_commands);
   connect(command_dock_, &CommandDockWidget::error_logged, this, [this] {
     if (cmd_dock_) cmd_dock_->show();
+    if (toast_) toast_->show_message("Operation error — check Console / Diagnostics", true);
   });
   connect(command_dock_, &CommandDockWidget::diagnostic_activated, this,
           [this](std::uint32_t, Vec3 location) {

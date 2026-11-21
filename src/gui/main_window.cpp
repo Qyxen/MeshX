@@ -38,6 +38,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
   viewport_ = new ViewportWidget(this);
   setCentralWidget(viewport_);
+  toast_ = new Toast(viewport_);
 
   setup_menus_and_toolbar();
   setup_docks();
@@ -289,10 +290,11 @@ void MainWindow::setup_status_bar() {
 
 void MainWindow::apply_theme(ThemeMode mode) {
   theme_ = mode;
-  qApp->setStyleSheet(build_stylesheet(mode));
+  apply_application_theme(mode);
   viewport_->set_dark_theme(mode == ThemeMode::Dark);
   act_theme_->setText(mode == ThemeMode::Dark ? "Light Mode" : "Dark Mode");
   refresh_icons();
+  if (materials_panel_) materials_panel_->refresh(snapshot_.volumes);
 }
 
 void MainWindow::refresh_icons() {

@@ -159,9 +159,13 @@ endif()
 if(CAD2DAGMC_WITH_GUI)
   find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
   set(CMAKE_AUTOMOC ON)
+  set(CMAKE_AUTORCC ON)
   add_library(cad2dagmc_gui_lib STATIC
+    resources/gui.qrc
+    include/cad2dagmc/gui/design_tokens.hpp
     include/cad2dagmc/gui/icons.hpp
     include/cad2dagmc/gui/theme.hpp
+    include/cad2dagmc/gui/ui_components.hpp
     include/cad2dagmc/gui/pipeline_worker.hpp
     include/cad2dagmc/gui/project_snapshot.hpp
     include/cad2dagmc/gui/collapsible_card.hpp
@@ -176,8 +180,10 @@ if(CAD2DAGMC_WITH_GUI)
     include/cad2dagmc/gui/viewport_scene.hpp
     include/cad2dagmc/gui/viewport_widget.hpp
     include/cad2dagmc/gui/main_window.hpp
+    src/gui/design_tokens.cpp
     src/gui/icons.cpp
     src/gui/theme.cpp
+    src/gui/ui_components.cpp
     src/gui/diagnostics_panel.cpp
     src/gui/materials_panel.cpp
     src/gui/properties_panel.cpp

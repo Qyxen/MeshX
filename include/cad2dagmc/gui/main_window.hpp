@@ -26,6 +26,7 @@
 #include "cad2dagmc/gui/properties_panel.hpp"
 #include "cad2dagmc/gui/ribbon_bar.hpp"
 #include "cad2dagmc/gui/theme.hpp"
+#include "cad2dagmc/gui/ui_components.hpp"
 #include "cad2dagmc/gui/viewport_widget.hpp"
 
 namespace cad2dagmc::gui {
@@ -108,6 +109,7 @@ class MainWindow : public QMainWindow {
   QLabel* coords_lbl_ = nullptr;
   QLabel* mode_lbl_ = nullptr;
   QLabel* local_override_lbl_ = nullptr;
+  Toast* toast_ = nullptr;
   QProgressBar* progress_bar_ = nullptr;
   QToolButton* cancel_btn_ = nullptr;
 

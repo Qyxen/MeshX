@@ -7,10 +7,11 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QPushButton>
+#include <QStyle>
 #include <QTextStream>
 #include <QVBoxLayout>
 
-#include <QStyle>
+#include "cad2dagmc/gui/design_tokens.hpp"
 
 namespace cad2dagmc::gui {
 namespace {
@@ -68,13 +69,14 @@ DiagnosticsPanel::DiagnosticsPanel(QWidget* parent) : QWidget(parent) {
 void DiagnosticsPanel::set_issues(const std::vector<api::IssueSummary>& issues) {
   issues_ = issues;
   table_->setRowCount(static_cast<int>(issues.size()));
+  const Tokens& tok = active_tokens();
   for (int i = 0; i < static_cast<int>(issues.size()); ++i) {
     const auto& iss = issues[i];
     const QString sev = QString::fromStdString(iss.severity).toUpper();
     auto* sev_item = new QTableWidgetItem(sev);
-    if (sev == "ERROR") sev_item->setForeground(QColor("#DC2626"));
-    else if (sev == "WARN" || sev == "WARNING") sev_item->setForeground(QColor("#D97706"));
-    else sev_item->setForeground(QColor("#2563EB"));
+    if (sev == "ERROR") sev_item->setForeground(QColor(tok.status_error));
+    else if (sev == "WARN" || sev == "WARNING") sev_item->setForeground(QColor(tok.status_warn));
+    else sev_item->setForeground(QColor(tok.status_info));
 
     auto* code_item = new QTableWidgetItem(QString::fromStdString(iss.code));
     auto* ent_item = new QTableWidgetItem(

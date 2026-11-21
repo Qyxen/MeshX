@@ -144,6 +144,7 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
 
   tabs_ = new QTabWidget(this);
   tabs_->setTabPosition(QTabWidget::South);
+  tabs_->setProperty("south", true);
 
   // 1. Command tab (REPL + hint bar)
   auto* cmd_page = new QWidget(tabs_);

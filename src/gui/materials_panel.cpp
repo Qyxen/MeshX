@@ -14,16 +14,14 @@
 #include <functional>
 #include <map>
 
+#include "cad2dagmc/gui/design_tokens.hpp"
+
 namespace cad2dagmc::gui {
 namespace {
 
 QColor swatch_for_material(const std::string& name) {
-  if (name.empty()) return QColor("#9CA3AF");
-  static constexpr std::array<const char*, 10> kHex = {{
-      "#458AD1", "#DB853D", "#4FB375", "#C75C6B", "#9473CC",
-      "#D1B847", "#3DB5BA", "#BD7AA8", "#75A657", "#6B87C2",
-  }};
-  return QColor(kHex[std::hash<std::string>{}(name) % kHex.size()]);
+  if (name.empty()) return QColor(active_tokens().text_muted);
+  return material_swatch_color(std::hash<std::string>{}(name));
 }
 
 QIcon make_swatch_icon(const QColor& col) {
@@ -173,14 +171,15 @@ void MaterialsPanel::refresh(const std::vector<api::VolumeSummary>& volumes) {
     auto* cnt_item = new QTableWidgetItem(QString::number(count));
     cnt_item->setTextAlignment(Qt::AlignCenter);
 
+    const Tokens& tok = active_tokens();
     QString status = "OK";
-    QColor status_col("#059669");
+    QColor status_col(tok.status_pass);
     if (mat.empty()) {
       status = "Missing";
-      status_col = QColor("#D97706");
+      status_col = QColor(tok.status_warn);
     } else if (mat.size() > 27) {
       status = ">27ch";
-      status_col = QColor("#DC2626");
+      status_col = QColor(tok.status_error);
     }
     auto* st_item = new QTableWidgetItem(status);
     st_item->setForeground(status_col);
