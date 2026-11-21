@@ -181,3 +181,34 @@ if(CAD2DAGMC_BUILD_TESTS)
   find_package(Catch2 3 QUIET)
   add_subdirectory(tests)
 endif()
+
+# Benchmark binary (Phase 12.4)
+add_executable(bench_pipeline benchmarks/bench_pipeline.cpp)
+target_link_libraries(bench_pipeline
+  PRIVATE cad2dagmc::verify TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
+)
+
+# Install rules & native Ubuntu .deb packaging via CPack (ADR-4)
+include(GNUInstallDirs)
+install(TARGETS cad2dagmc cad2dagmc_c
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+if(CAD2DAGMC_WITH_GUI)
+  install(TARGETS cad2dagmc-gui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(FILES packaging/deb/cad2dagmc.desktop
+    DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications
+  )
+endif()
+install(DIRECTORY python/cad2dagmc
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/python3/dist-packages
+)
+
+set(CPACK_PACKAGE_NAME "cad2dagmc")
+set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_PACKAGE_CONTACT "approx-infinity")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Convert CAD geometry into watertight DAGMC .h5m models")
+set(CPACK_GENERATOR "DEB")
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+include(CPack)
