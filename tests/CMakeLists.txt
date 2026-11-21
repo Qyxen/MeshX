@@ -22,6 +22,11 @@ target_link_libraries(test_materials_tags
   PRIVATE cad2dagmc::dagmc TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
 )
 
+add_executable(test_faceting unit/test_faceting.cpp)
+target_link_libraries(test_faceting
+  PRIVATE cad2dagmc::facet TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
+)
+
 add_executable(test_phase1_spike unit/test_phase1_spike.cpp)
 target_link_libraries(test_phase1_spike
   PRIVATE cad2dagmc::facet cad2dagmc::dagmc TKPrim TKBO TKBool TKTopAlgo TKBRep TKMath TKernel cad2dagmc_warnings
@@ -38,6 +43,8 @@ if(Catch2_FOUND)
   target_compile_definitions(test_imprint PRIVATE CAD2DAGMC_USE_CATCH2=1)
   target_link_libraries(test_materials_tags PRIVATE Catch2::Catch2WithMain)
   target_compile_definitions(test_materials_tags PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_link_libraries(test_faceting PRIVATE Catch2::Catch2WithMain)
+  target_compile_definitions(test_faceting PRIVATE CAD2DAGMC_USE_CATCH2=1)
   target_link_libraries(test_phase1_spike PRIVATE Catch2::Catch2WithMain)
   target_compile_definitions(test_phase1_spike PRIVATE CAD2DAGMC_USE_CATCH2=1)
 endif()
@@ -47,4 +54,5 @@ add_test(NAME geom_tests COMMAND test_geom)
 add_test(NAME import_heal_tests COMMAND test_import_heal)
 add_test(NAME imprint_tests COMMAND test_imprint)
 add_test(NAME materials_tags_tests COMMAND test_materials_tags)
+add_test(NAME faceting_tests COMMAND test_faceting)
 add_test(NAME phase1_spike_tests COMMAND test_phase1_spike)

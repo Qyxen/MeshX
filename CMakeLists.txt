@@ -83,6 +83,7 @@ add_library(cad2dagmc_facet STATIC
   src/facet/faceted_model.cpp
   src/facet/shared_edge_facet.cpp
   src/facet/facet_import.cpp
+  src/facet/faceting.cpp
 )
 add_library(cad2dagmc::facet ALIAS cad2dagmc_facet)
 target_include_directories(cad2dagmc_facet SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
