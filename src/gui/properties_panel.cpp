@@ -72,16 +72,45 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   connect(apply_btn_, &QPushButton::clicked, this, emit_assign);
   connect(mat_edit_, &QLineEdit::returnPressed, this, emit_assign);
   connect(local_mesh_btn_, &QPushButton::clicked, this, [this] {
-    if (!current_ids_.empty()) {
+    if (current_surface_id_ != 0) {
+      emit surface_mesh_size_requested(current_surface_id_, local_min_->value(),
+                                       local_max_->value());
+    } else if (!current_ids_.empty()) {
       emit local_mesh_size_requested(current_ids_, local_min_->value(), local_max_->value());
     }
   });
+}
+
+void PropertiesPanel::set_surface_selection(
+    const api::SurfaceSummary& surf,
+    const std::map<std::uint32_t, api::MeshSizeOverride>& surf_overrides) {
+  current_ids_.clear();
+  current_surface_id_ = surf.id;
+  title_lbl_->setText(QString("Properties — Surface #%1").arg(surf.id));
+  id_lbl_->setText(QString("Surf #%1").arg(surf.id));
+  mat_edit_->setText(surf.bc.empty() ? "none" : QString::fromStdString(surf.bc));
+  mat_edit_->setEnabled(false);
+  apply_btn_->setEnabled(false);
+  vol_lbl_->setText(QString("%1 (area)").arg(surf.area, 0, 'g', 6));
+  bbox_lbl_->setText(QString("Fwd #%1 / Rev #%2").arg(surf.fwd_vol).arg(surf.rev_vol));
+  surf_lbl_->setText(surf.bc.empty() ? "Interior / Exterior" : QString::fromStdString(surf.bc));
+  local_min_->setEnabled(true);
+  local_max_->setEnabled(true);
+  local_mesh_btn_->setEnabled(true);
+  if (auto it = surf_overrides.find(surf.id); it != surf_overrides.end()) {
+    local_min_->setValue(it->second.min_size);
+    local_max_->setValue(it->second.max_size);
+  } else {
+    local_min_->setValue(0.0);
+    local_max_->setValue(0.0);
+  }
 }
 
 void PropertiesPanel::set_selection(
     const std::vector<api::VolumeSummary>& selected_volumes,
     std::size_t adjacent_surfaces,
     const std::map<std::uint32_t, api::MeshSizeOverride>& overrides) {
+  current_surface_id_ = 0;
   current_ids_.clear();
   for (const auto& v : selected_volumes) current_ids_.push_back(v.id);
 

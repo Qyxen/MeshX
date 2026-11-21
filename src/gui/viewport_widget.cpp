@@ -74,7 +74,9 @@ void ViewportWidget::set_mesh(const api::MeshBuffer& mesh) {
 
 void ViewportWidget::set_scene(const api::MeshBuffer& mesh,
                                const std::vector<api::VolumeSummary>& volumes,
-                               const std::vector<api::SurfaceSummary>& surfaces) {
+                               const std::vector<api::SurfaceSummary>& surfaces,
+                               bool fit_camera) {
+  const bool was_empty = cached_mesh_.triangles.empty();
   cached_mesh_ = mesh;
   vol_materials_.clear();
   for (const auto& v : volumes) vol_materials_[v.id] = v.material;
@@ -85,81 +87,36 @@ void ViewportWidget::set_scene(const api::MeshBuffer& mesh,
   num_volumes_ = volumes.size();
   num_surfaces_ = surfaces.size();
   rebuild_mesh_vertices();
-  fit_view();
+  if (fit_camera || was_empty) {
+    fit_view();
+  }
+  update();
+}
+
+void ViewportWidget::update_attributes(const std::vector<api::VolumeSummary>& volumes,
+                                       const std::vector<api::SurfaceSummary>& surfaces) {
+  vol_materials_.clear();
+  for (const auto& v : volumes) vol_materials_[v.id] = v.material;
+  surf_bcs_.clear();
+  for (const auto& s : surfaces) {
+    if (!s.bc.empty()) surf_bcs_[s.id] = s.bc;
+  }
+  num_volumes_ = volumes.size();
+  num_surfaces_ = surfaces.size();
+  rebuild_mesh_vertices();
   update();
 }
 
 void ViewportWidget::rebuild_mesh_vertices() {
   auto bufs = build_scene_buffers(cached_mesh_, color_by_, vol_materials_, surf_bcs_,
-                                  selected_volumes_, hidden_volumes_, hovered_volume_);
+                                  selected_volumes_, hidden_volumes_, hovered_volume_,
+                                  selected_surface_);
   tri_vertex_data_ = std::move(bufs.triangles);
   edge_vertex_data_ = std::move(bufs.open_edges);
   mesh_bbox_ = bufs.bbox;
   buffers_dirty_ = true;
   grid_dirty_ = true;
   graveyard_dirty_ = true;
-}
-
-void ViewportWidget::set_selected_volumes(const std::set<std::uint32_t>& vols) {
-  if (selected_volumes_ == vols) return;
-  selected_volumes_ = vols;
-  rebuild_mesh_vertices();
-  update();
-}
-
-void ViewportWidget::set_hidden_volumes(const std::set<std::uint32_t>& vols) {
-  if (hidden_volumes_ == vols) return;
-  hidden_volumes_ = vols;
-  rebuild_mesh_vertices();
-  update();
-}
-
-void ViewportWidget::hide_selected() {
-  if (selected_volumes_.empty()) return;
-  for (std::uint32_t id : selected_volumes_) hidden_volumes_.insert(id);
-  selected_volumes_.clear();
-  rebuild_mesh_vertices();
-  update();
-  emit visibility_changed(hidden_volumes_);
-  emit selection_changed(selected_volumes_);
-}
-
-void ViewportWidget::isolate_selected() {
-  if (selected_volumes_.empty()) return;
-  hidden_volumes_.clear();
-  for (const auto& [vid, _] : vol_materials_) {
-    if (selected_volumes_.count(vid) == 0) hidden_volumes_.insert(vid);
-  }
-  rebuild_mesh_vertices();
-  update();
-  emit visibility_changed(hidden_volumes_);
-}
-
-void ViewportWidget::show_all_volumes() {
-  if (hidden_volumes_.empty()) return;
-  hidden_volumes_.clear();
-  rebuild_mesh_vertices();
-  update();
-  emit visibility_changed(hidden_volumes_);
-}
-
-void ViewportWidget::zoom_to_selection() {
-  if (selected_volumes_.empty()) {
-    fit_view();
-    return;
-  }
-  BBox box;
-  for (std::size_t i = 0; i < cached_mesh_.triangles.size(); ++i) {
-    const std::uint32_t vid =
-        (i < cached_mesh_.tri_volume_ids.size()) ? cached_mesh_.tri_volume_ids[i] : 0;
-    if (selected_volumes_.count(vid) == 0) continue;
-    const auto& t = cached_mesh_.triangles[i];
-    box.expand(cached_mesh_.nodes[t[0]]);
-    box.expand(cached_mesh_.nodes[t[1]]);
-    box.expand(cached_mesh_.nodes[t[2]]);
-  }
-  camera_.fit_bbox(box.empty() ? mesh_bbox_ : box);
-  update();
 }
 
 void ViewportWidget::fit_view() {
@@ -439,7 +396,7 @@ void ViewportWidget::paintGL() {
     glDisable(GL_DEPTH_TEST);
   }
 
-  // 3. 2D Overlays (XYZ Triad, View Cube, Stats Pill)
+  // 3. 2D Overlays (XYZ Triad, Shaded View Cube, 3D Measure Ruler, Stats Pill)
   OverlayStats stats;
   stats.volumes = num_volumes_;
   stats.surfaces = num_surfaces_;
@@ -447,6 +404,25 @@ void ViewportWidget::paintGL() {
   stats.open_edges = cached_mesh_.open_edges.size();
   stats.orthographic = camera_.is_orthographic();
   stats.dark_theme = dark_theme_;
+  if (measure_stage_ == 2) {
+    const QMatrix4x4 vp = m_proj * m_view;
+    auto to_screen = [&](const Vec3& p) {
+      const QVector4D clip = vp * QVector4D(static_cast<float>(p.x), static_cast<float>(p.y),
+                                            static_cast<float>(p.z), 1.0f);
+      const float w = (std::abs(clip.w()) > 1e-6f) ? clip.w() : 1.0f;
+      return QPointF((clip.x() / w * 0.5f + 0.5f) * width(),
+                     (0.5f - clip.y() / w * 0.5f) * height());
+    };
+    const Vec3 d = measure_p2_ - measure_p1_;
+    stats.has_measure = true;
+    stats.measure_screen_a = to_screen(measure_p1_);
+    stats.measure_screen_b = to_screen(measure_p2_);
+    stats.measure_label = QString("L = %1  (dX:%2 dY:%3 dZ:%4)")
+                              .arg(length(d), 0, 'g', 5)
+                              .arg(std::abs(d.x), 0, 'g', 4)
+                              .arg(std::abs(d.y), 0, 'g', 4)
+                              .arg(std::abs(d.z), 0, 'g', 4);
+  }
 
   QPainter painter(this);
   paint_viewport_overlays(painter, size(), view, stats);

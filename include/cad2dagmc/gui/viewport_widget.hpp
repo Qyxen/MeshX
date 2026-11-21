@@ -34,6 +34,12 @@ enum class ClipAxis {
   Z = 3,
 };
 
+enum class PickMode {
+  Volume = 0,
+  Surface = 1,
+  Measure = 2,
+};
+
 class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core {
   Q_OBJECT
  public:
@@ -43,7 +49,12 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void set_mesh(const api::MeshBuffer& mesh);
   void set_scene(const api::MeshBuffer& mesh,
                  const std::vector<api::VolumeSummary>& volumes,
-                 const std::vector<api::SurfaceSummary>& surfaces);
+                 const std::vector<api::SurfaceSummary>& surfaces,
+                 bool fit_camera = false);
+  void update_attributes(const std::vector<api::VolumeSummary>& volumes,
+                         const std::vector<api::SurfaceSummary>& surfaces);
+  Vec3 camera_target() const { return camera_.target(); }
+  float camera_distance() const { return camera_.distance(); }
 
   void fit_view();
   void focus_point(const Vec3& pt);
@@ -59,7 +70,10 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void set_standard_view(float yaw_deg, float pitch_deg);
 
   void set_selected_volumes(const std::set<std::uint32_t>& vols);
+  void set_selected_surface(std::uint32_t surf_id);
   void set_hidden_volumes(const std::set<std::uint32_t>& vols);
+  void set_pick_mode(PickMode mode);
+  void clear_measurement();
   const std::set<std::uint32_t>& selected_volumes() const { return selected_volumes_; }
   const std::set<std::uint32_t>& hidden_volumes() const { return hidden_volumes_; }
   void hide_selected();
@@ -69,8 +83,10 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
 
  signals:
   void selection_changed(const std::set<std::uint32_t>& selected_volumes);
+  void surface_selected(std::uint32_t surface_id);
   void visibility_changed(const std::set<std::uint32_t>& hidden_volumes);
   void assign_material_requested(const std::set<std::uint32_t>& volume_ids);
+  void cursor_world_moved(bool valid, Vec3 pos);
 
  protected:
   void initializeGL() override;
@@ -124,6 +140,11 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   std::set<std::uint32_t> selected_volumes_;
   std::set<std::uint32_t> hidden_volumes_;
   std::uint32_t hovered_volume_ = 0;
+  std::uint32_t selected_surface_ = 0;
+  PickMode pick_mode_ = PickMode::Volume;
+  int measure_stage_ = 0;  // 0=none, 1=first point set, 2=both points set
+  Vec3 measure_p1_;
+  Vec3 measure_p2_;
 
   ViewportHud* hud_ = nullptr;
 

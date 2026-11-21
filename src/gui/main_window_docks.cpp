@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/gui/main_window.hpp"
 
+#include <QButtonGroup>
 #include <QDockWidget>
 #include <QFile>
 #include <QFileDialog>
@@ -21,10 +22,10 @@ namespace cad2dagmc::gui {
 
 void MainWindow::setup_docks() {
   // Left Dock: Tabbed Explorer (Volumes | Materials & BCs)
-  auto* tree_dock = new QDockWidget("EXPLORER", this);
-  tree_dock->setObjectName("ModelTreeDock");
-  tree_dock->setMinimumWidth(275);
-  auto* explorer_tabs = new QTabWidget(tree_dock);
+  tree_dock_ = new QDockWidget("EXPLORER", this);
+  tree_dock_->setObjectName("ModelTreeDock");
+  tree_dock_->setMinimumWidth(260);
+  auto* explorer_tabs = new QTabWidget(tree_dock_);
   auto* tree_panel = new QWidget(explorer_tabs);
   auto* tree_lay = new QVBoxLayout(tree_panel);
   tree_lay->setContentsMargins(6, 6, 6, 6);
@@ -32,19 +33,34 @@ void MainWindow::setup_docks() {
 
   tree_filter_ = new QLineEdit(tree_panel);
   tree_filter_->setPlaceholderText("Search volumes or materials...");
-  connect(tree_filter_, &QLineEdit::textChanged, this, [this](const QString& q) {
-    for (int i = 0; i < volume_tree_->topLevelItemCount(); ++i) {
-      auto* item = volume_tree_->topLevelItem(i);
-      const bool match = q.isEmpty() ||
-                         item->text(1).contains(q, Qt::CaseInsensitive) ||
-                         item->text(2).contains(q, Qt::CaseInsensitive);
-      item->setHidden(!match);
-    }
+  connect(tree_filter_, &QLineEdit::textChanged, this, [this](const QString&) {
+    apply_tree_filter();
+  });
+
+  // Quick filter pills: All | Unassigned | Hidden
+  auto* pill_row = new QHBoxLayout();
+  pill_row->setContentsMargins(0, 0, 0, 0);
+  pill_row->setSpacing(4);
+  auto* filter_grp = new QButtonGroup(tree_panel);
+  filter_grp->setExclusive(true);
+  const char* pill_names[3] = {"All", "Unassigned", "Hidden"};
+  for (int i = 0; i < 3; ++i) {
+    auto* b = new QToolButton(tree_panel);
+    b->setText(pill_names[i]);
+    b->setCheckable(true);
+    b->setChecked(i == 0);
+    b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    filter_grp->addButton(b, i);
+    pill_row->addWidget(b);
+  }
+  connect(filter_grp, &QButtonGroup::idClicked, this, [this](int idx) {
+    tree_filter_mode_ = idx;
+    apply_tree_filter();
   });
 
   volume_tree_ = new QTreeWidget(tree_panel);
-  volume_tree_->setHeaderLabels({"ID", "Name", "Material", "Vol"});
-  volume_tree_->setRootIsDecorated(false);
+  volume_tree_->setHeaderLabels({"ID", "Name", "Material / BC", "Size"});
+  volume_tree_->setRootIsDecorated(true);
   volume_tree_->setAlternatingRowColors(true);
   volume_tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
   auto* hdr = volume_tree_->header();
@@ -53,25 +69,37 @@ void MainWindow::setup_docks() {
   hdr->setSectionResizeMode(1, QHeaderView::Stretch);
   hdr->setSectionResizeMode(2, QHeaderView::Interactive);
   hdr->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-  volume_tree_->setColumnWidth(0, 48);
-  volume_tree_->setColumnWidth(2, 76);
+  volume_tree_->setColumnWidth(0, 56);
+  volume_tree_->setColumnWidth(2, 82);
 
   connect(volume_tree_, &QTreeWidget::itemSelectionChanged, this, [this] {
+    const auto items = volume_tree_->selectedItems();
+    if (items.size() == 1 && items.first()->data(0, Qt::UserRole).toInt() == 1) {
+      const std::uint32_t sid = items.first()->data(0, Qt::UserRole + 1).toUInt();
+      viewport_->set_selected_surface(sid);
+      update_surface_properties(sid);
+      return;
+    }
     std::set<std::uint32_t> sel;
-    for (auto* item : volume_tree_->selectedItems()) sel.insert(item->text(0).toUInt());
+    for (auto* item : items) {
+      if (item->data(0, Qt::UserRole).toInt() == 0) {
+        sel.insert(item->data(0, Qt::UserRole + 1).toUInt());
+      }
+    }
     viewport_->set_selected_volumes(sel);
     update_properties_panel(sel);
   });
   connect(volume_tree_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item, int col) {
-    if (col != 0) return;
+    if (col != 0 || item->data(0, Qt::UserRole).toInt() != 0) return;
     auto hidden = viewport_->hidden_volumes();
-    const std::uint32_t id = item->text(0).toUInt();
+    const std::uint32_t id = item->data(0, Qt::UserRole + 1).toUInt();
     if (item->checkState(0) == Qt::Checked) hidden.erase(id);
     else hidden.insert(id);
     viewport_->set_hidden_volumes(hidden);
   });
   connect(volume_tree_, &QTreeWidget::itemDoubleClicked, this,
           [this](QTreeWidgetItem* item, int) {
+            if (item->data(0, Qt::UserRole).toInt() != 0) return;
             bool ok = false;
             const QString mat = QInputDialog::getText(
                 this, "Assign Material",
@@ -84,12 +112,14 @@ void MainWindow::setup_docks() {
             }
           });
   tree_lay->addWidget(tree_filter_);
+  tree_lay->addLayout(pill_row);
   tree_lay->addWidget(volume_tree_);
   explorer_tabs->addTab(tree_panel, "Volumes");
 
   materials_panel_ = new MaterialsPanel(explorer_tabs);
   connect(materials_panel_, &MaterialsPanel::material_selected_volumes_requested, this,
           [this](const QString& mat) {
+            if (worker_) return;
             const auto& sel = viewport_->selected_volumes();
             if (sel.empty()) {
               command_dock_->log_error("Select one or more volumes first.");
@@ -97,8 +127,9 @@ void MainWindow::setup_docks() {
             }
             std::vector<std::uint32_t> ids(sel.begin(), sel.end());
             project_.assign_material(ids, mat.toStdString(), true);
+            refresh_snapshot();
             refresh_volume_tree();
-            refresh_viewport();
+            refresh_viewport_colors();
             update_properties_panel(sel);
             command_dock_->echo_command("material selected " + quote_command_arg(mat));
           });
@@ -110,9 +141,11 @@ void MainWindow::setup_docks() {
           });
   connect(materials_panel_, &MaterialsPanel::auto_assign_cad_names_requested, this,
           [this] {
+            if (worker_) return;
             const std::size_t n = project_.assign_from_cad_names();
+            refresh_snapshot();
             refresh_volume_tree();
-            refresh_viewport();
+            refresh_viewport_colors();
             command_dock_->log_info(
                 QString("Auto-assigned materials from CAD names to %1 volume(s).").arg(n));
           });
@@ -124,13 +157,15 @@ void MainWindow::setup_docks() {
           });
   connect(materials_panel_, &MaterialsPanel::assign_plane_bc_requested, this,
           [this](int axis, double offset, const QString& kind, double tol) {
+            if (worker_) return;
             const Vec3 pt = (axis == 0) ? Vec3{offset, 0, 0}
                                         : ((axis == 1) ? Vec3{0, offset, 0} : Vec3{0, 0, offset});
             const Vec3 nm = (axis == 0) ? Vec3{1, 0, 0}
                                         : ((axis == 1) ? Vec3{0, 1, 0} : Vec3{0, 0, 1});
             const std::size_t n =
                 project_.assign_bc_by_plane(pt, nm, kind.toStdString(), tol);
-            refresh_viewport();
+            refresh_snapshot();
+            refresh_viewport_colors();
             command_dock_->log_info(
                 QString("Assigned '%1' BC to %2 surface(s).").arg(kind).arg(n));
             command_dock_->echo_command(
@@ -138,22 +173,22 @@ void MainWindow::setup_docks() {
                     .arg(pt.x).arg(pt.y).arg(pt.z).arg(nm.x).arg(nm.y).arg(nm.z).arg(kind));
           });
   explorer_tabs->addTab(materials_panel_, "Materials && BCs");
-  tree_dock->setWidget(explorer_tabs);
-  addDockWidget(Qt::LeftDockWidgetArea, tree_dock);
+  tree_dock_->setWidget(explorer_tabs);
+  addDockWidget(Qt::LeftDockWidgetArea, tree_dock_);
 
   // Right Dock: Collapsible Pipeline Stepper + Context Properties Inspector
-  auto* pipe_dock = new QDockWidget("PIPELINE & INSPECTOR", this);
-  pipe_dock->setObjectName("PipelineDock");
-  pipe_dock->setMinimumWidth(315);
-  auto* scroll = new QScrollArea(pipe_dock);
+  pipe_dock_ = new QDockWidget("PIPELINE & INSPECTOR", this);
+  pipe_dock_->setObjectName("PipelineDock");
+  pipe_dock_->setMinimumWidth(300);
+  auto* scroll = new QScrollArea(pipe_dock_);
   scroll->setWidgetResizable(true);
   auto* panel = new QWidget(scroll);
   auto* lay = new QVBoxLayout(panel);
   lay->setContentsMargins(6, 6, 6, 6);
   lay->setSpacing(6);
 
-  // 1. Heal (collapsed by default so all 5 steps are visible at a glance)
-  auto* heal_card = new CollapsibleCard("1.", "Heal Geometry", false, panel);
+  // 1. Heal (first incomplete step expanded by default per GUI-0.8)
+  auto* heal_card = new CollapsibleCard("1.", "Heal Geometry", true, panel);
   auto* heal_form = new QFormLayout();
   heal_tol_ = new QDoubleSpinBox(heal_card);
   heal_tol_->setDecimals(8);
@@ -183,25 +218,34 @@ void MainWindow::setup_docks() {
   imp_card->body_layout()->addWidget(btn_imp);
   lay->addWidget(imp_card);
 
-  // 3. Materials & Graveyard
-  auto* mat_card = new CollapsibleCard("3.", "Materials && Graveyard", false, panel);
+  // 3. Graveyard Shell (Materials live in Explorer -> Materials & BCs and Inspector)
+  auto* mat_card = new CollapsibleCard("3.", "Graveyard Shell", false, panel);
   auto* mat_form = new QFormLayout();
-  mat_glob_ = new QLineEdit("*", mat_card);
-  mat_name_ = new QLineEdit("steel", mat_card);
-  auto* btn_mat = new QPushButton("Assign by Glob", mat_card);
-  connect(btn_mat, &QPushButton::clicked, this, &MainWindow::on_assign_material);
-  graveyard_cb_ = new QCheckBox("Add Graveyard shell (3D preview)", mat_card);
-  connect(graveyard_cb_, &QCheckBox::toggled, this, [this](bool on) {
-    viewport_->set_graveyard_preview(on);
-  });
-  mat_form->addRow("Glob:", mat_glob_);
-  mat_form->addRow("Material:", mat_name_);
-  mat_card->body_layout()->addLayout(mat_form);
-  mat_card->body_layout()->addWidget(btn_mat);
+  graveyard_cb_ = new QCheckBox("Enable Graveyard shell (3D preview)", mat_card);
+  graveyard_margin_sb_ = new QDoubleSpinBox(mat_card);
+  graveyard_margin_sb_->setDecimals(3);
+  graveyard_margin_sb_->setRange(0.01, 5.0);
+  graveyard_margin_sb_->setValue(graveyard_margin_);
+  graveyard_thick_sb_ = new QDoubleSpinBox(mat_card);
+  graveyard_thick_sb_->setDecimals(3);
+  graveyard_thick_sb_->setRange(0.01, 1e4);
+  graveyard_thick_sb_->setValue(graveyard_thickness_);
+  auto update_gy_preview = [this] {
+    graveyard_margin_ = graveyard_margin_sb_->value();
+    graveyard_thickness_ = graveyard_thick_sb_->value();
+    viewport_->set_graveyard_preview(graveyard_cb_->isChecked(),
+                                     graveyard_margin_, graveyard_thickness_);
+  };
+  connect(graveyard_cb_, &QCheckBox::toggled, this, update_gy_preview);
+  connect(graveyard_margin_sb_, &QDoubleSpinBox::valueChanged, this, update_gy_preview);
+  connect(graveyard_thick_sb_, &QDoubleSpinBox::valueChanged, this, update_gy_preview);
+  mat_form->addRow("Margin frac:", graveyard_margin_sb_);
+  mat_form->addRow("Thickness:", graveyard_thick_sb_);
   mat_card->body_layout()->addWidget(graveyard_cb_);
+  mat_card->body_layout()->addLayout(mat_form);
   lay->addWidget(mat_card);
 
-  // 4. Faceting & Local Mesh Size
+  // 4. Faceting & Mesh Size (deduped presets + read-only local override summary)
   auto* fac_card = new CollapsibleCard("4.", "Faceting && Mesh Size", false, panel);
   auto* fac_form = new QFormLayout();
   auto* fac_preset = new QComboBox(fac_card);
@@ -222,9 +266,11 @@ void MainWindow::setup_docks() {
   max_mesh_size_->setRange(0.0, 1e5);
   max_mesh_size_->setValue(0.0);
   connect(fac_preset, &QComboBox::currentIndexChanged, this, [this](int idx) {
-    if (idx == 0) { deflection_->setValue(0.01); angular_deg_->setValue(15.0); }
-    else if (idx == 1) { deflection_->setValue(0.05); angular_deg_->setValue(25.0); }
-    else if (idx == 2) { deflection_->setValue(0.002); angular_deg_->setValue(8.0); }
+    if (idx <= 2) {
+      const auto p = facet_preset_values(idx);
+      deflection_->setValue(p.deflection);
+      angular_deg_->setValue(p.angular_deg);
+    }
   });
   auto* btn_fac = new QPushButton("Run Facet", fac_card);
   connect(btn_fac, &QPushButton::clicked, this, &MainWindow::on_facet);
@@ -235,16 +281,13 @@ void MainWindow::setup_docks() {
   fac_form->addRow("Max size:", max_mesh_size_);
   fac_card->body_layout()->addLayout(fac_form);
 
-  local_mesh_panel_ = new LocalMeshPanel(fac_card);
-  connect(local_mesh_panel_, &LocalMeshPanel::override_set_requested, this,
-          [this](bool is_surface, std::uint32_t id, double mn, double mx) {
-            const QString kind = is_surface ? "surf" : "vol";
-            execute_command(
-                QString("meshsize %1 %2 %3 %4").arg(kind).arg(id).arg(mn).arg(mx), false);
-          });
-  connect(local_mesh_panel_, &LocalMeshPanel::override_clear_requested, this,
+  local_override_lbl_ = new QLabel("0 active override(s) — edit in Inspector", fac_card);
+  local_override_lbl_->setProperty("role", "muted");
+  auto* btn_clr_loc = new QPushButton("Clear Local Overrides", fac_card);
+  connect(btn_clr_loc, &QPushButton::clicked, this,
           [this] { execute_command("meshsize clear", false); });
-  fac_card->body_layout()->addWidget(local_mesh_panel_);
+  fac_card->body_layout()->addWidget(local_override_lbl_);
+  fac_card->body_layout()->addWidget(btn_clr_loc);
   fac_card->body_layout()->addWidget(btn_fac);
   lay->addWidget(fac_card);
 
@@ -277,12 +320,14 @@ void MainWindow::setup_docks() {
   lay->addStretch();
   scroll->setWidget(panel);
 
-  props_panel_ = new PropertiesPanel(pipe_dock);
+  props_panel_ = new PropertiesPanel(pipe_dock_);
   connect(props_panel_, &PropertiesPanel::material_assign_requested, this,
           [this](const std::vector<std::uint32_t>& ids, const QString& mat) {
+            if (worker_) return;
             project_.assign_material(ids, mat.toStdString(), true);
+            refresh_snapshot();
             refresh_volume_tree();
-            refresh_viewport();
+            refresh_viewport_colors();
             std::set<std::uint32_t> s(ids.begin(), ids.end());
             sync_selection_to_tree(s);
             update_properties_panel(s);
@@ -290,48 +335,82 @@ void MainWindow::setup_docks() {
           });
   connect(props_panel_, &PropertiesPanel::local_mesh_size_requested, this,
           [this](const std::vector<std::uint32_t>& ids, double mn, double mx) {
+            if (worker_) return;
             for (std::uint32_t vid : ids) {
               project_.set_volume_mesh_size(vid, mn, mx);
               command_dock_->echo_command(
                   QString("meshsize vol %1 %2 %3").arg(vid).arg(mn).arg(mx));
             }
-            if (local_mesh_panel_) {
-              local_mesh_panel_->refresh(project_.volume_mesh_sizes(),
-                                         project_.surface_mesh_sizes());
-            }
+            refresh_snapshot();
             command_dock_->log_info(
                 QString("Set local mesh size (min=%1, max=%2) on %3 volume(s).")
                     .arg(mn).arg(mx).arg(ids.size()));
           });
+  connect(props_panel_, &PropertiesPanel::surface_mesh_size_requested, this,
+          [this](std::uint32_t sid, double mn, double mx) {
+            execute_command(
+                QString("meshsize surf %1 %2 %3").arg(sid).arg(mn).arg(mx), false);
+          });
 
-  auto* right_split = new QSplitter(Qt::Vertical, pipe_dock);
+  auto* right_split = new QSplitter(Qt::Vertical, pipe_dock_);
   right_split->addWidget(scroll);
   right_split->addWidget(props_panel_);
-  right_split->setStretchFactor(0, 3);
+  right_split->setStretchFactor(0, 1);
   right_split->setStretchFactor(1, 1);
-  pipe_dock->setWidget(right_split);
-  addDockWidget(Qt::RightDockWidgetArea, pipe_dock);
+  pipe_dock_->setWidget(right_split);
+  addDockWidget(Qt::RightDockWidgetArea, pipe_dock_);
 
   // Bottom Dock: Command Line, Diagnostics & Report
-  auto* cmd_dock = new QDockWidget("COMMAND LINE & DIAGNOSTICS", this);
-  cmd_dock->setObjectName("CommandLineDock");
-  command_dock_ = new CommandDockWidget(cmd_dock);
+  cmd_dock_ = new QDockWidget("COMMAND LINE & DIAGNOSTICS", this);
+  cmd_dock_->setObjectName("CommandLineDock");
+  command_dock_ = new CommandDockWidget(cmd_dock_);
   connect(command_dock_, &CommandDockWidget::command_requested, this,
           [this](const QString& cmd) { execute_command(cmd, true); });
   connect(command_dock_, &CommandDockWidget::script_requested, this,
           &MainWindow::enqueue_commands);
+  connect(command_dock_, &CommandDockWidget::error_logged, this, [this] {
+    if (cmd_dock_) cmd_dock_->show();
+  });
   connect(command_dock_, &CommandDockWidget::diagnostic_activated, this,
-          [this](std::uint32_t entity_id, Vec3 location) {
+          [this](std::uint32_t, Vec3 location) {
+            // GUI-0.7: fly to issue location without blindly selecting a volume ID
             viewport_->focus_point(location);
-            if (entity_id != 0) {
-              std::set<std::uint32_t> sel{entity_id};
-              viewport_->set_selected_volumes(sel);
-              sync_selection_to_tree(sel);
-              update_properties_panel(sel);
-            }
           });
-  cmd_dock->setWidget(command_dock_);
-  addDockWidget(Qt::BottomDockWidgetArea, cmd_dock);
+  cmd_dock_->setWidget(command_dock_);
+  addDockWidget(Qt::BottomDockWidgetArea, cmd_dock_);
+}
+
+void MainWindow::refresh_volume_tree() {
+  const auto& hidden = viewport_->hidden_volumes();
+  volume_tree_->blockSignals(true);
+  volume_tree_->clear();
+  for (const auto& v : snapshot_.volumes) {
+    auto* item = new QTreeWidgetItem(volume_tree_);
+    item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+    item->setCheckState(0, hidden.count(v.id) ? Qt::Unchecked : Qt::Checked);
+    item->setData(0, Qt::UserRole, 0);
+    item->setData(0, Qt::UserRole + 1, v.id);
+    item->setText(0, QString::number(v.id));
+    item->setText(1, QString::fromStdString(v.name));
+    item->setText(2, QString::fromStdString(v.material));
+    item->setText(3, QString::number(v.volume, 'g', 5));
+
+    for (const auto& s : snapshot_.surfaces) {
+      if (s.fwd_vol != v.id && s.rev_vol != v.id) continue;
+      auto* s_item = new QTreeWidgetItem(item);
+      s_item->setData(0, Qt::UserRole, 1);
+      s_item->setData(0, Qt::UserRole + 1, s.id);
+      const bool shared = (s.fwd_vol != 0 && s.rev_vol != 0);
+      s_item->setText(0, QString("S%1").arg(s.id));
+      s_item->setText(1, shared ? QString("Surface #%1 (shared)").arg(s.id)
+                                : QString("Surface #%1").arg(s.id));
+      s_item->setText(2, QString::fromStdString(s.bc));
+      s_item->setText(3, QString::number(s.area, 'g', 4));
+    }
+  }
+  volume_tree_->blockSignals(false);
+  apply_tree_filter();
+  if (materials_panel_) materials_panel_->refresh(snapshot_.volumes);
 }
 
 void MainWindow::sync_selection_to_tree(const std::set<std::uint32_t>& selected) {
@@ -357,72 +436,44 @@ void MainWindow::sync_visibility_to_tree(const std::set<std::uint32_t>& hidden) 
 void MainWindow::update_properties_panel(const std::set<std::uint32_t>& selected) {
   if (!props_panel_) return;
   std::vector<api::VolumeSummary> vols;
-  for (const auto& v : project_.volumes()) {
+  for (const auto& v : snapshot_.volumes) {
     if (selected.count(v.id) != 0) vols.push_back(v);
   }
   std::size_t adj_surfs = 0;
-  for (const auto& s : project_.surfaces()) {
+  for (const auto& s : snapshot_.surfaces) {
     if (selected.count(s.fwd_vol) != 0 || selected.count(s.rev_vol) != 0) ++adj_surfs;
   }
-  props_panel_->set_selection(vols, adj_surfs, project_.volume_mesh_sizes());
+  props_panel_->set_selection(vols, adj_surfs, snapshot_.vol_mesh_sizes);
 }
 
-void MainWindow::on_save_recipe() {
-  const QString path = QFileDialog::getSaveFileName(
-      this, "Save Pipeline Recipe", "recipe.yaml", "YAML Recipe (*.yaml *.yml)");
-  if (path.isEmpty()) return;
-  QFile f(path);
-  if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    command_dock_->log_error("Cannot write recipe file: " + path);
+void MainWindow::update_surface_properties(std::uint32_t surface_id) {
+  if (!props_panel_) return;
+  if (surface_id == 0) {
+    props_panel_->set_selection({}, 0);
     return;
   }
-  QTextStream out(&f);
-  out << "units: cm\n";
-  out << "input: " << (last_import_path_.isEmpty() ? "model.step" : last_import_path_) << "\n";
-  out << "heal:\n  enabled: true\n  tolerance: " << heal_tol_->value() << "\n";
-  out << "imprint:\n  enabled: true\n  fuzzy: " << imprint_fuzzy_->value() << "\n";
-  out << "  overlaps: " << overlap_policy_->currentText() << "\n";
-  out << "graveyard:\n  enabled: " << (graveyard_cb_->isChecked() ? "true" : "false")
-      << "\n  margin: 0.20\n  thickness: 5.0\n";
-  out << "facet:\n  deflection: " << deflection_->value()
-      << "\n  angular_deg: " << angular_deg_->value() << "\n";
-  out << "verify:\n  ray_samples: " << ray_samples_->value() << "\n";
-  out << "output:\n  h5m: model.h5m\n";
-  command_dock_->log_info("Saved recipe: " + path);
-}
-
-void MainWindow::on_export_python() {
-  const QString path = QFileDialog::getSaveFileName(
-      this, "Export Python Script", "convert_dagmc.py", "Python Script (*.py)");
-  if (path.isEmpty()) return;
-  QFile f(path);
-  if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    command_dock_->log_error("Cannot write Python script: " + path);
-    return;
-  }
-  QTextStream out(&f);
-  out << "#!/usr/bin/env python3\nimport cad2dagmc\n\n";
-  out << "proj = cad2dagmc.Project(units=\"cm\")\n";
-  out << "proj.import_cad(\""
-      << (last_import_path_.isEmpty() ? "model.step" : last_import_path_) << "\")\n";
-  out << "proj.heal(tolerance=" << heal_tol_->value() << ")\n";
-  out << "proj.imprint(fuzzy=" << imprint_fuzzy_->value()
-      << ", overlaps=\"" << overlap_policy_->currentText() << "\")\n";
-  for (const auto& v : project_.volumes()) {
-    if (!v.material.empty()) {
-      out << "proj.assign_material([" << v.id << "], \""
-          << QString::fromStdString(v.material) << "\")\n";
+  for (const auto& s : snapshot_.surfaces) {
+    if (s.id == surface_id) {
+      props_panel_->set_surface_selection(s, snapshot_.surf_mesh_sizes);
+      return;
     }
   }
-  if (graveyard_cb_->isChecked()) {
-    out << "proj.enable_graveyard(margin_fraction=0.20, thickness=5.0)\n";
+}
+
+void MainWindow::apply_tree_filter() {
+  const QString q = tree_filter_ ? tree_filter_->text() : QString();
+  const auto& hidden = viewport_->hidden_volumes();
+  for (int i = 0; i < volume_tree_->topLevelItemCount(); ++i) {
+    auto* item = volume_tree_->topLevelItem(i);
+    const std::uint32_t vid = item->data(0, Qt::UserRole + 1).toUInt();
+    const bool text_ok = q.isEmpty() ||
+                         item->text(1).contains(q, Qt::CaseInsensitive) ||
+                         item->text(2).contains(q, Qt::CaseInsensitive);
+    bool mode_ok = true;
+    if (tree_filter_mode_ == 1) mode_ok = item->text(2).trimmed().isEmpty();
+    else if (tree_filter_mode_ == 2) mode_ok = (hidden.count(vid) != 0);
+    item->setHidden(!(text_ok && mode_ok));
   }
-  out << "proj.facet(deflection=" << deflection_->value()
-      << ", angular_deg=" << angular_deg_->value() << ")\n";
-  out << "report = proj.verify(ray_samples=" << ray_samples_->value() << ")\n";
-  out << "print(report.text_report)\n";
-  out << "proj.export_dagmc(\"model.h5m\")\n";
-  command_dock_->log_info("Exported Python script: " + path);
 }
 
 }  // namespace cad2dagmc::gui

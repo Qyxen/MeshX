@@ -10,8 +10,16 @@
 #include <QTextStream>
 #include <QVBoxLayout>
 
+#include <QStyle>
+
 namespace cad2dagmc::gui {
 namespace {
+
+void set_label_role(QLabel* lbl, const char* role) {
+  lbl->setProperty("role", role);
+  lbl->style()->unpolish(lbl);
+  lbl->style()->polish(lbl);
+}
 
 QLabel* make_kpi_card(const QString& title, QWidget* parent, QHBoxLayout* row) {
   auto* card = new QFrame(parent);
@@ -21,9 +29,9 @@ QLabel* make_kpi_card(const QString& title, QWidget* parent, QHBoxLayout* row) {
   lay->setSpacing(1);
 
   auto* lbl_title = new QLabel(title, card);
-  lbl_title->setStyleSheet("font-size: 10px; color: #5E6B7E;");
+  lbl_title->setProperty("role", "kpi-title");
   auto* lbl_val = new QLabel("—", card);
-  lbl_val->setStyleSheet("font-size: 13px; font-weight: 700;");
+  lbl_val->setProperty("role", "kpi-val");
   lay->addWidget(lbl_title);
   lay->addWidget(lbl_val);
   row->addWidget(card);
@@ -47,11 +55,13 @@ DiagnosticsPanel::DiagnosticsPanel(QWidget* parent) : QWidget(parent) {
   table_->setSelectionBehavior(QAbstractItemView::SelectRows);
   table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
-  connect(table_, &QTableWidget::cellClicked, this, [this](int row, int) {
+  auto activate_row = [this](int row, int) {
     if (row >= 0 && row < static_cast<int>(issues_.size())) {
       emit issue_activated(issues_[row].entity_id, issues_[row].location);
     }
-  });
+  };
+  connect(table_, &QTableWidget::cellClicked, this, activate_row);
+  connect(table_, &QTableWidget::cellActivated, this, activate_row);
   lay->addWidget(table_);
 }
 
@@ -121,16 +131,12 @@ ReportPanel::ReportPanel(QWidget* parent) : QWidget(parent) {
 
 void ReportPanel::set_report(const api::VerifySummary& s) {
   kpi_watertight_->setText(s.watertight ? "YES" : "NO");
-  kpi_watertight_->setStyleSheet(
-      s.watertight ? "font-size: 13px; font-weight: 700; color: #059669;"
-                   : "font-size: 13px; font-weight: 700; color: #DC2626;");
+  set_label_role(kpi_watertight_, s.watertight ? "pass" : "error");
   kpi_vols_->setText(QString::number(s.total_volumes));
   kpi_surfs_->setText(QString::number(s.total_surfaces));
   kpi_tris_->setText(QString::number(s.total_triangles));
   kpi_open_->setText(QString::number(s.total_open_edges));
-  kpi_open_->setStyleSheet(
-      s.total_open_edges == 0 ? "font-size: 13px; font-weight: 700; color: #059669;"
-                              : "font-size: 13px; font-weight: 700; color: #DC2626;");
+  set_label_role(kpi_open_, s.total_open_edges == 0 ? "pass" : "error");
   kpi_leaks_->setText(QString::number(s.total_ray_leaks));
   kpi_overlaps_->setText(QString::number(s.total_faceted_overlaps));
   report_text_->setPlainText(QString::fromStdString(s.text_report));

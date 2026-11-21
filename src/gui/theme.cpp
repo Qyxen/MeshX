@@ -16,9 +16,12 @@ QString build_stylesheet(ThemeMode mode) {
   const QString border    = light ? "#D4DCE7" : "#2E3543";
   const QString text      = light ? "#0F172A" : "#E6EAF2";
   const QString muted     = light ? "#64748B" : "#94A3B8";
-  const QString accent    = light ? "#2563EB" : "#3B82F6";
-  const QString acc_hov   = light ? "#1D4ED8" : "#2563EB";
+  const QString accent    = light ? "#2563EB" : "#60A5FA";
+  const QString acc_hov   = light ? "#1D4ED8" : "#3B82F6";
   const QString alt_row   = light ? "#F8FAFC" : "#222732";
+  const QString pass_col  = light ? "#059669" : "#34D399";
+  const QString warn_col  = light ? "#B45309" : "#FBBF24";
+  const QString err_col   = light ? "#DC2626" : "#F87171";
 
   return QString(R"(
     QMainWindow {
@@ -34,6 +37,15 @@ QString build_stylesheet(ThemeMode mode) {
       background: transparent;
       color: %6;
     }
+    QLabel[role="muted"] { color: %7; font-size: 11px; }
+    QLabel[role="accent"] { color: %8; font-weight: 600; }
+    QLabel[role="mono"] { color: %7; font-family: monospace; font-size: 12px; }
+    QLabel[role="group"] { color: %7; font-size: 10px; font-weight: 600; }
+    QLabel[role="kpi-title"] { color: %7; font-size: 10px; }
+    QLabel[role="kpi-val"] { color: %6; font-size: 13px; font-weight: 700; }
+    QLabel[role="pass"] { color: %11; font-weight: 700; }
+    QLabel[role="warn"] { color: %12; font-weight: 600; }
+    QLabel[role="error"] { color: %13; font-weight: 700; }
     QCheckBox {
       background: transparent;
       spacing: 6px;
@@ -135,6 +147,16 @@ QString build_stylesheet(ThemeMode mode) {
       font-weight: 700;
       font-size: 11px;
       letter-spacing: 0.5px;
+    }
+    QFrame#RibbonGroup {
+      background-color: transparent;
+      border-right: 1px solid %5;
+      padding-right: 4px;
+    }
+    QTabWidget#RibbonTabs::pane {
+      border: none;
+      border-bottom: 1px solid %5;
+      background-color: %2;
     }
     QFrame#StepCard {
       background-color: %2;
@@ -317,7 +339,8 @@ QString build_stylesheet(ThemeMode mode) {
       border-radius: 4px;
     }
   )")
-      .arg(bg_base, bg_surf, bg_elev, bg_hover, border, text, muted, accent, acc_hov, alt_row);
+      .arg(bg_base, bg_surf, bg_elev, bg_hover, border, text, muted, accent, acc_hov, alt_row)
+      .arg(pass_col, warn_col, err_col);
 }
 
 }  // namespace cad2dagmc::gui

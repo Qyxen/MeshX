@@ -47,7 +47,8 @@ ViewportVertexBuffers build_scene_buffers(
     const std::map<std::uint32_t, std::string>& surf_bcs,
     const std::set<std::uint32_t>& selected_volumes = {},
     const std::set<std::uint32_t>& hidden_volumes = {},
-    std::uint32_t hovered_volume = 0);
+    std::uint32_t hovered_volume = 0,
+    std::uint32_t selected_surface = 0);
 
 // Builds a subtle ground reference grid centered under the model bounding box.
 std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme);

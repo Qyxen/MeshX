@@ -56,6 +56,7 @@ class CommandDockWidget : public QWidget {
   void command_requested(const QString& command);
   void script_requested(const QStringList& commands);
   void diagnostic_activated(std::uint32_t entity_id, Vec3 location);
+  void error_logged();
 
  private:
   QTabWidget* tabs_ = nullptr;

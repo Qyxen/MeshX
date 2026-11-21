@@ -14,6 +14,84 @@
 
 namespace cad2dagmc::gui {
 
+void ViewportWidget::set_selected_volumes(const std::set<std::uint32_t>& vols) {
+  if (selected_volumes_ == vols && selected_surface_ == 0) return;
+  selected_volumes_ = vols;
+  selected_surface_ = 0;
+  rebuild_mesh_vertices();
+  update();
+}
+
+void ViewportWidget::set_selected_surface(std::uint32_t surf_id) {
+  if (selected_surface_ == surf_id) return;
+  selected_surface_ = surf_id;
+  selected_volumes_.clear();
+  rebuild_mesh_vertices();
+  update();
+}
+
+void ViewportWidget::set_pick_mode(PickMode mode) {
+  pick_mode_ = mode;
+  setCursor(mode == PickMode::Measure ? Qt::CrossCursor : Qt::ArrowCursor);
+}
+
+void ViewportWidget::clear_measurement() {
+  measure_stage_ = 0;
+  update();
+}
+
+void ViewportWidget::set_hidden_volumes(const std::set<std::uint32_t>& vols) {
+  if (hidden_volumes_ == vols) return;
+  hidden_volumes_ = vols;
+  rebuild_mesh_vertices();
+  update();
+}
+
+void ViewportWidget::hide_selected() {
+  if (selected_volumes_.empty()) return;
+  for (std::uint32_t id : selected_volumes_) hidden_volumes_.insert(id);
+  selected_volumes_.clear();
+  rebuild_mesh_vertices();
+  update();
+  emit visibility_changed(hidden_volumes_);
+  emit selection_changed(selected_volumes_);
+}
+
+void ViewportWidget::isolate_selected() {
+  if (selected_volumes_.empty()) return;
+  hidden_volumes_.clear();
+  for (const auto& [vid, _] : vol_materials_) {
+    if (selected_volumes_.count(vid) == 0) hidden_volumes_.insert(vid);
+  }
+  rebuild_mesh_vertices();
+  update();
+  emit visibility_changed(hidden_volumes_);
+}
+
+void ViewportWidget::show_all_volumes() {
+  if (hidden_volumes_.empty()) return;
+  hidden_volumes_.clear();
+  rebuild_mesh_vertices();
+  update();
+  emit visibility_changed(hidden_volumes_);
+}
+
+void ViewportWidget::zoom_to_selection() {
+  if (selected_volumes_.empty()) { fit_view(); return; }
+  BBox box;
+  for (std::size_t i = 0; i < cached_mesh_.triangles.size(); ++i) {
+    const std::uint32_t vid =
+        (i < cached_mesh_.tri_volume_ids.size()) ? cached_mesh_.tri_volume_ids[i] : 0;
+    if (selected_volumes_.count(vid) == 0) continue;
+    const auto& t = cached_mesh_.triangles[i];
+    box.expand(cached_mesh_.nodes[t[0]]);
+    box.expand(cached_mesh_.nodes[t[1]]);
+    box.expand(cached_mesh_.nodes[t[2]]);
+  }
+  camera_.fit_bbox(box.empty() ? mesh_bbox_ : box);
+  update();
+}
+
 std::array<double, 4> ViewportWidget::active_clip_plane() const {
   if (clip_axis_ == ClipAxis::X) {
     return {-1.0, 0.0, 0.0, mesh_bbox_.lo.x + clip_pos_ * (mesh_bbox_.hi.x - mesh_bbox_.lo.x)};
@@ -88,7 +166,7 @@ void ViewportWidget::show_context_menu(const QPoint& global_pos) {
 
 void ViewportWidget::mousePressEvent(QMouseEvent* event) {
   if (event->button() == Qt::LeftButton) {
-    if (auto hit = hit_test_view_cube(event->pos(), size())) {
+    if (auto hit = hit_test_view_cube(event->pos(), size(), camera_.view_matrix())) {
       set_standard_view(hit->yaw_deg, hit->pitch_deg);
       return;
     }
@@ -111,6 +189,7 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
     update();
   } else if (cached_mesh_.triangles.size() <= 40000) {
     const auto hit = pick_at(event->pos());
+    emit cursor_world_moved(hit.hit, hit.hit_point);
     const std::uint32_t next_hover = hit.hit ? hit.volume_id : 0;
     if (next_hover != hovered_volume_) {
       hovered_volume_ = next_hover;
@@ -124,7 +203,29 @@ void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
   if (mouse_dragged_) return;
   if (event->button() == Qt::LeftButton) {
     const auto hit = pick_at(event->pos());
+    if (pick_mode_ == PickMode::Measure) {
+      if (hit.hit) {
+        if (measure_stage_ == 0 || measure_stage_ == 2) {
+          measure_p1_ = hit.hit_point;
+          measure_stage_ = 1;
+        } else {
+          measure_p2_ = hit.hit_point;
+          measure_stage_ = 2;
+        }
+        update();
+      }
+      return;
+    }
+    if (pick_mode_ == PickMode::Surface) {
+      selected_surface_ = hit.hit ? hit.surface_id : 0;
+      selected_volumes_.clear();
+      rebuild_mesh_vertices();
+      update();
+      emit surface_selected(selected_surface_);
+      return;
+    }
     const bool multi = (event->modifiers() & Qt::ControlModifier) != 0;
+    selected_surface_ = 0;
     if (hit.hit) {
       if (multi) {
         if (selected_volumes_.count(hit.volume_id)) selected_volumes_.erase(hit.volume_id);

@@ -14,44 +14,27 @@ QStringList split_command_tokens(const QString& line) {
   QString cur;
   QChar quote;
   bool in_token = false;
-
   for (int i = 0; i < line.size(); ++i) {
     const QChar ch = line[i];
     if (!quote.isNull()) {
-      if (ch == quote) {
-        quote = QChar();
-      } else {
-        cur.append(ch);
-      }
+      if (ch == quote) quote = QChar();
+      else cur.append(ch);
       continue;
     }
-    if (ch == '"' || ch == '\'') {
-      quote = ch;
-      in_token = true;
-      continue;
-    }
+    if (ch == '"' || ch == '\'') { quote = ch; in_token = true; continue; }
     if (ch.isSpace()) {
-      if (in_token) {
-        tokens.append(cur);
-        cur.clear();
-        in_token = false;
-      }
+      if (in_token) { tokens.append(cur); cur.clear(); in_token = false; }
       continue;
     }
     cur.append(ch);
     in_token = true;
   }
-  if (in_token) {
-    tokens.append(cur);
-  }
+  if (in_token) tokens.append(cur);
   return tokens;
 }
 
 QString quote_command_arg(const QString& arg) {
-  if (arg.isEmpty() || arg.contains(' ') || arg.contains('\t')) {
-    return "\"" + arg + "\"";
-  }
-  return arg;
+  return (arg.isEmpty() || arg.contains(' ') || arg.contains('\t')) ? ("\"" + arg + "\"") : arg;
 }
 
 QString command_help_text() {
@@ -87,6 +70,23 @@ QString command_help_text() {
       "  help                               Show this command reference");
 }
 
+QStringList known_command_names() {
+  return {
+      "import", "heal", "imprint", "material", "bc", "graveyard", "meshsize",
+      "facet", "verify", "export", "run_all", "volumes", "surfaces",
+      "fit", "wireframe", "xray", "view", "colorby", "clip", "grid", "ortho",
+      "select", "hide", "isolate", "show", "theme", "clear", "help",
+  };
+}
+
+bool is_mutating_command(const QString& cmd_name) {
+  static const QStringList kMut = {
+      "import", "heal", "imprint", "material", "bc", "graveyard",
+      "meshsize", "facet", "verify", "export", "run_all",
+  };
+  return kMut.contains(cmd_name.toLower());
+}
+
 void MainWindow::execute_command(const QString& raw, bool from_console) {
   const QString trimmed = raw.trimmed();
   if (trimmed.isEmpty() || trimmed.startsWith('#')) return;
@@ -94,6 +94,12 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   const QStringList toks = split_command_tokens(trimmed);
   if (toks.isEmpty()) return;
   const QString cmd = toks[0].toLower();
+
+  if (worker_ && is_mutating_command(cmd)) {
+    command_dock_->log_error(
+        "Busy: wait for the current operation to finish before running '" + cmd + "'.");
+    return;
+  }
 
   auto finish_sync = [&](bool ok, const QString& info = QString()) {
     if (!info.isEmpty()) {
@@ -237,7 +243,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     return;
   }
   if (cmd == "volumes") {
-    const auto vols = project_.volumes();
+    const auto& vols = snapshot_.volumes;
     QString out = QString("Volumes (%1):").arg(vols.size());
     for (const auto& v : vols) {
       out += QString("\n  #%1  %2  mat=%3  vol=%4")
@@ -250,7 +256,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     return;
   }
   if (cmd == "surfaces") {
-    const auto surfs = project_.surfaces();
+    const auto& surfs = snapshot_.surfaces;
     int with_bc = 0;
     for (const auto& s : surfs) {
       if (!s.bc.empty()) ++with_bc;
@@ -264,16 +270,18 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     if (toks.size() >= 4 && toks[1].toLower() == "id") {
       const std::uint32_t vid = toks[2].toUInt();
       const std::size_t n = project_.assign_material({vid}, toks[3].toStdString(), true);
+      refresh_snapshot();
       refresh_volume_tree();
-      refresh_viewport();
+      refresh_viewport_colors();
       finish_sync(n > 0, QString("Assigned '%1' to volume #%2.").arg(toks[3]).arg(vid));
       return;
     }
     if (toks.size() >= 3) {
       const std::size_t n = project_.assign_material_by_glob(
           toks[1].toStdString(), toks[2].toStdString(), true);
+      refresh_snapshot();
       refresh_volume_tree();
-      refresh_viewport();
+      refresh_viewport_colors();
       finish_sync(true, QString("Assigned '%1' to %2 volume(s).").arg(toks[2]).arg(n));
       return;
     }
@@ -285,7 +293,8 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       const Vec3 pt{toks[2].toDouble(), toks[3].toDouble(), toks[4].toDouble()};
       const Vec3 nm{toks[5].toDouble(), toks[6].toDouble(), toks[7].toDouble()};
       const std::size_t n = project_.assign_bc_by_plane(pt, nm, toks[8].toStdString());
-      refresh_viewport();
+      refresh_snapshot();
+      refresh_viewport_colors();
       finish_sync(true, QString("Assigned BC '%1' to %2 surface(s).").arg(toks[8]).arg(n));
       return;
     }
@@ -293,13 +302,18 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     return;
   }
   if (cmd == "graveyard") {
-    const double margin = (toks.size() >= 2) ? toks[1].toDouble() : 0.20;
-    const double thick = (toks.size() >= 3) ? toks[2].toDouble() : 5.0;
-    project_.enable_graveyard(margin, 0.0, thick);
+    graveyard_margin_ = (toks.size() >= 2) ? toks[1].toDouble() : graveyard_margin_;
+    graveyard_thickness_ = (toks.size() >= 3) ? toks[2].toDouble() : graveyard_thickness_;
+    project_.enable_graveyard(graveyard_margin_, 0.0, graveyard_thickness_);
+    graveyard_cb_->blockSignals(true);
     graveyard_cb_->setChecked(true);
+    graveyard_cb_->blockSignals(false);
+    if (graveyard_margin_sb_) graveyard_margin_sb_->setValue(graveyard_margin_);
+    if (graveyard_thick_sb_) graveyard_thick_sb_->setValue(graveyard_thickness_);
+    viewport_->set_graveyard_preview(true, graveyard_margin_, graveyard_thickness_);
     finish_sync(true, QString("Graveyard enabled (margin=%1, thickness=%2).")
-                          .arg(margin)
-                          .arg(thick));
+                          .arg(graveyard_margin_)
+                          .arg(graveyard_thickness_));
     return;
   }
   if (cmd == "import") {
@@ -345,18 +359,16 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
           }
           refresh_volume_tree();
           command_dock_->log_info(QString("Imprint & merge complete (%1 surfaces).")
-                                      .arg(project_.surfaces().size()));
+                                      .arg(snapshot_.surfaces.size()));
           if (!from_console) command_dock_->echo_command(trimmed, true);
-        });
+        },
+        /*cancellable=*/true, /*determinate=*/true);
     return;
   }
   if (cmd == "meshsize") {
     if (toks.size() >= 2 && toks[1].toLower() == "clear") {
       project_.clear_mesh_size_overrides();
-      if (local_mesh_panel_) {
-        local_mesh_panel_->refresh(project_.volume_mesh_sizes(),
-                                   project_.surface_mesh_sizes());
-      }
+      refresh_snapshot();
       finish_sync(true, "Cleared all local mesh size overrides.");
       return;
     }
@@ -366,10 +378,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       const double mx = toks[4].toDouble();
       if (toks[1].toLower() == "vol") project_.set_volume_mesh_size(id, mn, mx);
       else project_.set_surface_mesh_size(id, mn, mx);
-      if (local_mesh_panel_) {
-        local_mesh_panel_->refresh(project_.volume_mesh_sizes(),
-                                   project_.surface_mesh_sizes());
-      }
+      refresh_snapshot();
       finish_sync(true, QString("Set local mesh size on %1 #%2 (min=%3, max=%4).")
                             .arg(toks[1]).arg(id).arg(mn).arg(mx));
       return;
@@ -405,11 +414,12 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
             if (!from_console) command_dock_->echo_command(trimmed, false);
             return;
           }
-          refresh_viewport();
+          refresh_viewport(/*fit_camera=*/false);
           command_dock_->log_info(QString("Faceting complete (%1 triangles).")
                                       .arg(project_.mesh_buffer().triangles.size()));
           if (!from_console) command_dock_->echo_command(trimmed, true);
-        });
+        },
+        /*cancellable=*/true, /*determinate=*/true);
     return;
   }
   if (cmd == "verify") {
@@ -434,11 +444,13 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
             if (!from_console) command_dock_->echo_command(trimmed, false);
             return;
           }
-          refresh_viewport();
+          refresh_viewport(/*fit_camera=*/false);
           command_dock_->set_verify_summary(*summary_holder);
           command_dock_->log_info(QString::fromStdString(summary_holder->text_report));
+          if (cmd_dock_) cmd_dock_->show();
           if (!from_console) command_dock_->echo_command(trimmed, true);
-        });
+        },
+        /*cancellable=*/false, /*determinate=*/false);
     return;
   }
   if (cmd == "export") {
@@ -461,7 +473,8 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
           command_dock_->log_info("Exported DAGMC file: " + path);
           statusBar()->showMessage("Exported " + path, 4000);
           if (!from_console) command_dock_->echo_command(trimmed, true);
-        });
+        },
+        /*cancellable=*/false, /*determinate=*/false);
     return;
   }
   if (cmd == "run_all") {

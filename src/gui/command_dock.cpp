@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/gui/command_dock.hpp"
+#include "cad2dagmc/gui/command_exec.hpp"
 
 #include <QFileDialog>
 #include <QFontDatabase>
@@ -150,11 +151,7 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   cmd_lay->setContentsMargins(0, 0, 0, 0);
   cmd_lay->setSpacing(2);
   repl_ = new CommandReplEdit(cmd_page);
-  repl_->set_completions({
-      "import", "heal", "imprint", "material", "bc", "graveyard",
-      "facet", "verify", "export", "volumes", "surfaces", "fit",
-      "wireframe", "xray", "theme", "help", "clear",
-  });
+  repl_->set_completions(known_command_names());
   connect(repl_, &CommandReplEdit::command_submitted, this,
           &CommandDockWidget::command_requested);
 
@@ -162,7 +159,7 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
       "  Hint: type a command directly at cad2dagmc> "
       "(Tab=complete, Up/Down=history, Ctrl+L=clear, 'help' for commands)",
       cmd_page);
-  hint->setStyleSheet("font-size: 11px; opacity: 0.7; padding: 2px;");
+  hint->setProperty("role", "muted");
   cmd_lay->addWidget(repl_, 1);
   cmd_lay->addWidget(hint);
   tabs_->addTab(cmd_page, "Command");
@@ -268,6 +265,7 @@ void CommandDockWidget::log_info(const QString& text) {
 void CommandDockWidget::log_error(const QString& text) {
   repl_->append_output("ERROR: " + text);
   error_view_->appendPlainText(text);
+  emit error_logged();
 }
 
 void CommandDockWidget::echo_command(const QString& cmd, bool ok) {

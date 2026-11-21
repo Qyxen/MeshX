@@ -170,7 +170,8 @@ ViewportVertexBuffers build_scene_buffers(
     const std::map<std::uint32_t, std::string>& surf_bcs,
     const std::set<std::uint32_t>& selected_volumes,
     const std::set<std::uint32_t>& hidden_volumes,
-    std::uint32_t hovered_volume) {
+    std::uint32_t hovered_volume,
+    std::uint32_t selected_surface) {
   ViewportVertexBuffers out;
   out.triangles.reserve(mesh.triangles.size() * 27);
   const bool has_open = !mesh.open_edges.empty();
@@ -191,7 +192,9 @@ ViewportVertexBuffers build_scene_buffers(
     const std::uint32_t sid =
         (i < mesh.tri_surface_ids.size()) ? mesh.tri_surface_ids[i] : 0;
     Rgb col = resolve_color(color_by, vid, sid, has_open, vol_materials, surf_bcs);
-    if (selected_volumes.count(vid) != 0) {
+    if (selected_surface != 0 && sid == selected_surface) {
+      col = mix_rgb(col, Rgb{0.05f, 0.85f, 0.95f}, 0.65f);
+    } else if (selected_volumes.count(vid) != 0) {
       col = mix_rgb(col, Rgb{0.98f, 0.78f, 0.18f}, 0.52f);
     } else if (hovered_volume != 0 && vid == hovered_volume) {
       col = mix_rgb(col, Rgb{1.0f, 1.0f, 1.0f}, 0.25f);

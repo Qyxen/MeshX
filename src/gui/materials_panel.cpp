@@ -5,7 +5,9 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QMessageBox>
 #include <QPixmap>
+#include <QStyle>
 #include <QVBoxLayout>
 
 #include <array>
@@ -66,21 +68,39 @@ MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {
   connect(mat_name_edit_, &QLineEdit::textChanged, this,
           &MaterialsPanel::update_name_validation);
 
-  glob_edit_ = new QLineEdit("*", assign_box);
+  glob_edit_ = new QLineEdit(assign_box);
+  glob_edit_->setPlaceholderText("e.g. fuel_*");
   auto* btn_row = new QHBoxLayout();
   auto* btn_sel = new QPushButton("To Selected", assign_box);
   auto* btn_glob = new QPushButton("By Glob", assign_box);
+  btn_glob->setEnabled(false);
   btn_row->addWidget(btn_sel);
   btn_row->addWidget(btn_glob);
+
+  auto update_glob_btn = [this, btn_glob] {
+    const QString m = mat_name_edit_->text().trimmed();
+    const QString g = glob_edit_->text().trimmed();
+    const bool ok = !m.isEmpty() && m.toUtf8().size() <= 27 && !g.isEmpty();
+    btn_glob->setEnabled(ok);
+  };
+  connect(glob_edit_, &QLineEdit::textChanged, this, update_glob_btn);
+  connect(mat_name_edit_, &QLineEdit::textChanged, this, update_glob_btn);
 
   auto* btn_auto = new QPushButton("Auto-Assign from CAD Names", assign_box);
   connect(btn_sel, &QPushButton::clicked, this, [this] {
     const QString m = mat_name_edit_->text().trimmed();
-    if (!m.isEmpty()) emit material_selected_volumes_requested(m);
+    if (!m.isEmpty() && m.toUtf8().size() <= 27) {
+      emit material_selected_volumes_requested(m);
+    }
   });
   connect(btn_glob, &QPushButton::clicked, this, [this] {
     const QString m = mat_name_edit_->text().trimmed();
-    if (!m.isEmpty()) emit material_glob_requested(glob_edit_->text(), m);
+    const QString g = glob_edit_->text().trimmed();
+    if (m.isEmpty() || g.isEmpty()) return;
+    const auto ans = QMessageBox::question(
+        this, "Confirm Bulk Material Assignment",
+        QString("Assign material '%1' to all volumes matching '%2'?").arg(m, g));
+    if (ans == QMessageBox::Yes) emit material_glob_requested(g, m);
   });
   connect(btn_auto, &QPushButton::clicked, this,
           &MaterialsPanel::auto_assign_cad_names_requested);
@@ -123,16 +143,20 @@ MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {
 
 void MaterialsPanel::update_name_validation(const QString& text) {
   const int len = text.trimmed().toUtf8().size();
+  const char* role = "pass";
   if (len == 0) {
     mat_valid_lbl_->setText("Enter material name");
-    mat_valid_lbl_->setStyleSheet("color: #D97706; font-size: 11px;");
+    role = "warn";
   } else if (len > 27) {
     mat_valid_lbl_->setText(QString("%1 / 27 chars (too long for DAGMC!)").arg(len));
-    mat_valid_lbl_->setStyleSheet("color: #DC2626; font-weight: 600; font-size: 11px;");
+    role = "error";
   } else {
     mat_valid_lbl_->setText(QString("%1 / 27 chars (valid)").arg(len));
-    mat_valid_lbl_->setStyleSheet("color: #059669; font-size: 11px;");
+    role = "pass";
   }
+  mat_valid_lbl_->setProperty("role", role);
+  mat_valid_lbl_->style()->unpolish(mat_valid_lbl_);
+  mat_valid_lbl_->style()->polish(mat_valid_lbl_);
 }
 
 void MaterialsPanel::refresh(const std::vector<api::VolumeSummary>& volumes) {
