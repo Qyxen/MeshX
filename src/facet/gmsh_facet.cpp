@@ -92,9 +92,16 @@ std::vector<Vec3> compact_referenced_nodes(
   return compact;
 }
 
+int resolve_gmsh_threads(const FacetingSpec& spec) {
+  if (!spec.parallel) return 1;
+  const unsigned hw = std::thread::hardware_concurrency();
+  return static_cast<int>(std::clamp(hw > 0 ? hw : 4U, 1U, 64U));
+}
+
 Status run_gmsh_process(const std::string& gmsh_bin,
                         const std::filesystem::path& work_dir,
                         const std::filesystem::path& geo_path,
+                        int num_threads,
                         const CancelToken& cancel,
                         std::string& out_log) {
   int pipefd[2]{-1, -1};
@@ -108,8 +115,11 @@ Status run_gmsh_process(const std::string& gmsh_bin,
     ::close(pipefd[0]); ::dup2(pipefd[1], STDOUT_FILENO); ::dup2(pipefd[1], STDERR_FILENO); ::close(pipefd[1]);
     if (::chdir(work_dir.c_str()) != 0) _exit(127);
     std::string geo_name = geo_path.filename().string();
+    std::string nt_str = std::to_string(std::max(1, num_threads));
     char* const argv[] = {const_cast<char*>(gmsh_bin.c_str()),
                           const_cast<char*>(geo_name.c_str()),
+                          const_cast<char*>("-nt"),
+                          const_cast<char*>(nt_str.c_str()),
                           const_cast<char*>("-v"),
                           const_cast<char*>("1"),
                           const_cast<char*>("-nopopup"),
@@ -174,20 +184,33 @@ std::string build_gmsh_geo_script(const std::string& brep_filename,
   const double ang = std::clamp(spec.angular_deg > 0.0 ? spec.angular_deg : 15.0,
                                 1.0, 60.0);
   const int pts_per_circle = std::max(12, static_cast<int>(std::lround(360.0 / ang)));
+  const int nthreads = resolve_gmsh_threads(spec);
 
   double global_max = spec.max_mesh_size;
   if (global_max <= 0.0) {
-    // Derive an upper bound when user specifies only deflection/preset.
+    // Derive a balanced upper bound when only deflection/preset is given so flat
+    // CAD faces are not over-subdivided while curvature sizing handles curved regions.
     const double defl = (spec.deflection > 0.0) ? spec.deflection : diag * 0.002;
-    global_max = std::clamp(std::sqrt(std::max(1e-9, defl) * diag) * 0.5,
-                            diag * 0.005, diag * 0.15);
+    global_max = std::clamp(std::sqrt(std::max(1e-9, defl) * diag) * 2.0,
+                            diag * 0.025, diag * 0.25);
   }
-  double global_min = (spec.min_mesh_size > 0.0) ? spec.min_mesh_size : (global_max * 0.05);
+  double global_min = (spec.min_mesh_size > 0.0) ? spec.min_mesh_size : (global_max * 0.15);
+  auto tighten_min = [&](const FacetingOverride& ov) {
+    if (ov.min_mesh_size > 0.0) global_min = std::min(global_min, ov.min_mesh_size);
+    if (ov.max_mesh_size > 0.0) global_min = std::min(global_min, ov.max_mesh_size * 0.5);
+  };
+  for (const auto& [_, ov] : spec.per_volume) tighten_min(ov);
+  for (const auto& [_, ov] : spec.per_surface) tighten_min(ov);
   if (global_min > global_max) global_min = global_max;
 
   std::ostringstream out;
   out << std::setprecision(12);
   out << "SetFactory(\"OpenCASCADE\");\n";
+  out << "General.NumThreads = " << nthreads << ";\n";
+  out << "Mesh.MaxNumThreads1D = " << nthreads << ";\n";
+  out << "Mesh.MaxNumThreads2D = " << nthreads << ";\n";
+  out << "Mesh.MaxNumThreads3D = " << nthreads << ";\n";
+  if (nthreads > 1) out << "Geometry.OCCParallel = 1;\n";
   out << "Merge \"" << brep_filename << "\";\n";
   out << "Mesh.Algorithm = 6;\n";
   out << "Mesh.MeshSizeFromCurvature = " << pts_per_circle << ";\n";
@@ -231,13 +254,13 @@ std::string build_gmsh_geo_script(const std::string& brep_filename,
   }
 
   if (spec.generate_volume_tets) {
-    out << "Mesh.Algorithm3D = 1;\n";
+    out << "Mesh.Algorithm3D = 10;\n";  // HXT multi-threaded 3D Delaunay
     out << "Mesh 3;\n";
   } else {
     out << "Mesh 2;\n";
   }
   out << "Mesh.MshFileVersion = 4.1;\n";
-  out << "Mesh.Binary = 0;\n";
+  out << "Mesh.Binary = 1;\n";
   out << "Save \"" << msh_filename << "\";\n";
   return out.str();
 }
@@ -254,6 +277,12 @@ Result<FacetModel> build_facet_model_from_gmsh_msh(const geom::Model& model,
             std::to_string(g_surfs.size()) + ")");
   }
 
+  // Precompute surface triangle areas once instead of inside the O(S^2) matching loop.
+  std::vector<double> msh_areas(msh.surfaces.size(), 0.0);
+  for (std::size_t mi = 0; mi < msh.surfaces.size(); ++mi) {
+    msh_areas[mi] = surface_tris_area(msh.nodes, msh.surfaces[mi].tris);
+  }
+
   // Match each geom::Model surface to a unique Gmsh surface entity by BBox + area.
   std::vector<bool> used(msh.surfaces.size(), false);
   std::vector<std::size_t> gmsh_for_geom(g_surfs.size(), 0);
@@ -266,12 +295,13 @@ Result<FacetModel> build_facet_model_from_gmsh_msh(const geom::Model& model,
     for (std::size_t mi = 0; mi < msh.surfaces.size(); ++mi) {
       if (used[mi]) continue;
       const auto& ms = msh.surfaces[mi];
-      const double bdiff = bbox_max_corner_diff(gs.bbox, ms.bbox) / diag;
-      const double marea = surface_tris_area(msh.nodes, ms.tris);
+      const double bdiff_score = (bbox_max_corner_diff(gs.bbox, ms.bbox) / diag) * 100.0;
+      if (bdiff_score >= best_score) continue;
+      const double marea = msh_areas[mi];
       const double adiff = (gs.area > 1e-12)
                                ? std::abs(marea - gs.area) / gs.area
                                : std::abs(marea);
-      const double score = bdiff * 100.0 + adiff;
+      const double score = bdiff_score + adiff;
       if (score < best_score) {
         best_score = score;
         best_mi = mi;
@@ -383,7 +413,9 @@ Result<FacetModel> facet_gmsh_subprocess(const geom::Model& model,
   const std::filesystem::path geo_path = tmp.dir / "mesh.geo";
   const std::filesystem::path msh_path = tmp.dir / "mesh.msh";
 
-  if (!BRepTools::Write(model.compound(), brep_path.string().c_str())) {
+  if (!BRepTools::Write(model.compound(), brep_path.string().c_str(),
+                        Standard_False, Standard_False,
+                        TopTools_FormatVersion_CURRENT)) {
     return Result<FacetModel>::err(ErrorCode::IoError,
                                    "Failed to export B-Rep for Gmsh");
   }
@@ -398,7 +430,8 @@ Result<FacetModel> facet_gmsh_subprocess(const geom::Model& model,
   }
 
   std::string gmsh_log;
-  Status rst = run_gmsh_process(gmsh_bin, tmp.dir, geo_path, spec.cancel, gmsh_log);
+  Status rst = run_gmsh_process(gmsh_bin, tmp.dir, geo_path,
+                                resolve_gmsh_threads(spec), spec.cancel, gmsh_log);
   if (rst.is_err()) {
     return Result<FacetModel>::err(rst.error().code, rst.error().message);
   }

@@ -138,6 +138,7 @@ C2D_TEST("Gmsh backend: .geo script generation, .msh v4.1 parser, and topology m
   C2D_CHECK(geo.find("SetFactory(\"OpenCASCADE\");") != std::string::npos);
   C2D_CHECK(geo.find("Mesh.Algorithm = 6;") != std::string::npos);
   C2D_CHECK(geo.find("Mesh.MeshSizeFromCurvature = 30;") != std::string::npos);
+  C2D_CHECK(geo.find("Mesh.Binary = 1;") != std::string::npos);
   C2D_CHECK(geo.find("Field[1] = Box;") != std::string::npos);
   C2D_CHECK(geo.find("Mesh 2;") != std::string::npos);
 
@@ -217,7 +218,9 @@ C2D_TEST("Gmsh 3D conformal tetrahedral mesh shares surface nodes 1-to-1 with DA
   spec.generate_volume_tets = true;
   spec.max_mesh_size = 5.0;
   const std::string geo = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec);
-  C2D_CHECK(geo.find("Mesh.Algorithm3D = 1;") != std::string::npos);
+  C2D_CHECK(geo.find("Mesh.Algorithm3D = 10;") != std::string::npos);
+  C2D_CHECK(geo.find("General.NumThreads = ") != std::string::npos);
+  C2D_CHECK(geo.find("Mesh.Binary = 1;") != std::string::npos);
   C2D_CHECK(geo.find("Mesh 3;") != std::string::npos);
 
   // Occt backend must cleanly reject 3D volume tets when misconfigured.
@@ -264,4 +267,57 @@ C2D_TEST("Gmsh 3D conformal tetrahedral mesh shares surface nodes 1-to-1 with DA
   C2D_CHECK(fm.nodes.size() == 9);
   C2D_CHECK(total_tetrahedra(fm) == 12);
   C2D_CHECK(count_volume_open_edges(fm, 0) == 0);
+}
+
+C2D_TEST("Native binary Gmsh MSH v4.1 parser decodes without gmsh subprocess") {
+  const auto bin_msh = std::filesystem::temp_directory_path() / "cad2dagmc_test_bin41.msh";
+  {
+    std::ofstream f(bin_msh, std::ios::binary);
+    auto wr = [&](const auto& v) { f.write(reinterpret_cast<const char*>(&v), sizeof(v)); };
+    f << "$MeshFormat\n4.1 1 " << sizeof(std::size_t) << "\n";
+    const std::int32_t one = 1;
+    wr(one);
+    f << "\n$EndMeshFormat\n$Entities\n";
+    const std::size_t np = 0, nc = 0, ns = 1, nv = 1;
+    wr(np); wr(nc); wr(ns); wr(nv);
+    const int s_tag = 1;
+    const double s_bb[6] = {0, 0, 0, 1, 1, 0};
+    const std::size_t zero = 0, nb_v = 1;
+    wr(s_tag); wr(s_bb); wr(zero); wr(zero);
+    const int v_tag = 1, sb = 1;
+    const double v_bb[6] = {0, 0, 0, 1, 1, 1};
+    wr(v_tag); wr(v_bb); wr(zero); wr(nb_v); wr(sb);
+    f << "\n$EndEntities\n$Nodes\n";
+    const std::size_t nblk = 1, ntot = 4, min_t = 1, max_t = 4;
+    wr(nblk); wr(ntot); wr(min_t); wr(max_t);
+    const int dim3 = 3, ent1 = 1, param0 = 0;
+    wr(dim3); wr(ent1); wr(param0); wr(ntot);
+    const std::size_t tags[4] = {1, 2, 3, 4};
+    const double coords[12] = {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1};
+    wr(tags); wr(coords);
+    f << "\n$EndNodes\n$Elements\n";
+    const std::size_t eblk = 2, etot = 2, e_min = 1, e_max = 2;
+    wr(eblk); wr(etot); wr(e_min); wr(e_max);
+    const int dim2 = 2, tri2 = 2, tet4 = 4;
+    const std::size_t cnt1 = 1;
+    wr(dim2); wr(s_tag); wr(tri2); wr(cnt1);
+    const std::size_t tri_rec[4] = {1, 1, 2, 3};
+    wr(tri_rec);
+    wr(dim3); wr(v_tag); wr(tet4); wr(cnt1);
+    const std::size_t tet_rec[5] = {2, 1, 2, 3, 4};
+    wr(tet_rec);
+    f << "\n$EndElements\n";
+  }
+
+  setenv("CAD2DAGMC_GMSH_BIN", "/nonexistent/gmsh_binary", 1);
+  auto parsed = parse_gmsh_msh4(bin_msh.string());
+  unsetenv("CAD2DAGMC_GMSH_BIN");
+  std::filesystem::remove(bin_msh);
+
+  C2D_REQUIRE(parsed.is_ok());
+  C2D_CHECK(parsed.value().nodes.size() == 4);
+  C2D_CHECK(parsed.value().surfaces.size() == 1);
+  C2D_CHECK(parsed.value().surfaces[0].tris.size() == 1);
+  C2D_CHECK(parsed.value().volumes.size() == 1);
+  C2D_CHECK(parsed.value().volumes[0].tets.size() == 1);
 }
