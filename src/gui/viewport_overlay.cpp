@@ -3,8 +3,10 @@
 #include "cad2dagmc/gui/viewport_scene.hpp"
 
 #include <QFont>
+#include <QMatrix4x4>
 #include <QPen>
 #include <QPolygonF>
+#include <QVector4D>
 
 #include <algorithm>
 #include <cmath>
@@ -186,9 +188,35 @@ void draw_shaded_view_cube(QPainter& p,
   p.drawText(rc, Qt::AlignCenter, "Home / Iso");
 }
 
+void draw_plane_axes_overlay(QPainter& p, const OverlayStats& st, const Tokens& tok) {
+  if (!st.has_plane_axes || st.plane_mode < 1 || st.plane_mode > 3) return;
+  const QColor c1 = (st.plane_mode == 2) ? tok.axis_y : tok.axis_x;
+  const QColor c2 = (st.plane_mode == 1) ? tok.axis_y : tok.axis_z;
+  const char* n1 = (st.plane_mode == 2) ? "Y" : "X";
+  const char* n2 = (st.plane_mode == 1) ? "Y" : "Z";
+  QFont f = p.font();
+  f.setPointSizeF(8.0);
+  p.setFont(f);
+  p.setPen(QPen(c1, 1.8));
+  p.drawLine(st.plane_ax1_neg, st.plane_ax1_pos);
+  p.drawText(QRectF(st.plane_ax1_pos.x() - 18, st.plane_ax1_pos.y() - 18, 22, 16), Qt::AlignCenter, n1);
+  p.setPen(QPen(c2, 1.8));
+  p.drawLine(st.plane_ax2_neg, st.plane_ax2_pos);
+  p.drawText(QRectF(st.plane_ax2_pos.x() + 4, st.plane_ax2_pos.y() - 8, 18, 16), Qt::AlignCenter, n2);
+  p.setBrush(tok.overlay_pill_bg);
+  p.setPen(QPen(QColor(tok.text_primary), 1.5));
+  p.drawEllipse(st.plane_origin, 4.0, 4.0);
+}
+
 void draw_measure_overlay(QPainter& p, const OverlayStats& st, const Tokens& tok) {
-  if (!st.has_measure) return;
   const QColor warn_col(tok.status_warn);
+  if (st.has_measure_p1 && !st.has_measure) {
+    p.setBrush(warn_col);
+    p.setPen(QPen(QColor(tok.text_on_accent), 1.5));
+    p.drawEllipse(st.measure_screen_a, 4.5, 4.5);
+    return;
+  }
+  if (!st.has_measure) return;
   p.setPen(QPen(warn_col, 2.4, Qt::DashLine, Qt::RoundCap));
   p.drawLine(st.measure_screen_a, st.measure_screen_b);
   p.setBrush(warn_col);
@@ -246,6 +274,7 @@ void paint_viewport_overlays(QPainter& p,
                              const OverlayStats& stats) {
   const Tokens& tok = tokens_for(stats.dark_theme ? ThemeMode::Dark : ThemeMode::Light);
   p.setRenderHint(QPainter::Antialiasing, true);
+  draw_plane_axes_overlay(p, stats, tok);
   draw_measure_overlay(p, stats, tok);
   draw_xyz_triad_and_scale(p, size, view_mat, stats, tok);
   draw_shaded_view_cube(p, size, view_mat, tok, stats.dark_theme);
@@ -308,11 +337,68 @@ void append_line_vert(std::vector<float>& buf, const Vec3& p, const Rgb& c) {
 }
 }  // namespace
 
-std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme) {
+void populate_measure_overlay(OverlayStats& stats,
+                              const std::array<float, 16>& proj_mat,
+                              const std::array<float, 16>& view_mat,
+                              const QSize& size,
+                              const BBox& bbox,
+                              bool show_plane_axes,
+                              int plane_mode,
+                              int measure_stage,
+                              const Vec3& p1,
+                              const Vec3& p2) {
+  QMatrix4x4 m_proj, m_view;
+  for (int c = 0; c < 4; ++c)
+    for (int r = 0; r < 4; ++r) { m_proj(r, c) = proj_mat[c * 4 + r]; m_view(r, c) = view_mat[c * 4 + r]; }
+  const QMatrix4x4 vp = m_proj * m_view;
+  auto to_screen = [&](const Vec3& p) {
+    const QVector4D clip = vp * QVector4D(static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z), 1.0f);
+    const float w = (std::abs(clip.w()) > 1e-6f) ? clip.w() : 1.0f;
+    return QPointF((clip.x() / w * 0.5f + 0.5f) * size.width(), (0.5f - clip.y() / w * 0.5f) * size.height());
+  };
+  if (show_plane_axes && plane_mode >= 1 && plane_mode <= 3) {
+    const Vec3 ctr = bbox.empty() ? Vec3{0, 0, 0} : bbox.center();
+    const double span = bbox.empty() ? 10.0 : std::max(1.0, bbox.diagonal() * 0.65);
+    const Vec3 a1 = (plane_mode == 2) ? Vec3{0, span, 0} : Vec3{span, 0, 0};
+    const Vec3 a2 = (plane_mode == 1) ? Vec3{0, span, 0} : Vec3{0, 0, span};
+    stats.has_plane_axes = true;
+    stats.plane_mode = plane_mode;
+    stats.plane_origin = to_screen(ctr);
+    stats.plane_ax1_neg = to_screen(ctr - a1);
+    stats.plane_ax1_pos = to_screen(ctr + a1);
+    stats.plane_ax2_neg = to_screen(ctr - a2);
+    stats.plane_ax2_pos = to_screen(ctr + a2);
+  }
+  if (measure_stage == 1) {
+    stats.has_measure_p1 = true;
+    stats.measure_screen_a = to_screen(p1);
+  } else if (measure_stage == 2) {
+    const Vec3 d = p2 - p1;
+    Vec3 vis_b = p2;
+    QString lbl;
+    if (plane_mode == 1) {
+      vis_b.z = p1.z;
+      lbl = QString("XY: %1 cm  (dX:%2 dY:%3)").arg(std::hypot(d.x, d.y), 0, 'g', 5).arg(std::abs(d.x), 0, 'g', 4).arg(std::abs(d.y), 0, 'g', 4);
+    } else if (plane_mode == 2) {
+      vis_b.x = p1.x;
+      lbl = QString("YZ: %1 cm  (dY:%2 dZ:%3)").arg(std::hypot(d.y, d.z), 0, 'g', 5).arg(std::abs(d.y), 0, 'g', 4).arg(std::abs(d.z), 0, 'g', 4);
+    } else if (plane_mode == 3) {
+      vis_b.y = p1.y;
+      lbl = QString("XZ: %1 cm  (dX:%2 dZ:%3)").arg(std::hypot(d.x, d.z), 0, 'g', 5).arg(std::abs(d.x), 0, 'g', 4).arg(std::abs(d.z), 0, 'g', 4);
+    } else {
+      lbl = QString("3D: %1 cm  (dX:%2 dY:%3 dZ:%4)").arg(length(d), 0, 'g', 5).arg(std::abs(d.x), 0, 'g', 4).arg(std::abs(d.y), 0, 'g', 4).arg(std::abs(d.z), 0, 'g', 4);
+    }
+    stats.has_measure = true;
+    stats.measure_screen_a = to_screen(p1);
+    stats.measure_screen_b = to_screen(vis_b);
+    stats.measure_label = lbl;
+  }
+}
+
+std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme, int plane_mode) {
   std::vector<float> out;
   const Vec3 ctr = bbox.empty() ? Vec3{0, 0, 0} : bbox.center();
   const double diag = bbox.empty() ? 20.0 : std::max(1.0, bbox.diagonal());
-  const double z = bbox.empty() ? 0.0 : (bbox.lo.z - diag * 0.005);
   const double half = std::pow(10.0, std::floor(std::log10(diag))) * 2.0;
   const int steps = 10;
   const double step = (2.0 * half) / steps;
@@ -320,10 +406,17 @@ std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme) {
   for (int i = -steps / 2; i <= steps / 2; ++i) {
     const Rgb c = (i == 0) ? tok.grid_major : tok.grid_minor;
     const double off = i * step;
-    append_line_vert(out, {ctr.x - half, ctr.y + off, z}, c);
-    append_line_vert(out, {ctr.x + half, ctr.y + off, z}, c);
-    append_line_vert(out, {ctr.x + off, ctr.y - half, z}, c);
-    append_line_vert(out, {ctr.x + off, ctr.y + half, z}, c);
+    if (plane_mode == 2) {
+      append_line_vert(out, {ctr.x, ctr.y - half, ctr.z + off}, c); append_line_vert(out, {ctr.x, ctr.y + half, ctr.z + off}, c);
+      append_line_vert(out, {ctr.x, ctr.y + off, ctr.z - half}, c); append_line_vert(out, {ctr.x, ctr.y + off, ctr.z + half}, c);
+    } else if (plane_mode == 3) {
+      append_line_vert(out, {ctr.x - half, ctr.y, ctr.z + off}, c); append_line_vert(out, {ctr.x + half, ctr.y, ctr.z + off}, c);
+      append_line_vert(out, {ctr.x + off, ctr.y, ctr.z - half}, c); append_line_vert(out, {ctr.x + off, ctr.y, ctr.z + half}, c);
+    } else {
+      const double z = (plane_mode == 1 || bbox.empty()) ? ctr.z : (bbox.lo.z - diag * 0.005);
+      append_line_vert(out, {ctr.x - half, ctr.y + off, z}, c); append_line_vert(out, {ctr.x + half, ctr.y + off, z}, c);
+      append_line_vert(out, {ctr.x + off, ctr.y - half, z}, c); append_line_vert(out, {ctr.x + off, ctr.y + half, z}, c);
+    }
   }
   return out;
 }

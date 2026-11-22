@@ -193,7 +193,28 @@ void ViewportWidget::set_graveyard_preview(bool enabled, double margin_fraction,
 }
 
 void ViewportWidget::set_orthographic(bool ortho) { camera_.set_orthographic(ortho); update(); emit ortho_toggled(ortho); }
-void ViewportWidget::set_measure_plane(MeasurePlane plane) { measure_plane_ = plane; update(); emit measure_plane_changed(plane); }
+void ViewportWidget::set_measure_plane(MeasurePlane plane) {
+  measure_plane_ = plane;
+  measure_stage_ = 0;
+  grid_dirty_ = true;
+  if (plane == MeasurePlane::XY) {
+    camera_.fit_bbox(mesh_bbox_);
+    camera_.set_standard_view(-90.0f, 89.9f);
+    set_orthographic(true);
+  } else if (plane == MeasurePlane::YZ) {
+    camera_.fit_bbox(mesh_bbox_);
+    camera_.set_standard_view(0.0f, 0.0f);
+    set_orthographic(true);
+  } else if (plane == MeasurePlane::XZ) {
+    camera_.fit_bbox(mesh_bbox_);
+    camera_.set_standard_view(-90.0f, 0.0f);
+    set_orthographic(true);
+  } else {
+    set_orthographic(false);
+  }
+  update();
+  emit measure_plane_changed(plane);
+}
 void ViewportWidget::set_wireframe(bool enabled) { set_render_mode(enabled ? RenderMode::Wireframe : RenderMode::ShadedEdges); }
 void ViewportWidget::set_xray(bool enabled) { set_render_mode(enabled ? RenderMode::XRay : RenderMode::ShadedEdges); }
 
@@ -265,7 +286,8 @@ void ViewportWidget::upload_buffers() {
   }
   if (grid_dirty_) {
     grid_dirty_ = false;
-    grid_vertex_data_ = build_ground_grid(mesh_bbox_, dark_theme_);
+    const int grid_plane = (pick_mode_ == PickMode::Measure) ? static_cast<int>(measure_plane_) : 0;
+    grid_vertex_data_ = build_ground_grid(mesh_bbox_, dark_theme_, grid_plane);
     glBindBuffer(GL_ARRAY_BUFFER, grid_vbo_);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(grid_vertex_data_.size() * sizeof(float)),
                  grid_vertex_data_.data(), GL_STATIC_DRAW);
@@ -452,38 +474,10 @@ void ViewportWidget::paintGL() {
   stats.hover_tooltip = hover_tooltip_;
   stats.hover_pos = hover_pos_;
   stats.world_units_per_px = (height() > 0) ? (camera_.distance() * 0.9 / height()) : 0.0;
-  if (measure_stage_ == 2) {
-    const QMatrix4x4 vp = m_proj * m_view;
-    auto to_screen = [&](const Vec3& p) {
-      const QVector4D clip = vp * QVector4D(static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z), 1.0f);
-      const float w = (std::abs(clip.w()) > 1e-6f) ? clip.w() : 1.0f;
-      return QPointF((clip.x() / w * 0.5f + 0.5f) * width(), (0.5f - clip.y() / w * 0.5f) * height());
-    };
-    const Vec3 d = measure_p2_ - measure_p1_;
-    Vec3 vis_b = measure_p2_;
-    QString lbl;
-    if (measure_plane_ == MeasurePlane::XY) {
-      vis_b.z = measure_p1_.z;
-      lbl = QString("XY: %1 cm  (dX:%2 dY:%3)")
-                .arg(std::hypot(d.x, d.y), 0, 'g', 5).arg(std::abs(d.x), 0, 'g', 4).arg(std::abs(d.y), 0, 'g', 4);
-    } else if (measure_plane_ == MeasurePlane::YZ) {
-      vis_b.x = measure_p1_.x;
-      lbl = QString("YZ: %1 cm  (dY:%2 dZ:%3)")
-                .arg(std::hypot(d.y, d.z), 0, 'g', 5).arg(std::abs(d.y), 0, 'g', 4).arg(std::abs(d.z), 0, 'g', 4);
-    } else if (measure_plane_ == MeasurePlane::XZ) {
-      vis_b.y = measure_p1_.y;
-      lbl = QString("XZ: %1 cm  (dX:%2 dZ:%3)")
-                .arg(std::hypot(d.x, d.z), 0, 'g', 5).arg(std::abs(d.x), 0, 'g', 4).arg(std::abs(d.z), 0, 'g', 4);
-    } else {
-      lbl = QString("3D: %1 cm  (dX:%2 dY:%3 dZ:%4)")
-                .arg(length(d), 0, 'g', 5).arg(std::abs(d.x), 0, 'g', 4)
-                .arg(std::abs(d.y), 0, 'g', 4).arg(std::abs(d.z), 0, 'g', 4);
-    }
-    stats.has_measure = true;
-    stats.measure_screen_a = to_screen(measure_p1_);
-    stats.measure_screen_b = to_screen(vis_b);
-    stats.measure_label = lbl;
-  }
+  populate_measure_overlay(stats, proj, view, size(), mesh_bbox_,
+                           pick_mode_ == PickMode::Measure,
+                           static_cast<int>(measure_plane_), measure_stage_,
+                           measure_p1_, measure_p2_);
 
   QPainter painter(this);
   paint_viewport_overlays(painter, size(), view, stats);

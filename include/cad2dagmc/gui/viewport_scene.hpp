@@ -77,8 +77,8 @@ void update_scene_colors_in_place(
     std::uint32_t hovered_volume,
     std::uint32_t selected_surface);
 
-// Builds a subtle ground reference grid centered under the model bounding box.
-std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme);
+// Builds a subtle reference grid centered on the model (plane_mode: 0=bottom XY, 1=XY, 2=YZ, 3=XZ).
+std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme, int plane_mode = 0);
 
 // Builds inner + outer wireframe boxes previewing the DAGMC graveyard shell.
 std::vector<float> build_graveyard_wireframe(const BBox& bbox,

@@ -395,11 +395,13 @@ void test_main_window_smoke() {
   win.execute_command("ortho off", false);
   GUI_REQUIRE(grid_act->isChecked() && !ortho_act->isChecked());
   win.viewport()->set_measure_plane(MeasurePlane::XY);
-  GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::XY);
+  GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::XY && ortho_act->isChecked());
   win.viewport()->set_measure_plane(MeasurePlane::YZ);
+  GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::YZ && ortho_act->isChecked());
   win.viewport()->set_measure_plane(MeasurePlane::XZ);
+  GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::XZ && ortho_act->isChecked());
   win.viewport()->set_measure_plane(MeasurePlane::Dist3D);
-  GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::Dist3D);
+  GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::Dist3D && !ortho_act->isChecked());
 
   const auto proj_dir = tmp_dir / "saved_proj.cad2dagmc";
   std::filesystem::create_directories(proj_dir);

@@ -33,8 +33,10 @@ void ViewportWidget::set_selected_surface(std::uint32_t surf_id) {
 
 void ViewportWidget::set_pick_mode(PickMode mode) {
   pick_mode_ = mode;
+  grid_dirty_ = true;
   if (left_tb_) left_tb_->set_pick_mode(static_cast<int>(mode));
   setCursor(mode == PickMode::Measure ? Qt::CrossCursor : Qt::ArrowCursor);
+  update();
 }
 
 void ViewportWidget::clear_measurement() {

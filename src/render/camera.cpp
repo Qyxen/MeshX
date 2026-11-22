@@ -28,7 +28,7 @@ void OrbitCamera::focus_point(const Vec3& pt, float radius) {
 
 void OrbitCamera::orbit(float dx_pixels, float dy_pixels) {
   yaw_rad_ -= dx_pixels * 0.008f;
-  pitch_rad_ = std::clamp(pitch_rad_ + dy_pixels * 0.008f, -1.50f, 1.50f);
+  pitch_rad_ = std::clamp(pitch_rad_ + dy_pixels * 0.008f, -1.569f, 1.569f);
 }
 
 void OrbitCamera::pan(float dx_pixels, float dy_pixels) {
@@ -55,7 +55,7 @@ void OrbitCamera::zoom_towards(float wheel_steps, const Vec3& anchor) {
 
 void OrbitCamera::set_standard_view(float yaw_deg, float pitch_deg) {
   yaw_rad_ = yaw_deg * kDegToRad;
-  pitch_rad_ = std::clamp(pitch_deg * kDegToRad, -1.50f, 1.50f);
+  pitch_rad_ = std::clamp(pitch_deg * kDegToRad, -1.569f, 1.569f);
 }
 
 Vec3 OrbitCamera::eye_position() const {
