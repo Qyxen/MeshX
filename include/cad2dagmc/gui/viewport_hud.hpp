@@ -2,49 +2,33 @@
 #pragma once
 
 #include <QButtonGroup>
-#include <QComboBox>
 #include <QFrame>
 #include <QLabel>
-#include <QPushButton>
 #include <QSlider>
 #include <QToolButton>
-#include <QVBoxLayout>
-
-#include "cad2dagmc/gui/ui_components.hpp"
 
 namespace cad2dagmc::gui {
 
-// Compact floating HUD anchored at the top-center of the 3D viewport (GUI-4.5, GUI-4.6).
+// Compact floating section-clip scrubber shown at top-center only when clipping is active.
 class ViewportHud : public QFrame {
   Q_OBJECT
  public:
   explicit ViewportHud(QWidget* parent = nullptr);
 
   void set_dark_theme(bool dark);
-  void set_render_index(int idx);
-  void set_color_by_index(int idx);
   void set_clip_state(int axis_idx, int slider_val, double world_coord_cm = 0.0);
-  void set_grid_checked(bool on);
-  void set_ortho_checked(bool on);
 
  signals:
-  void render_mode_changed(int index);
-  void color_by_changed(int index);
-  void clip_changed(int axis_index, float normalized_pos);
+  void clip_pos_changed(float normalized_pos);
   void clip_flipped();
-  void grid_toggled(bool enabled);
-  void ortho_toggled(bool enabled);
+  void clip_closed();
 
  private:
-  SegmentedControl* render_seg_ = nullptr;
-  QComboBox* color_combo_ = nullptr;
-  QComboBox* clip_combo_ = nullptr;
-  QWidget* clip_row_ = nullptr;
+  QLabel* clip_axis_lbl_ = nullptr;
   QSlider* clip_slider_ = nullptr;
   QLabel* clip_coord_lbl_ = nullptr;
   QToolButton* clip_flip_btn_ = nullptr;
-  QToolButton* grid_btn_ = nullptr;
-  QToolButton* ortho_btn_ = nullptr;
+  QToolButton* clip_close_btn_ = nullptr;
 };
 
 // Icon-only vertical toolbar docked on the left edge of the 3D viewport (GUI-4.5).

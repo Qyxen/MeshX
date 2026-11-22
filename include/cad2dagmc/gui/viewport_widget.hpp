@@ -100,6 +100,11 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void assign_material_requested(const std::set<std::uint32_t>& volume_ids);
   void cursor_world_moved(bool valid, Vec3 pos);
   void pick_mode_changed(int mode);
+  void render_mode_changed(RenderMode mode);
+  void color_by_changed(ColorByMode mode);
+  void clip_axis_changed(ClipAxis axis);
+  void grid_toggled(bool show);
+  void ortho_toggled(bool ortho);
 
  protected:
   void initializeGL() override;

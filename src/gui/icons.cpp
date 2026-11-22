@@ -218,10 +218,26 @@ QIcon make_icon(IconId id, const QColor& color, int size) {
       p.drawLine(QPointF(10.5, 8.5), QPointF(13.0, 11.0));
       p.drawLine(QPointF(13.5, 5.5), QPointF(16.0, 8.0));
       break;
+    case IconId::ShadedEdges:
+      p.setBrush(QColor(147, 197, 253));
+      p.setPen(QPen(color, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      draw_cube_outline(p);
+      break;
     case IconId::Shaded:
       p.setBrush(QColor(96, 165, 250));
       p.setPen(QPen(blue, 1.5));
       p.drawEllipse(QPointF(12, 12), 8, 8);
+      break;
+    case IconId::ColorBy:
+      p.setPen(QPen(color, 1.2));
+      p.setBrush(blue);
+      p.drawChord(QRectF(4, 4, 16, 16), 90 * 16, 120 * 16);
+      p.setBrush(orange);
+      p.drawChord(QRectF(4, 4, 16, 16), 210 * 16, 120 * 16);
+      p.setBrush(green);
+      p.drawChord(QRectF(4, 4, 16, 16), 330 * 16, 120 * 16);
+      p.setBrush(white);
+      p.drawEllipse(QPointF(12, 12), 2.8, 2.8);
       break;
     case IconId::Wireframe:
       p.setPen(QPen(teal, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));

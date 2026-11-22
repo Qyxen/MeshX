@@ -29,19 +29,13 @@ ViewportWidget::ViewportWidget(QWidget* parent) : QOpenGLWidget(parent) {
   hover_timer_.start();
 
   hud_ = new ViewportHud(this);
-  connect(hud_, &ViewportHud::render_mode_changed, this, [this](int idx) {
-    set_render_mode(static_cast<RenderMode>(idx));
-  });
-  connect(hud_, &ViewportHud::color_by_changed, this, [this](int idx) {
-    set_color_by(static_cast<ColorByMode>(idx));
-  });
-  connect(hud_, &ViewportHud::clip_changed, this, [this](int axis, float pos) {
-    set_clip_plane(static_cast<ClipAxis>(axis), pos);
-    layout_hud();
+  connect(hud_, &ViewportHud::clip_pos_changed, this, [this](float pos) {
+    set_clip_plane(clip_axis_, pos);
   });
   connect(hud_, &ViewportHud::clip_flipped, this, &ViewportWidget::flip_clip_plane);
-  connect(hud_, &ViewportHud::grid_toggled, this, &ViewportWidget::set_show_grid);
-  connect(hud_, &ViewportHud::ortho_toggled, this, &ViewportWidget::set_orthographic);
+  connect(hud_, &ViewportHud::clip_closed, this, [this] {
+    set_clip_plane(ClipAxis::None, clip_pos_);
+  });
 }
 
 ViewportWidget::~ViewportWidget() {
@@ -167,8 +161,8 @@ void ViewportWidget::focus_point(const Vec3& pt) {
   update();
 }
 
-void ViewportWidget::set_render_mode(RenderMode mode) { render_mode_ = mode; hud_->set_render_index(static_cast<int>(mode)); update(); }
-void ViewportWidget::set_color_by(ColorByMode mode) { color_by_ = mode; hud_->set_color_by_index(static_cast<int>(mode)); recolor_mesh_vertices(); update(); }
+void ViewportWidget::set_render_mode(RenderMode mode) { render_mode_ = mode; update(); emit render_mode_changed(mode); }
+void ViewportWidget::set_color_by(ColorByMode mode) { color_by_ = mode; recolor_mesh_vertices(); update(); emit color_by_changed(mode); }
 
 double ViewportWidget::active_clip_world_coord() const {
   if (mesh_bbox_.empty()) return 0.0;
@@ -187,17 +181,18 @@ void ViewportWidget::set_clip_plane(ClipAxis axis, float normalized_pos) {
                        active_clip_world_coord());
   layout_hud();
   update();
+  emit clip_axis_changed(axis);
 }
 
 void ViewportWidget::flip_clip_plane() { clip_flipped_ = !clip_flipped_; update(); }
-void ViewportWidget::set_show_grid(bool show) { show_grid_ = show; hud_->set_grid_checked(show); update(); }
+void ViewportWidget::set_show_grid(bool show) { show_grid_ = show; update(); emit grid_toggled(show); }
 
 void ViewportWidget::set_graveyard_preview(bool enabled, double margin_fraction, double thickness) {
   show_graveyard_ = enabled; graveyard_margin_ = margin_fraction; graveyard_thickness_ = thickness;
   graveyard_dirty_ = true; update();
 }
 
-void ViewportWidget::set_orthographic(bool ortho) { camera_.set_orthographic(ortho); hud_->set_ortho_checked(ortho); update(); }
+void ViewportWidget::set_orthographic(bool ortho) { camera_.set_orthographic(ortho); update(); emit ortho_toggled(ortho); }
 void ViewportWidget::set_wireframe(bool enabled) { set_render_mode(enabled ? RenderMode::Wireframe : RenderMode::ShadedEdges); }
 void ViewportWidget::set_xray(bool enabled) { set_render_mode(enabled ? RenderMode::XRay : RenderMode::ShadedEdges); }
 

@@ -372,14 +372,36 @@ void test_main_window_smoke() {
   win.execute_command("mesher occt", false);
   GUI_REQUIRE(win.pipeline_settings().mesher == "occt");
 
-  // Verify dynamic clipping (high-res slider, Clip: View mode, and live readout)
+  // Verify dynamic clipping & floating section scrubber visibility
+  auto* hud = win.viewport()->findChild<ViewportHud*>();
+  GUI_REQUIRE(hud != nullptr);
+  GUI_REQUIRE(hud->isHidden());
   win.execute_command("clip x 0.425", false);
   GUI_REQUIRE(win.viewport()->clip_axis() == ClipAxis::X);
   GUI_REQUIRE(std::abs(win.viewport()->clip_position() - 0.425f) < 1e-4f);
+  GUI_REQUIRE(!hud->isHidden());
   win.execute_command("clip view 0.35", false);
   GUI_REQUIRE(win.viewport()->clip_axis() == ClipAxis::View);
   GUI_REQUIRE(std::abs(win.viewport()->clip_position() - 0.35f) < 1e-4f);
   win.execute_command("clip off", false);
+  GUI_REQUIRE(hud->isHidden());
+
+  // Verify MainToolBar has Grid, Ortho, Color By, Clip, Edges, Shaded, Wireframe, X-Ray icons
+  win.execute_command("grid off", false);
+  win.execute_command("ortho on", false);
+  win.execute_command("colorby material", false);
+  QAction* grid_act = nullptr;
+  QAction* ortho_act = nullptr;
+  for (QAction* a : win.findChildren<QAction*>()) {
+    if (a->text() == "Grid") grid_act = a;
+    else if (a->text() == "Ortho") ortho_act = a;
+  }
+  GUI_REQUIRE(grid_act && !grid_act->isChecked());
+  GUI_REQUIRE(ortho_act && ortho_act->isChecked());
+  win.execute_command("grid on", false);
+  win.execute_command("ortho off", false);
+  GUI_REQUIRE(grid_act->isChecked());
+  GUI_REQUIRE(!ortho_act->isChecked());
 
   const auto proj_dir = tmp_dir / "saved_proj.cad2dagmc";
   std::filesystem::create_directories(proj_dir);
@@ -404,19 +426,14 @@ void test_main_window_smoke() {
   const auto recipe_path = tmp_dir / "roundtrip_recipe.yaml";
   const auto recipe_h5m = tmp_dir / "recipe_out.h5m";
   api::Recipe rec;
-  rec.units = "cm";
-  rec.input_file = stl_path.string();
-  rec.do_heal = false;
-  rec.do_imprint = false;
-  rec.material_globs = {{"*", "steel"}};
-  rec.output_h5m = recipe_h5m.string();
+  rec.units = "cm"; rec.input_file = stl_path.string();
+  rec.do_heal = false; rec.do_imprint = false;
+  rec.material_globs = {{"*", "steel"}}; rec.output_h5m = recipe_h5m.string();
   GUI_REQUIRE(api::save_recipe_file(rec, recipe_path.string()).is_ok());
   auto loaded_rec = api::load_recipe_file(recipe_path.string());
-  GUI_REQUIRE(loaded_rec.is_ok());
-  GUI_REQUIRE(loaded_rec.value().material_globs.size() == 1);
+  GUI_REQUIRE(loaded_rec.is_ok() && loaded_rec.value().material_globs.size() == 1);
   auto run_res = api::run_recipe(loaded_rec.value());
-  GUI_REQUIRE(run_res.is_ok());
-  GUI_REQUIRE(run_res.value().watertight);
+  GUI_REQUIRE(run_res.is_ok() && run_res.value().watertight);
   GUI_REQUIRE(std::filesystem::exists(recipe_h5m));
 }
 

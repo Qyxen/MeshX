@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QAction>
+#include <QActionGroup>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -165,6 +166,10 @@ class MainWindow : public QMainWindow {
   QToolButton* btn_pick_vol_ = nullptr;
   QToolButton* btn_pick_surf_ = nullptr;
   QToolButton* btn_pick_meas_ = nullptr;
+  QToolButton* btn_color_by_ = nullptr;
+  QToolButton* btn_clip_ = nullptr;
+  QActionGroup* color_by_group_ = nullptr;
+  QActionGroup* clip_group_ = nullptr;
 
   std::array<CollapsibleCard*, 7> step_cards_{};
   SegmentedControl* facet_preset_seg_ = nullptr;
@@ -193,8 +198,12 @@ class MainWindow : public QMainWindow {
   QAction* act_verify_ = nullptr;
   QAction* act_export_ = nullptr;
   QAction* act_fit_ = nullptr;
+  QAction* act_edges_ = nullptr;
+  QAction* act_shaded_ = nullptr;
   QAction* act_wire_ = nullptr;
   QAction* act_xray_ = nullptr;
+  QAction* act_grid_ = nullptr;
+  QAction* act_ortho_ = nullptr;
   QAction* act_theme_ = nullptr;
   QAction* act_cancel_ = nullptr;
 
