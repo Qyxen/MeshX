@@ -114,10 +114,6 @@ void draw_xyz_triad_and_scale(QPainter& p,
   std::sort(axes.begin(), axes.end(),
             [](const Axis& a, const Axis& b) { return a.depth < b.depth; });
 
-  p.setBrush(tok.overlay_pill_bg);
-  p.setPen(QPen(QColor(tok.border_subtle), 1.0));
-  p.drawEllipse(origin, 38.0, 38.0);
-
   QFont f = p.font();
   f.setPointSizeF(7.0);
   f.setBold(false);
