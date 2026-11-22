@@ -1,5 +1,5 @@
 CLI & Declarative Recipes
-=======================
+=========================
 
 The ``meshx`` executable exposes the full conversion, inspection, verification, and retagging pipeline for headless scripts and CI.
 

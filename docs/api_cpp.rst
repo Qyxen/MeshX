@@ -40,7 +40,7 @@ Inspection Helper (``include/meshx/api/inspect.hpp``)
 - ``meshx::api::inspect_file(std::string_view filepath)`` → ``Result<InspectSummary>``
 
 C ABI (``include/meshx/api/c_api.h`` / ``libmeshx_c.so``)
---------------------------------------------------------
+---------------------------------------------------------
 
 ABI-stable C interface consumed by Python ``ctypes`` and external FFI bindings:
 

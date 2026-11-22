@@ -4,7 +4,7 @@ Installation
 MeshX targets zero-hassle native desktop/CLI usage on Linux as well as full scripted workflows in Python and Conda.
 
 1. Native Ubuntu ``.deb`` Package (Recommended for End Users)
-------------------------------------------------------------
+-------------------------------------------------------------
 
 Build and install the native Debian package (uses system OpenCASCADE, HDF5, Gmsh, and Qt6 — no Conda needed):
 
