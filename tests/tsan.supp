@@ -1,0 +1,23 @@
+# Uninstrumented system OpenCASCADE / TBB / HDF5 libraries lack TSan happens-before edges
+# across TBB task handoffs, causing false-positive race reports inside OCCT internals.
+called_from_lib:libTKernel.so
+called_from_lib:libTKBO.so
+called_from_lib:libTKBRep.so
+called_from_lib:libTKTopAlgo.so
+called_from_lib:libTKMesh.so
+called_from_lib:libTKGeomAlgo.so
+called_from_lib:libTKGeomBase.so
+called_from_lib:libTKG3d.so
+called_from_lib:libTKG2d.so
+called_from_lib:libTKMath.so
+called_from_lib:libTKShHealing.so
+called_from_lib:libTKPrim.so
+called_from_lib:libTKBool.so
+called_from_lib:libTKXSBase.so
+called_from_lib:libTKSTEP.so
+called_from_lib:libTKIGES.so
+called_from_lib:libTKXCAF.so
+called_from_lib:libtbb.so
+called_from_lib:libhdf5_serial.so
+race:meshx::geom::OcctProgressBridge::UserBreak
+race:meshx::geom::OcctProgressBridge::Show

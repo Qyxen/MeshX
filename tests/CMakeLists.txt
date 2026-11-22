@@ -95,8 +95,30 @@ if(Python3_FOUND)
   add_test(NAME python_api_tests
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/python/test_python_api.py
   )
+  set(_py_test_env "MESHX_LIB=$<TARGET_FILE:meshx_c>")
+  if(CMAKE_CXX_FLAGS MATCHES "fsanitize=address")
+    execute_process(
+      COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libasan.so
+      OUTPUT_VARIABLE _meshx_libasan
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+    if(EXISTS "${_meshx_libasan}")
+      list(APPEND _py_test_env "LD_PRELOAD=${_meshx_libasan}")
+      # Python's own allocator retains objects at exit; disable LSan in the Python host process.
+      list(APPEND _py_test_env "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+  elseif(CMAKE_CXX_FLAGS MATCHES "fsanitize=thread")
+    execute_process(
+      COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libtsan.so
+      OUTPUT_VARIABLE _meshx_libtsan
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+    if(EXISTS "${_meshx_libtsan}")
+      list(APPEND _py_test_env "LD_PRELOAD=${_meshx_libtsan}")
+    endif()
+  endif()
   set_tests_properties(python_api_tests PROPERTIES
-    ENVIRONMENT "MESHX_LIB=$<TARGET_FILE:meshx_c>"
+    ENVIRONMENT "${_py_test_env}"
   )
 endif()
 
