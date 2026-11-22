@@ -210,6 +210,11 @@ void draw_plane_axes_overlay(QPainter& p, const OverlayStats& st, const Tokens& 
 
 void draw_measure_overlay(QPainter& p, const OverlayStats& st, const Tokens& tok) {
   const QColor warn_col(tok.status_warn);
+  if (st.has_measure_hover) {
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(warn_col, 1.5));
+    p.drawEllipse(st.measure_hover_screen, 5.5, 5.5);
+  }
   if (st.has_measure_p1 && !st.has_measure) {
     p.setBrush(warn_col);
     p.setPen(QPen(QColor(tok.text_on_accent), 1.5));
@@ -346,7 +351,9 @@ void populate_measure_overlay(OverlayStats& stats,
                               int plane_mode,
                               int measure_stage,
                               const Vec3& p1,
-                              const Vec3& p2) {
+                              const Vec3& p2,
+                              bool has_hover,
+                              const Vec3& hover_pt) {
   QMatrix4x4 m_proj, m_view;
   for (int c = 0; c < 4; ++c)
     for (int r = 0; r < 4; ++r) { m_proj(r, c) = proj_mat[c * 4 + r]; m_view(r, c) = view_mat[c * 4 + r]; }
@@ -369,12 +376,18 @@ void populate_measure_overlay(OverlayStats& stats,
     stats.plane_ax2_neg = to_screen(ctr - a2);
     stats.plane_ax2_pos = to_screen(ctr + a2);
   }
-  if (measure_stage == 1) {
+  if (has_hover) {
+    stats.has_measure_hover = true;
+    stats.measure_hover_screen = to_screen(hover_pt);
+  }
+  const bool live_seg = (measure_stage == 1 && has_hover);
+  if (measure_stage == 1 && !live_seg) {
     stats.has_measure_p1 = true;
     stats.measure_screen_a = to_screen(p1);
-  } else if (measure_stage == 2) {
-    const Vec3 d = p2 - p1;
-    Vec3 vis_b = p2;
+  } else if (measure_stage == 2 || live_seg) {
+    const Vec3 end_pt = live_seg ? hover_pt : p2;
+    const Vec3 d = end_pt - p1;
+    Vec3 vis_b = end_pt;
     QString lbl;
     if (plane_mode == 1) {
       vis_b.z = p1.z;

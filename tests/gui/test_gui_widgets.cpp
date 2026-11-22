@@ -402,6 +402,9 @@ void test_main_window_smoke() {
   GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::XZ && ortho_act->isChecked());
   win.viewport()->set_measure_plane(MeasurePlane::Dist3D);
   GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::Dist3D && !ortho_act->isChecked());
+  Vec3 p_snap{2.0, 4.4, 9.0};
+  const int sf = snap_measure_plane_point(BBox{{0, 0, 0}, {10, 10, 10}}, 1, 1.0, false, {}, false, p_snap);
+  GUI_REQUIRE(sf == 1 && std::abs(p_snap.y - 5.0) < 1e-9 && std::abs(p_snap.z - 5.0) < 1e-9);
 
   const auto proj_dir = tmp_dir / "saved_proj.cad2dagmc";
   std::filesystem::create_directories(proj_dir);

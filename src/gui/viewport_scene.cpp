@@ -452,4 +452,40 @@ PickResult pick_mesh_ray(const api::MeshBuffer& mesh,
   return best;
 }
 
+int snap_measure_plane_point(const BBox& bbox,
+                             int plane_mode,
+                             double world_tol,
+                             bool has_p1,
+                             const Vec3& p1,
+                             bool ortho_lock,
+                             Vec3& pt) {
+  if (plane_mode < 1 || plane_mode > 3) return 0;
+  const Vec3 ctr = bbox.empty() ? Vec3{0, 0, 0} : bbox.center();
+  double& u = (plane_mode == 2) ? pt.y : pt.x;
+  double& v = (plane_mode == 1) ? pt.y : pt.z;
+  double& w = (plane_mode == 1) ? pt.z : (plane_mode == 2 ? pt.x : pt.y);
+  const double cu = (plane_mode == 2) ? ctr.y : ctr.x;
+  const double cv = (plane_mode == 1) ? ctr.y : ctr.z;
+  const double cw = (plane_mode == 1) ? ctr.z : (plane_mode == 2 ? ctr.x : ctr.y);
+  w = cw;
+  if (has_p1) {
+    const double p1u = (plane_mode == 2) ? p1.y : p1.x;
+    const double p1v = (plane_mode == 1) ? p1.y : p1.z;
+    const double du = std::abs(u - p1u);
+    const double dv = std::abs(v - p1v);
+    if (ortho_lock) {
+      if (du < dv) u = p1u; else v = p1v;
+    } else if (du <= world_tol && du < dv) {
+      u = p1u;
+    } else if (dv <= world_tol) {
+      v = p1v;
+    }
+  }
+  const bool snap_u = std::abs(u - cu) <= world_tol;
+  const bool snap_v = std::abs(v - cv) <= world_tol;
+  if (snap_u) u = cu;
+  if (snap_v) v = cv;
+  return (snap_v ? 1 : 0) | (snap_u ? 2 : 0);
+}
+
 }  // namespace cad2dagmc::gui

@@ -196,6 +196,7 @@ void ViewportWidget::set_orthographic(bool ortho) { camera_.set_orthographic(ort
 void ViewportWidget::set_measure_plane(MeasurePlane plane) {
   measure_plane_ = plane;
   measure_stage_ = 0;
+  measure_hover_valid_ = false;
   grid_dirty_ = true;
   if (plane == MeasurePlane::XY) {
     camera_.fit_bbox(mesh_bbox_);
@@ -477,7 +478,9 @@ void ViewportWidget::paintGL() {
   populate_measure_overlay(stats, proj, view, size(), mesh_bbox_,
                            pick_mode_ == PickMode::Measure,
                            static_cast<int>(measure_plane_), measure_stage_,
-                           measure_p1_, measure_p2_);
+                           measure_p1_, measure_p2_,
+                           pick_mode_ == PickMode::Measure && measure_hover_valid_,
+                           measure_hover_pt_);
 
   QPainter painter(this);
   paint_viewport_overlays(painter, size(), view, stats);

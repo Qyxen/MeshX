@@ -33,6 +33,7 @@ void ViewportWidget::set_selected_surface(std::uint32_t surf_id) {
 
 void ViewportWidget::set_pick_mode(PickMode mode) {
   pick_mode_ = mode;
+  measure_hover_valid_ = false;
   grid_dirty_ = true;
   if (left_tb_) left_tb_->set_pick_mode(static_cast<int>(mode));
   setCursor(mode == PickMode::Measure ? Qt::CrossCursor : Qt::ArrowCursor);
@@ -41,6 +42,7 @@ void ViewportWidget::set_pick_mode(PickMode mode) {
 
 void ViewportWidget::clear_measurement() {
   measure_stage_ = 0;
+  measure_hover_valid_ = false;
   update();
 }
 
@@ -195,19 +197,8 @@ void ViewportWidget::drag_clip_plane(const QPoint& from, const QPoint& to) {
 
 bool ViewportWidget::screen_ray(const QPoint& pos, Vec3& origin, Vec3& dir) const {
   if (width() <= 0 || height() <= 0) return false;
-  const float aspect = static_cast<float>(width()) / height();
-  const auto proj = camera_.projection_matrix(aspect);
-  const auto view = camera_.view_matrix();
-  QMatrix4x4 m_proj;
-  QMatrix4x4 m_view;
-  for (int c = 0; c < 4; ++c) {
-    for (int r = 0; r < 4; ++r) {
-      m_proj(r, c) = proj[c * 4 + r];
-      m_view(r, c) = view[c * 4 + r];
-    }
-  }
   bool inv_ok = false;
-  const QMatrix4x4 inv_vp = (m_proj * m_view).inverted(&inv_ok);
+  const QMatrix4x4 inv_vp = vp_matrix(camera_, width(), height()).inverted(&inv_ok);
   if (!inv_ok) return false;
 
   const float nx = (2.0f * pos.x()) / width() - 1.0f;
@@ -232,25 +223,29 @@ PickResult ViewportWidget::pick_at(const QPoint& pos) const {
                        active_clip_plane(), &mesh_bvh_);
 }
 
-bool ViewportWidget::pick_measure_point(const QPoint& pos, Vec3& out_pt) const {
-  if (const auto hit = pick_at(pos); hit.hit) { out_pt = hit.hit_point; return true; }
-  if (measure_plane_ == MeasurePlane::Dist3D) return false;
+bool ViewportWidget::pick_measure_point(const QPoint& pos, bool ortho_lock, Vec3& out_pt) const {
+  if (measure_plane_ == MeasurePlane::Dist3D) {
+    const auto hit = pick_at(pos);
+    if (!hit.hit) return false;
+    out_pt = hit.hit_point;
+    return true;
+  }
   Vec3 orig, dir;
   if (!screen_ray(pos, orig, dir)) return false;
-  const Vec3 ref = (measure_stage_ == 1) ? measure_p1_
-                                         : (mesh_bbox_.empty() ? camera_.target() : mesh_bbox_.center());
-  auto solve = [&](double o, double d, double c) {
-    if (std::abs(d) < 1e-6) return false;
-    const double t = (c - o) / d;
-    if (t <= 0.0) return false;
-    out_pt = orig + dir * t;
-    return true;
-  };
-  if (measure_plane_ == MeasurePlane::XY)
-    return solve(orig.z, dir.z, (measure_stage_ != 1 && clip_axis_ == ClipAxis::Z) ? active_clip_world_coord() : ref.z);
-  if (measure_plane_ == MeasurePlane::YZ)
-    return solve(orig.x, dir.x, (measure_stage_ != 1 && clip_axis_ == ClipAxis::X) ? active_clip_world_coord() : ref.x);
-  return solve(orig.y, dir.y, (measure_stage_ != 1 && clip_axis_ == ClipAxis::Y) ? active_clip_world_coord() : ref.y);
+  const Vec3 ctr = mesh_bbox_.empty() ? camera_.target() : mesh_bbox_.center();
+  const int pm = static_cast<int>(measure_plane_);
+  const double pc = (pm == 1) ? ((clip_axis_ == ClipAxis::Z) ? active_clip_world_coord() : ctr.z)
+                  : (pm == 2) ? ((clip_axis_ == ClipAxis::X) ? active_clip_world_coord() : ctr.x)
+                              : ((clip_axis_ == ClipAxis::Y) ? active_clip_world_coord() : ctr.y);
+  const double o = (pm == 1) ? orig.z : (pm == 2 ? orig.x : orig.y);
+  const double d = (pm == 1) ? dir.z : (pm == 2 ? dir.x : dir.y);
+  if (std::abs(d) < 1e-6) return false;
+  const double t = (pc - o) / d;
+  if (t <= 0.0) return false;
+  out_pt = orig + dir * t;
+  const double tol = (height() > 0) ? (camera_.distance() * 0.9 / height()) * 12.0 : 0.5;
+  snap_measure_plane_point(mesh_bbox_, pm, tol, measure_stage_ == 1, measure_p1_, ortho_lock, out_pt);
+  return true;
 }
 
 void ViewportWidget::show_context_menu(const QPoint& global_pos) {
@@ -324,7 +319,12 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
   } else {
     if (hit_test_clip_gizmo(event->pos())) setCursor(Qt::OpenHandCursor);
     else setCursor(pick_mode_ == PickMode::Measure ? Qt::CrossCursor : Qt::ArrowCursor);
-    if (!cached_mesh_.triangles.empty() && hover_timer_.elapsed() >= 16) {
+    if (pick_mode_ == PickMode::Measure) {
+      Vec3 pt;
+      measure_hover_valid_ = pick_measure_point(event->pos(), (event->modifiers() & Qt::ShiftModifier) != 0, pt);
+      if (measure_hover_valid_) { measure_hover_pt_ = pt; emit cursor_world_moved(true, pt); }
+      update();
+    } else if (!cached_mesh_.triangles.empty() && hover_timer_.elapsed() >= 16) {
       // BVH hover picking throttled to 60 Hz with no triangle-count cap (GUI-4.2 / R2)
       hover_timer_.restart();
       const auto hit = pick_at(event->pos());
@@ -385,7 +385,7 @@ void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
   if (event->button() == Qt::LeftButton) {
     if (pick_mode_ == PickMode::Measure) {
       Vec3 pt;
-      if (pick_measure_point(event->pos(), pt)) {
+      if (pick_measure_point(event->pos(), (event->modifiers() & Qt::ShiftModifier) != 0, pt)) {
         if (measure_stage_ == 0 || measure_stage_ == 2) {
           measure_p1_ = pt;
           measure_stage_ = 1;

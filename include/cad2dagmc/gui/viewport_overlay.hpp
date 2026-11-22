@@ -25,8 +25,10 @@ struct OverlayStats {
   bool dark_theme = false;
   bool has_measure = false;
   bool has_measure_p1 = false;
+  bool has_measure_hover = false;
   QPointF measure_screen_a;
   QPointF measure_screen_b;
+  QPointF measure_hover_screen;
   QString measure_label;
   bool has_plane_axes = false;
   int plane_mode = 0;  // 1=XY, 2=YZ, 3=XZ
@@ -68,7 +70,9 @@ void populate_measure_overlay(OverlayStats& stats,
                               int plane_mode,
                               int measure_stage,
                               const Vec3& p1,
-                              const Vec3& p2);
+                              const Vec3& p2,
+                              bool has_hover = false,
+                              const Vec3& hover_pt = Vec3{});
 
 // Returns a standard view if the user clicked a face on the shaded 3D View Cube
 // or one of the quick-view pills.

@@ -135,7 +135,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void layout_hud();
   bool screen_ray(const QPoint& pos, Vec3& origin, Vec3& dir) const;
   PickResult pick_at(const QPoint& pos) const;
-  bool pick_measure_point(const QPoint& pos, Vec3& out_pt) const;
+  bool pick_measure_point(const QPoint& pos, bool ortho_lock, Vec3& out_pt) const;
   std::array<double, 4> active_clip_plane() const;
   double active_clip_world_coord() const;
   bool hit_test_clip_gizmo(const QPoint& pos) const;
@@ -198,6 +198,8 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   int measure_stage_ = 0;
   Vec3 measure_p1_;
   Vec3 measure_p2_;
+  bool measure_hover_valid_ = false;
+  Vec3 measure_hover_pt_;
 
   ViewportHud* hud_ = nullptr;
   ViewportLeftToolbar* left_tb_ = nullptr;
