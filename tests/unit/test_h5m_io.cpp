@@ -193,12 +193,15 @@ MESHX_TEST("H5M reader expands MOAB MESHSET_RANGE (0x08) sets and CATEGORY=Group
     H5Dclose(nc);
     H5Sclose(csp);
 
-    std::int64_t slist[12] = {0};
-    H5Dread(ds_l, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist);
+    hid_t lsp = H5Dget_space(ds_l);
+    const std::size_t n_list = static_cast<std::size_t>(H5Sget_simple_extent_npoints(lsp));
+    H5Sclose(lsp);
+    std::vector<std::int64_t> slist(n_list, 0);
+    H5Dread(ds_l, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist.data());
     slist[0 * 4 + 0] = 1;  slist[0 * 4 + 3] = 10;  // Surf: range [9, 12]
     slist[1 * 4 + 0] = 1;  slist[1 * 4 + 3] = 10;  // Vol: empty
     slist[2 * 4 + 0] = 3;  slist[2 * 4 + 3] = 10;  // Group: range [22, 1]
-    H5Dwrite(ds_l, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist);
+    H5Dwrite(ds_l, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist.data());
     H5Dclose(ds_l);
 
     hid_t ds_g = H5Dopen2(f, "/tstt/tags/GEOM_DIMENSION/values", H5P_DEFAULT);
@@ -250,7 +253,7 @@ MESHX_TEST("H5M reader loads optional /tstt/elements/Tet4/connectivity into volu
     H5Ldelete(f, "/tstt/sets/contents", H5P_DEFAULT);
     std::vector<std::uint64_t> contents;
     for (std::uint64_t h = 9; h <= 20; ++h) contents.push_back(h);
-    contents.push_back(100); contents.push_back(101); contents.push_back(22);
+    contents.push_back(100); contents.push_back(101); contents.push_back(22); contents.push_back(21);
     const hsize_t cdims[1] = {contents.size()};
     hid_t csp = H5Screate_simple(1, cdims, nullptr);
     hid_t cds = H5Dcreate2(f, "/tstt/sets/contents", H5T_STD_U64LE, csp, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
@@ -258,10 +261,14 @@ MESHX_TEST("H5M reader loads optional /tstt/elements/Tet4/connectivity into volu
     H5Dclose(cds); H5Sclose(csp);
 
     hid_t lds = H5Dopen2(f, "/tstt/sets/list", H5P_DEFAULT);
-    std::int64_t slist[12] = {0};
-    H5Dread(lds, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist);
+    hid_t lsp = H5Dget_space(lds);
+    const std::size_t n_list = static_cast<std::size_t>(H5Sget_simple_extent_npoints(lsp));
+    H5Sclose(lsp);
+    std::vector<std::int64_t> slist(n_list, 0);
+    H5Dread(lds, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist.data());
     slist[0 * 4 + 0] = 11; slist[1 * 4 + 0] = 13; slist[2 * 4 + 0] = 14;
-    H5Dwrite(lds, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist);
+    if (n_list >= 16) slist[3 * 4 + 0] = 15;
+    H5Dwrite(lds, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist.data());
     H5Dclose(lds);
     H5Fclose(f);
   }

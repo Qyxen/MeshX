@@ -2,8 +2,8 @@
 #pragma once
 
 #ifdef MESHX_USE_CATCH2
-#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #define MESHX_TEST(name) TEST_CASE(name)
 #define MESHX_CHECK(expr) CHECK(expr)
 #define MESHX_REQUIRE(expr) REQUIRE(expr)
