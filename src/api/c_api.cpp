@@ -143,10 +143,24 @@ int c2d_facet_mesh(c2d_project* p,
                    double max_size,
                    const char* mesher,
                    int volume_tets) {
+  return c2d_facet_mesh_algo(p, deflection, angular_deg, min_size, max_size,
+                             mesher, volume_tets, 5, 10);
+}
+
+int c2d_facet_mesh_algo(c2d_project* p,
+                        double deflection,
+                        double angular_deg,
+                        double min_size,
+                        double max_size,
+                        const char* mesher,
+                        int volume_tets,
+                        int gmsh_algorithm_2d,
+                        int gmsh_algorithm_3d) {
   if (!p) return 1;
   return record_status(
       p, p->proj.facet(deflection, angular_deg, {}, {}, min_size, max_size,
-                       mesher ? mesher : "occt", volume_tets != 0));
+                       mesher ? mesher : "occt", volume_tets != 0,
+                       gmsh_algorithm_2d, gmsh_algorithm_3d));
 }
 
 int c2d_is_gmsh_available(void) {

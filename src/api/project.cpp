@@ -251,21 +251,17 @@ void Project::clear_mesh_size_overrides() { impl_->vol_mesh_sizes.clear(); impl_
 std::map<std::uint32_t, MeshSizeOverride> Project::volume_mesh_sizes() const { return impl_->vol_mesh_sizes; }
 std::map<std::uint32_t, MeshSizeOverride> Project::surface_mesh_sizes() const { return impl_->surf_mesh_sizes; }
 
-Status Project::facet(double deflection,
-                      double angular_deg,
-                      ProgressSink progress,
-                      CancelToken cancel,
-                      double min_mesh_size,
-                      double max_mesh_size,
-                      std::string_view mesher,
-                      bool volume_tets) {
+Status Project::facet(double deflection, double angular_deg, ProgressSink progress,
+                      CancelToken cancel, double min_mesh_size, double max_mesh_size,
+                      std::string_view mesher, bool volume_tets,
+                      int gmsh_algorithm_2d, int gmsh_algorithm_3d) {
   FacetingSpec spec;
   spec.backend = (mesher == "gmsh") ? MesherBackend::Gmsh : MesherBackend::Occt;
+  spec.gmsh_algorithm_2d = gmsh_algorithm_2d;
+  spec.gmsh_algorithm_3d = gmsh_algorithm_3d;
   spec.generate_volume_tets = volume_tets;
-  spec.deflection = deflection;
-  spec.angular_deg = angular_deg;
-  spec.min_mesh_size = min_mesh_size;
-  spec.max_mesh_size = max_mesh_size;
+  spec.deflection = deflection; spec.angular_deg = angular_deg;
+  spec.min_mesh_size = min_mesh_size; spec.max_mesh_size = max_mesh_size;
   for (const auto& [vid, ov] : impl_->vol_mesh_sizes) {
     spec.per_volume[VolumeId{vid}] = FacetingOverride{0.0, 0.0, ov.min_size, ov.max_size};
   }

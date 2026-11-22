@@ -294,26 +294,42 @@ void MainWindow::setup_docks() {
   mesher_combo_->addItem(gmsh_ok ? "Gmsh (Conformal 2D)" : "Gmsh (install gmsh)", "gmsh");
   mesher_combo_->setToolTip(
       "Choose surface mesher backend: OpenCASCADE TKMesh (built-in) or Gmsh Frontal-Delaunay.");
-  connect(mesher_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
-          [this, mark_fac_dirty](int) {
-            settings_.mesher = mesher_combo_->currentData().toString().toStdString();
-            if (settings_.mesher != "gmsh" && settings_.volume_tets) {
-              settings_.volume_tets = false;
-              sync_widgets_from_settings();
-            }
-            mark_fac_dirty();
-          });
+  connect(mesher_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, mark_fac_dirty](int) {
+    settings_.mesher = mesher_combo_->currentData().toString().toStdString();
+    if (settings_.mesher != "gmsh" && settings_.volume_tets) settings_.volume_tets = false;
+    sync_widgets_from_settings();
+    mark_fac_dirty();
+  });
   fac_form->addRow("Mesher:", mesher_combo_);
+  gmsh_algo2d_combo_ = new QComboBox(step_cards_[4]);
+  for (const auto& [lbl, id] : std::initializer_list<std::pair<const char*, int>>{
+           {"Delaunay (5)", 5}, {"Frontal-Delaunay (6)", 6}, {"MeshAdapt (1)", 1}, {"Automatic (2)", 2}, {"BAMG (7)", 7}}) {
+    gmsh_algo2d_combo_->addItem(lbl, id);
+  }
+  gmsh_algo2d_combo_->setToolTip("Gmsh 2D surface algorithm (Mesh.Algorithm)");
+  gmsh_algo2d_combo_->setEnabled(settings_.mesher == "gmsh");
+  connect(gmsh_algo2d_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, mark_fac_dirty](int) {
+    settings_.gmsh_algo_2d = gmsh_algo2d_combo_->currentData().toInt(); mark_fac_dirty();
+  });
+  fac_form->addRow("Gmsh 2D Algo:", gmsh_algo2d_combo_);
+  gmsh_algo3d_combo_ = new QComboBox(step_cards_[4]);
+  for (const auto& [lbl, id] : std::initializer_list<std::pair<const char*, int>>{
+           {"HXT (10)", 10}, {"Delaunay (1)", 1}, {"Frontal (4)", 4}, {"MMG3D (7)", 7}, {"R-tree (9)", 9}}) {
+    gmsh_algo3d_combo_->addItem(lbl, id);
+  }
+  gmsh_algo3d_combo_->setToolTip("Gmsh 3D tetrahedral algorithm (Mesh.Algorithm3D)");
+  gmsh_algo3d_combo_->setEnabled(settings_.mesher == "gmsh" && settings_.volume_tets);
+  connect(gmsh_algo3d_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, mark_fac_dirty](int) {
+    settings_.gmsh_algo_3d = gmsh_algo3d_combo_->currentData().toInt(); mark_fac_dirty();
+  });
+  fac_form->addRow("Gmsh 3D Algo:", gmsh_algo3d_combo_);
   volume_tets_cb_ = new QCheckBox("Generate 3D Volume Mesh (Tet)", step_cards_[4]);
   volume_tets_cb_->setToolTip(
       "Run Gmsh Mesh 3 to produce conformal 3D tetrahedra sharing exact surface nodes with DAGMC .h5m.");
   connect(volume_tets_cb_, &QCheckBox::toggled, this, [this, mark_fac_dirty](bool on) {
     settings_.volume_tets = on;
-    if (on && settings_.mesher != "gmsh") {
-      settings_.mesher = "gmsh";
-      sync_widgets_from_settings();
-    }
-    mark_fac_dirty();
+    if (on && settings_.mesher != "gmsh") settings_.mesher = "gmsh";
+    sync_widgets_from_settings(); mark_fac_dirty();
   });
   step_cards_[4]->body_layout()->addWidget(volume_tets_cb_);
   deflection_ = new QDoubleSpinBox(step_cards_[4]);

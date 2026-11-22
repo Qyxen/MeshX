@@ -25,6 +25,7 @@ constexpr CommandEntry kCommands[] = {
     {"graveyard", "graveyard [margin] [thickness]", "Enable graveyard bounding shell", true},
     {"meshsize", "meshsize <min> <max> | vol|surf <id> <min> <max> | clear", "Set global or local mesh size", true},
     {"mesher", "mesher <occt|gmsh>", "Select mesher backend (OCCT TKMesh or Gmsh)", true},
+    {"gmshalgo", "gmshalgo <2d> [3d]", "Set Gmsh 2D/3D algorithms (2D: 1,2,5,6,7; 3D: 1,4,7,9,10)", true},
     {"volumemesh", "volumemesh <on|off>", "Toggle 3D conformal tetrahedral volume mesh (Gmsh)", true},
     {"facet", "facet [defl] [ang] [min] [max] [mesher] [tet|surf]", "Run shared-edge watertight faceting", true},
     {"verify", "verify [ray_samples]", "Run watertight/overlap/ray verification", true},
@@ -207,18 +208,13 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       std::map<std::uint32_t, std::string> after;
       for (const auto& v : snapshot_.volumes) after[v.id] = v.material;
       if (before == after) return;
-      push_metadata_undo(
-          label,
-          [this, before] {
-            for (const auto& [id, m] : before) project_.assign_material({id}, m, true);
-            on_settings_changed(pipeline_state_, StepId::Materials);
-            refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
-          },
-          [this, after] {
-            for (const auto& [id, m] : after) project_.assign_material({id}, m, true);
-            on_settings_changed(pipeline_state_, StepId::Materials);
-            refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
-          });
+      auto apply_mats = [this](const std::map<std::uint32_t, std::string>& mp) {
+        for (const auto& [id, m] : mp) project_.assign_material({id}, m, true);
+        on_settings_changed(pipeline_state_, StepId::Materials);
+        refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+      };
+      push_metadata_undo(label, [apply_mats, before] { apply_mats(before); },
+                         [apply_mats, after] { apply_mats(after); });
     };
     if (toks.size() >= 4 && toks[1].toLower() == "id") {
       const std::uint32_t vid = toks[2].toUInt();
@@ -282,15 +278,10 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
         "Healing geometry...", [this, tol](ProgressSink, CancelToken) -> Status { return project_.heal(tol); },
         [this, trimmed, from_console, timer](bool ok, const QString& err) {
           const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
-          if (!ok) {
-            on_step_finished(pipeline_state_, StepId::Heal, false, secs, err.toStdString());
-            command_dock_->log_error("Heal failed: " + err);
-            if (!from_console) command_dock_->echo_command(trimmed, false);
-            return;
-          }
-          on_step_finished(pipeline_state_, StepId::Heal, true, secs, "Geometry healed");
-          mark_dirty(); refresh_volume_tree(); command_dock_->log_info("Heal complete.");
-          if (!from_console) command_dock_->echo_command(trimmed, true);
+          on_step_finished(pipeline_state_, StepId::Heal, ok, secs, ok ? "Geometry healed" : err.toStdString());
+          if (!ok) command_dock_->log_error("Heal failed: " + err);
+          else { mark_dirty(); refresh_volume_tree(); command_dock_->log_info("Heal complete."); }
+          if (!from_console) command_dock_->echo_command(trimmed, ok);
         });
     return;
   }
@@ -357,6 +348,16 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     sync_widgets_from_settings(); on_settings_changed(pipeline_state_, StepId::Facet);
     refresh_pipeline_cards(); mark_dirty(); finish_sync(true, "Mesher backend set to '" + m + "'."); return;
   }
+  if (cmd == "gmshalgo") {
+    const int a2 = (toks.size() >= 2) ? toks[1].toInt() : 0;
+    if (a2 <= 0) { finish_sync(false, "Usage: gmshalgo <2d_id> [3d_id]"); return; }
+    settings_.gmsh_algo_2d = a2;
+    if (toks.size() >= 3 && toks[2].toInt() > 0) settings_.gmsh_algo_3d = toks[2].toInt();
+    sync_widgets_from_settings(); on_settings_changed(pipeline_state_, StepId::Facet);
+    refresh_pipeline_cards(); mark_dirty();
+    finish_sync(true, QString("Gmsh algorithms: 2D=%1, 3D=%2.").arg(settings_.gmsh_algo_2d).arg(settings_.gmsh_algo_3d));
+    return;
+  }
   if (cmd == "volumemesh") {
     const QString v = (toks.size() >= 2) ? toks[1].toLower() : "";
     if (v != "on" && v != "off") { finish_sync(false, "Usage: volumemesh <on|off>"); return; }
@@ -377,12 +378,13 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     const double defl = settings_.deflection, ang = settings_.angular_deg, mn = settings_.min_size, mx = settings_.max_size;
     const std::string backend = is_prev ? "occt" : settings_.mesher;
     const bool do_tets = is_prev ? false : settings_.volume_tets;
+    const int a2d = settings_.gmsh_algo_2d, a3d = settings_.gmsh_algo_3d;
     on_step_started(pipeline_state_, StepId::Facet); refresh_pipeline_cards();
     auto timer = std::make_shared<QElapsedTimer>(); timer->start();
     run_async_task(
         is_prev ? "Generating 3D preview mesh..." : QString("Faceting (%1)...").arg(QString::fromStdString(backend)),
-        [this, defl, ang, mn, mx, backend, do_tets](ProgressSink sink, CancelToken cancel) -> Status {
-          return project_.facet(defl, ang, sink, cancel, mn, mx, backend, do_tets);
+        [this, defl, ang, mn, mx, backend, do_tets, a2d, a3d](ProgressSink sink, CancelToken cancel) -> Status {
+          return project_.facet(defl, ang, sink, cancel, mn, mx, backend, do_tets, a2d, a3d);
         },
         [this, trimmed, from_console, is_prev, timer](bool ok, const QString& err) {
           const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
@@ -468,24 +470,20 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     const QString primary = !h5m_p.isEmpty() ? h5m_p : (!msh_p.isEmpty() ? msh_p : vtk_p);
     on_step_started(pipeline_state_, StepId::Export); refresh_pipeline_cards();
     auto timer = std::make_shared<QElapsedTimer>(); timer->start();
-    run_async_task(
-        "Exporting " + primary + "...",
+    run_async_task("Exporting " + primary + "...",
         [this, h = h5m_p.toStdString(), v = vtk_p.toStdString(), m = msh_p.toStdString()](ProgressSink, CancelToken) -> Status {
           return project_.export_dagmc(h, v, "", m);
         },
         [this, trimmed, from_console, primary, timer](bool ok, const QString& err) {
           const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
-          if (!ok) {
-            on_step_finished(pipeline_state_, StepId::Export, false, secs, err.toStdString());
-            command_dock_->log_error("Export failed: " + err);
-            if (!from_console) command_dock_->echo_command(trimmed, false);
-            return;
+          on_step_finished(pipeline_state_, StepId::Export, ok, secs, ok ? primary.toStdString() : err.toStdString());
+          if (!ok) command_dock_->log_error("Export failed: " + err);
+          else {
+            command_dock_->log_info("Exported: " + primary);
+            if (toast_) toast_->show_message("Exported " + primary, false);
+            show_status_text("Exported " + primary);
           }
-          on_step_finished(pipeline_state_, StepId::Export, true, secs, primary.toStdString());
-          command_dock_->log_info("Exported: " + primary);
-          if (toast_) toast_->show_message("Exported " + primary, false);
-          show_status_text("Exported " + primary);
-          if (!from_console) command_dock_->echo_command(trimmed, true);
+          if (!from_console) command_dock_->echo_command(trimmed, ok);
         });
     return;
   }

@@ -146,6 +146,9 @@ C2D_TEST("Gmsh backend: .geo script generation, .msh v4.1 parser, and topology m
   const std::string safe_geo = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec, true);
   C2D_CHECK(safe_geo.find("Mesh.Algorithm = 1;") != std::string::npos);
   C2D_CHECK(safe_geo.find("Mesh.MeshSizeFromCurvature = 0;") != std::string::npos);
+  spec.gmsh_algorithm_2d = 6;
+  const std::string frontal_geo = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec);
+  C2D_CHECK(frontal_geo.find("Mesh.Algorithm = 6;") != std::string::npos);
 
   // Synthetic ASCII .msh v4.1 for [0,10]^3 box matching the 6 B-Rep faces.
   const auto msh_path = std::filesystem::temp_directory_path() / "cad2dagmc_test_box.msh";
@@ -224,6 +227,9 @@ C2D_TEST("Gmsh 3D conformal tetrahedral mesh shares surface nodes 1-to-1 with DA
   spec.max_mesh_size = 5.0;
   const std::string geo = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec);
   C2D_CHECK(geo.find("Mesh.Algorithm3D = 10;") != std::string::npos);
+  spec.gmsh_algorithm_3d = 4;
+  const std::string geo3d = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec);
+  C2D_CHECK(geo3d.find("Mesh.Algorithm3D = 4;") != std::string::npos);
   C2D_CHECK(geo.find("General.NumThreads = ") != std::string::npos);
   C2D_CHECK(geo.find("Mesh.Binary = 1;") != std::string::npos);
   C2D_CHECK(geo.find("Mesh 3;") != std::string::npos);

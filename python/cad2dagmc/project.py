@@ -128,6 +128,10 @@ def _lib() -> ctypes.CDLL:
         c_vp, c_double, c_double, c_double, c_double, c_char_p, c_int
     ]
     lib.c2d_facet_mesh.restype = c_int
+    lib.c2d_facet_mesh_algo.argtypes = [
+        c_vp, c_double, c_double, c_double, c_double, c_char_p, c_int, c_int, c_int
+    ]
+    lib.c2d_facet_mesh_algo.restype = c_int
     lib.c2d_is_gmsh_available.argtypes = []
     lib.c2d_is_gmsh_available.restype = c_int
     lib.c2d_tet_count.argtypes = [c_vp]
@@ -259,11 +263,14 @@ class Project:
         max_mesh_size: float = 0.0,
         mesher: str = "occt",
         volume_tets: bool = False,
+        gmsh_algorithm_2d: int = 5,
+        gmsh_algorithm_3d: int = 10,
     ) -> "Project":
         self._check(
-            self._lib.c2d_facet_mesh(
+            self._lib.c2d_facet_mesh_algo(
                 self._ptr, deflection, angular_deg, min_mesh_size, max_mesh_size,
                 mesher.encode(), int(volume_tets),
+                int(gmsh_algorithm_2d), int(gmsh_algorithm_3d),
             )
         )
         return self

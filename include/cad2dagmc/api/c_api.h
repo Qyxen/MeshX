@@ -54,6 +54,15 @@ int c2d_facet_mesh(c2d_project* p,
                    double max_size,
                    const char* mesher,
                    int volume_tets);
+int c2d_facet_mesh_algo(c2d_project* p,
+                        double deflection,
+                        double angular_deg,
+                        double min_size,
+                        double max_size,
+                        const char* mesher,
+                        int volume_tets,
+                        int gmsh_algorithm_2d,
+                        int gmsh_algorithm_3d);
 int c2d_is_gmsh_available(void);
 size_t c2d_tet_count(const c2d_project* p);
 

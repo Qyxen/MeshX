@@ -220,6 +220,8 @@ class MainWindow : public QMainWindow {
   QDoubleSpinBox* min_mesh_size_ = nullptr;
   QDoubleSpinBox* max_mesh_size_ = nullptr;
   QComboBox* mesher_combo_ = nullptr;
+  QComboBox* gmsh_algo2d_combo_ = nullptr;
+  QComboBox* gmsh_algo3d_combo_ = nullptr;
   QCheckBox* volume_tets_cb_ = nullptr;
   QSpinBox* ray_samples_ = nullptr;
   QSpinBox* openmc_particles_ = nullptr;

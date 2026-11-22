@@ -67,6 +67,8 @@ Result<Recipe> load_recipe_file(std::string_view filepath) {
     else if (key == "deflection") r.deflection = std::stod(val);
     else if (key == "angular_deg") r.angular_deg = std::stod(val);
     else if (key == "mesher") r.mesher = (val == "gmsh") ? "gmsh" : "occt";
+    else if (key == "gmsh_algorithm_2d") r.gmsh_algorithm_2d = std::stoi(val);
+    else if (key == "gmsh_algorithm_3d") r.gmsh_algorithm_3d = std::stoi(val);
     else if (key == "volume_mesh") r.volume_tets = (val == "true" || val == "1");
     else if (key == "ray_samples") r.ray_samples = static_cast<std::size_t>(std::stoull(val));
     else if (key == "output") r.output_h5m = val;
@@ -104,6 +106,8 @@ Status save_recipe_file(const Recipe& r, std::string_view filepath) {
   out << "deflection: " << r.deflection << "\n";
   out << "angular_deg: " << r.angular_deg << "\n";
   out << "mesher: " << (r.mesher == "gmsh" ? "gmsh" : "occt") << "\n";
+  out << "gmsh_algorithm_2d: " << r.gmsh_algorithm_2d << "\n";
+  out << "gmsh_algorithm_3d: " << r.gmsh_algorithm_3d << "\n";
   out << "volume_mesh: " << (r.volume_tets ? "true" : "false") << "\n";
   out << "ray_samples: " << r.ray_samples << "\n";
   out << "output: " << (r.output_h5m.empty() ? "model.h5m" : r.output_h5m) << "\n";
@@ -141,7 +145,7 @@ Result<VerifySummary> run_recipe(const Recipe& r,
 
   if (proj.has_geometry()) {
     st = proj.facet(r.deflection, r.angular_deg, progress, cancel, 0.0, 0.0,
-                    r.mesher, r.volume_tets);
+                    r.mesher, r.volume_tets, r.gmsh_algorithm_2d, r.gmsh_algorithm_3d);
     if (st.is_err()) return Result<VerifySummary>::err(st.error().code, st.error().message);
   }
 

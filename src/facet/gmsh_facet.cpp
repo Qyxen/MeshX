@@ -215,7 +215,8 @@ std::string build_gmsh_geo_script(const std::string& brep_filename,
   out << "Mesh.MaxNumThreads2D = 1;\n";
   out << "Mesh.MaxNumThreads3D = " << nthreads << ";\n";
   out << "Merge \"" << brep_filename << "\";\n";
-  out << "Mesh.Algorithm = " << (safe_fallback ? 1 : 5) << ";\n";
+  const int alg2d = safe_fallback ? 1 : (spec.gmsh_algorithm_2d > 0 ? spec.gmsh_algorithm_2d : 5);
+  out << "Mesh.Algorithm = " << alg2d << ";\n";
   out << "Mesh.AlgorithmSwitchOnFailure = 1;\n";
   out << "Mesh.LcIntegrationPrecision = " << (safe_fallback ? "1e-3" : "1e-4") << ";\n";
   out << "Mesh.MeshSizeFromCurvature = " << (safe_fallback ? 0 : pts_per_circle) << ";\n";
@@ -259,7 +260,8 @@ std::string build_gmsh_geo_script(const std::string& brep_filename,
   }
 
   if (spec.generate_volume_tets) {
-    out << "Mesh.Algorithm3D = " << (safe_fallback ? 1 : 10) << ";\n";  // HXT or standard Delaunay
+    const int alg3d = safe_fallback ? 1 : (spec.gmsh_algorithm_3d > 0 ? spec.gmsh_algorithm_3d : 10);
+    out << "Mesh.Algorithm3D = " << alg3d << ";\n";
     out << "Mesh 3;\n";
   } else {
     out << "Mesh 2;\n";

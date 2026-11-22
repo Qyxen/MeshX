@@ -33,6 +33,8 @@ struct FacetingOverride {
 
 struct FacetingSpec {
   MesherBackend backend = MesherBackend::Occt;
+  int gmsh_algorithm_2d = 5;     // Mesh.Algorithm: 1=MeshAdapt, 2=Automatic, 5=Delaunay, 6=Frontal-Delaunay, 7=BAMG
+  int gmsh_algorithm_3d = 10;    // Mesh.Algorithm3D: 1=Delaunay, 4=Frontal, 7=MMG3D, 9=R-tree, 10=HXT
   bool generate_volume_tets = false;  // Gmsh Mesh 3 (conformal surface + volume tets)
   double deflection = 0.0;       // <= 0 uses model.tolerances().deflection
   double angular_deg = 15.0;

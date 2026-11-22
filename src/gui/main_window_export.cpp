@@ -42,6 +42,8 @@ void MainWindow::open_project_dir(const QString& dir_path) {
   settings_.max_size = sidecar.value("max_size", settings_.max_size).toDouble();
   settings_.mesher =
       sidecar.value("mesher", QString::fromStdString(settings_.mesher)).toString().toStdString();
+  settings_.gmsh_algo_2d = sidecar.value("gmsh_algo_2d", settings_.gmsh_algo_2d).toInt();
+  settings_.gmsh_algo_3d = sidecar.value("gmsh_algo_3d", settings_.gmsh_algo_3d).toInt();
   settings_.volume_tets = sidecar.value("volume_tets", settings_.volume_tets).toBool();
   settings_.ray_samples =
       static_cast<std::size_t>(sidecar.value("ray_samples", QVariant::fromValue(settings_.ray_samples)).toULongLong());
@@ -87,6 +89,8 @@ void MainWindow::save_project_dir(const QString& dir_path) {
   sidecar.setValue("min_size", settings_.min_size);
   sidecar.setValue("max_size", settings_.max_size);
   sidecar.setValue("mesher", QString::fromStdString(settings_.mesher));
+  sidecar.setValue("gmsh_algo_2d", settings_.gmsh_algo_2d);
+  sidecar.setValue("gmsh_algo_3d", settings_.gmsh_algo_3d);
   sidecar.setValue("volume_tets", settings_.volume_tets);
   sidecar.setValue("ray_samples", QVariant::fromValue<qulonglong>(settings_.ray_samples));
   sidecar.setValue("graveyard", settings_.graveyard);
@@ -241,6 +245,8 @@ void MainWindow::on_save_recipe() {
   r.deflection = settings_.deflection;
   r.angular_deg = settings_.angular_deg;
   r.mesher = settings_.mesher;
+  r.gmsh_algorithm_2d = settings_.gmsh_algo_2d;
+  r.gmsh_algorithm_3d = settings_.gmsh_algo_3d;
   r.volume_tets = settings_.volume_tets;
   r.ray_samples = settings_.ray_samples;
   r.output_h5m = "model.h5m";
@@ -271,6 +277,8 @@ void MainWindow::on_open_recipe() {
   settings_.deflection = r.deflection;
   settings_.angular_deg = r.angular_deg;
   settings_.mesher = r.mesher;
+  settings_.gmsh_algo_2d = r.gmsh_algorithm_2d;
+  settings_.gmsh_algo_3d = r.gmsh_algorithm_3d;
   settings_.volume_tets = r.volume_tets;
   settings_.ray_samples = r.ray_samples;
   sync_widgets_from_settings();
@@ -374,7 +382,9 @@ void MainWindow::on_export_python() {
   out << "proj.facet(deflection=" << settings_.deflection
       << ", angular_deg=" << settings_.angular_deg
       << ", mesher=\"" << QString::fromStdString(settings_.mesher)
-      << "\", volume_tets=" << (settings_.volume_tets ? "True" : "False") << ")\n";
+      << "\", volume_tets=" << (settings_.volume_tets ? "True" : "False")
+      << ", gmsh_algorithm_2d=" << settings_.gmsh_algo_2d
+      << ", gmsh_algorithm_3d=" << settings_.gmsh_algo_3d << ")\n";
   out << "report = proj.verify(ray_samples=" << settings_.ray_samples << ")\n";
   out << "print(report.text_report)\n";
   out << "proj.export_dagmc(\"model.h5m\")\n";
@@ -396,6 +406,14 @@ void MainWindow::sync_widgets_from_settings() {
     const int idx = mesher_combo_->findData(QString::fromStdString(settings_.mesher));
     if (idx >= 0) { mesher_combo_->blockSignals(true); mesher_combo_->setCurrentIndex(idx); mesher_combo_->blockSignals(false); }
   }
+  auto sync_algo = [](QComboBox* cb, int val, bool on) {
+    if (!cb) return;
+    cb->setEnabled(on);
+    const int idx = cb->findData(val);
+    if (idx >= 0) { cb->blockSignals(true); cb->setCurrentIndex(idx); cb->blockSignals(false); }
+  };
+  sync_algo(gmsh_algo2d_combo_, settings_.gmsh_algo_2d, settings_.mesher == "gmsh");
+  sync_algo(gmsh_algo3d_combo_, settings_.gmsh_algo_3d, settings_.mesher == "gmsh" && settings_.volume_tets);
   if (volume_tets_cb_) {
     volume_tets_cb_->blockSignals(true); volume_tets_cb_->setChecked(settings_.volume_tets); volume_tets_cb_->blockSignals(false);
   }

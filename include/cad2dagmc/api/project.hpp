@@ -155,7 +155,9 @@ class Project {
                double min_mesh_size = 0.0,
                double max_mesh_size = 0.0,
                std::string_view mesher = "occt",
-               bool volume_tets = false);
+               bool volume_tets = false,
+               int gmsh_algorithm_2d = 5,
+               int gmsh_algorithm_3d = 10);
   Result<VerifySummary> verify(std::size_t ray_samples = 1000,
                                std::size_t overlap_samples = 500,
                                bool require_materials = true);
@@ -202,6 +204,8 @@ struct Recipe {
   double deflection = 0.0;
   double angular_deg = 15.0;
   std::string mesher = "occt";
+  int gmsh_algorithm_2d = 5;
+  int gmsh_algorithm_3d = 10;
   bool volume_tets = false;
   std::size_t ray_samples = 1000;
   std::string output_h5m;
