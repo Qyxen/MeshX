@@ -451,13 +451,16 @@ void test_compact_dialogs() {
   auto unsaved_dlg = create_unsaved_changes_dialog(&host);
   unsaved_dlg->show();
   QApplication::processEvents();
-  GUI_REQUIRE(unsaved_dlg->width() >= 480);
   GUI_REQUIRE(unsaved_dlg->buttons().size() == 3);
+  int sum_btn_w = 0;
   for (QAbstractButton* btn : unsaved_dlg->buttons()) {
     const int icon_w = btn->icon().isNull() ? 0 : btn->iconSize().width() + 6;
     const int needed = btn->fontMetrics().horizontalAdvance(btn->text()) + icon_w + 16;
     GUI_REQUIRE(btn->width() >= needed);
+    sum_btn_w += btn->width();
   }
+  GUI_REQUIRE(unsaved_dlg->width() >= sum_btn_w + 16);
+  GUI_REQUIRE(unsaved_dlg->width() <= sum_btn_w + 90);
   unsaved_dlg->close();
 }
 

@@ -230,15 +230,19 @@ std::unique_ptr<QMessageBox> create_unsaved_changes_dialog(QWidget* parent) {
   box->setDefaultButton(QMessageBox::Save);
   box->ensurePolished();
 
+  int total_btn_w = 0;
   for (QAbstractButton* btn : box->buttons()) {
     btn->ensurePolished();
     const int icon_w = btn->icon().isNull() ? 0 : btn->iconSize().width() + 8;
     const int text_w = btn->fontMetrics().horizontalAdvance(btn->text());
-    const int needed = std::max({72, btn->sizeHint().width() + 12, text_w + icon_w + 32});
+    const int needed = std::max({68, btn->sizeHint().width() + 4, text_w + icon_w + 24});
     btn->setMinimumWidth(needed);
+    total_btn_w += needed;
   }
+  const int n_btns = static_cast<int>(box->buttons().size());
+  const int min_dialog_w = total_btn_w + std::max(0, n_btns - 1) * 8 + 24;
   if (auto* grid = qobject_cast<QGridLayout*>(box->layout())) {
-    grid->addItem(new QSpacerItem(480, 0, QSizePolicy::Minimum, QSizePolicy::Expanding),
+    grid->addItem(new QSpacerItem(min_dialog_w, 0, QSizePolicy::Minimum, QSizePolicy::Expanding),
                   grid->rowCount(), 0, 1, grid->columnCount());
   }
   box->adjustSize();
