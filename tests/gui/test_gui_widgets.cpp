@@ -257,23 +257,16 @@ void test_main_window_smoke() {
   {
     FILE* f = std::fopen(stl_path.string().c_str(), "w");
     GUI_REQUIRE(f != nullptr);
-    std::fputs(
-        "solid tet\n"
-        "facet normal 0 0 -1\n outer loop\n  vertex 0 0 0\n  vertex 0 1 0\n  vertex 1 0 0\n endloop\nendfacet\n"
-        "facet normal 0 -1 0\n outer loop\n  vertex 0 0 0\n  vertex 1 0 0\n  vertex 0 0 1\n endloop\nendfacet\n"
-        "facet normal -1 0 0\n outer loop\n  vertex 0 0 0\n  vertex 0 0 1\n  vertex 0 1 0\n endloop\nendfacet\n"
-        "facet normal 1 1 1\n outer loop\n  vertex 1 0 0\n  vertex 0 1 0\n  vertex 0 0 1\n endloop\nendfacet\n"
-        "endsolid tet\n",
-        f);
+    std::fputs("solid tet\nfacet normal 0 0 -1\n outer loop\n  vertex 0 0 0\n  vertex 0 1 0\n  vertex 1 0 0\n endloop\nendfacet\n"
+               "facet normal 0 -1 0\n outer loop\n  vertex 0 0 0\n  vertex 1 0 0\n  vertex 0 0 1\n endloop\nendfacet\n"
+               "facet normal -1 0 0\n outer loop\n  vertex 0 0 0\n  vertex 0 0 1\n  vertex 0 1 0\n endloop\nendfacet\n"
+               "facet normal 1 1 1\n outer loop\n  vertex 1 0 0\n  vertex 0 1 0\n  vertex 0 0 1\n endloop\nendfacet\nendsolid tet\n", f);
     std::fclose(f);
   }
 
   auto wait_idle = [](MainWindow& win) {
-    QElapsedTimer t;
-    t.start();
-    while (win.is_busy() && t.elapsed() < 10000) {
-      QCoreApplication::processEvents();
-    }
+    QElapsedTimer t; t.start();
+    while (win.is_busy() && t.elapsed() < 10000) QCoreApplication::processEvents();
     GUI_REQUIRE(!win.is_busy());
   };
 
@@ -400,8 +393,13 @@ void test_main_window_smoke() {
   GUI_REQUIRE(ortho_act && ortho_act->isChecked());
   win.execute_command("grid on", false);
   win.execute_command("ortho off", false);
-  GUI_REQUIRE(grid_act->isChecked());
-  GUI_REQUIRE(!ortho_act->isChecked());
+  GUI_REQUIRE(grid_act->isChecked() && !ortho_act->isChecked());
+  win.viewport()->set_measure_plane(MeasurePlane::XY);
+  GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::XY);
+  win.viewport()->set_measure_plane(MeasurePlane::YZ);
+  win.viewport()->set_measure_plane(MeasurePlane::XZ);
+  win.viewport()->set_measure_plane(MeasurePlane::Dist3D);
+  GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::Dist3D);
 
   const auto proj_dir = tmp_dir / "saved_proj.cad2dagmc";
   std::filesystem::create_directories(proj_dir);

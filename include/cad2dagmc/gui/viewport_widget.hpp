@@ -46,6 +46,13 @@ enum class PickMode {
   Measure = 2,
 };
 
+enum class MeasurePlane {
+  Dist3D = 0,
+  XY = 1,
+  YZ = 2,
+  XZ = 3,
+};
+
 class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core {
   Q_OBJECT
  public:
@@ -85,6 +92,8 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void set_selected_surface(std::uint32_t surf_id);
   void set_hidden_volumes(const std::set<std::uint32_t>& vols);
   void set_pick_mode(PickMode mode);
+  void set_measure_plane(MeasurePlane plane);
+  MeasurePlane measure_plane() const { return measure_plane_; }
   void clear_measurement();
   const std::set<std::uint32_t>& selected_volumes() const { return selected_volumes_; }
   const std::set<std::uint32_t>& hidden_volumes() const { return hidden_volumes_; }
@@ -105,6 +114,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void clip_axis_changed(ClipAxis axis);
   void grid_toggled(bool show);
   void ortho_toggled(bool ortho);
+  void measure_plane_changed(MeasurePlane plane);
 
  protected:
   void initializeGL() override;
@@ -125,6 +135,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void layout_hud();
   bool screen_ray(const QPoint& pos, Vec3& origin, Vec3& dir) const;
   PickResult pick_at(const QPoint& pos) const;
+  bool pick_measure_point(const QPoint& pos, Vec3& out_pt) const;
   std::array<double, 4> active_clip_plane() const;
   double active_clip_world_coord() const;
   bool hit_test_clip_gizmo(const QPoint& pos) const;
@@ -183,6 +194,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   std::uint32_t hovered_volume_ = 0;
   std::uint32_t selected_surface_ = 0;
   PickMode pick_mode_ = PickMode::Volume;
+  MeasurePlane measure_plane_ = MeasurePlane::Dist3D;
   int measure_stage_ = 0;
   Vec3 measure_p1_;
   Vec3 measure_p2_;

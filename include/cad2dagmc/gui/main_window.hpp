@@ -170,6 +170,7 @@ class MainWindow : public QMainWindow {
   QToolButton* btn_clip_ = nullptr;
   QActionGroup* color_by_group_ = nullptr;
   QActionGroup* clip_group_ = nullptr;
+  QActionGroup* measure_plane_group_ = nullptr;
 
   std::array<CollapsibleCard*, 7> step_cards_{};
   SegmentedControl* facet_preset_seg_ = nullptr;

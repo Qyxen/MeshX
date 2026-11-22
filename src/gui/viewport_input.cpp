@@ -120,6 +120,14 @@ double seg_dist2(const QPointF& p, const QPointF& a, const QPointF& b) {
   const QPointF d = p - (a + ab * t);
   return QPointF::dotProduct(d, d);
 }
+QMatrix4x4 vp_matrix(const render::OrbitCamera& cam, int w, int h) {
+  const auto proj = cam.projection_matrix(static_cast<float>(w) / h);
+  const auto view = cam.view_matrix();
+  QMatrix4x4 m_proj, m_view;
+  for (int c = 0; c < 4; ++c)
+    for (int r = 0; r < 4; ++r) { m_proj(r, c) = proj[c * 4 + r]; m_view(r, c) = view[c * 4 + r]; }
+  return m_proj * m_view;
+}
 }  // namespace
 
 bool ViewportWidget::hit_test_clip_gizmo(const QPoint& pos) const {
@@ -127,14 +135,7 @@ bool ViewportWidget::hit_test_clip_gizmo(const QPoint& pos) const {
   if (clip_axis_ != ClipAxis::X && clip_axis_ != ClipAxis::Y && clip_axis_ != ClipAxis::Z) {
     return false;
   }
-  const float aspect = static_cast<float>(width()) / height();
-  const auto proj = camera_.projection_matrix(aspect);
-  const auto view = camera_.view_matrix();
-  QMatrix4x4 m_proj, m_view;
-  for (int c = 0; c < 4; ++c) {
-    for (int r = 0; r < 4; ++r) { m_proj(r, c) = proj[c * 4 + r]; m_view(r, c) = view[c * 4 + r]; }
-  }
-  const QMatrix4x4 vp = m_proj * m_view;
+  const QMatrix4x4 vp = vp_matrix(camera_, width(), height());
   const Vec3 pad = (mesh_bbox_.hi - mesh_bbox_.lo) * 0.08;
   const Vec3 lo = mesh_bbox_.lo - pad;
   const Vec3 hi = mesh_bbox_.hi + pad;
@@ -165,14 +166,7 @@ bool ViewportWidget::hit_test_clip_gizmo(const QPoint& pos) const {
 
 void ViewportWidget::drag_clip_plane(const QPoint& from, const QPoint& to) {
   if (mesh_bbox_.empty() || width() <= 0 || height() <= 0) return;
-  const float aspect = static_cast<float>(width()) / height();
-  const auto proj = camera_.projection_matrix(aspect);
-  const auto view = camera_.view_matrix();
-  QMatrix4x4 m_proj, m_view;
-  for (int c = 0; c < 4; ++c) {
-    for (int r = 0; r < 4; ++r) { m_proj(r, c) = proj[c * 4 + r]; m_view(r, c) = view[c * 4 + r]; }
-  }
-  const QMatrix4x4 vp = m_proj * m_view;
+  const QMatrix4x4 vp = vp_matrix(camera_, width(), height());
   const Vec3 c = mesh_bbox_.center();
   Vec3 dir{1.0, 0.0, 0.0};
   double span = mesh_bbox_.diagonal();
@@ -234,6 +228,27 @@ PickResult ViewportWidget::pick_at(const QPoint& pos) const {
   const bool clip_on = (clip_axis_ != ClipAxis::None && !mesh_bbox_.empty());
   return pick_mesh_ray(cached_mesh_, orig, dir, hidden_volumes_, clip_on,
                        active_clip_plane(), &mesh_bvh_);
+}
+
+bool ViewportWidget::pick_measure_point(const QPoint& pos, Vec3& out_pt) const {
+  if (const auto hit = pick_at(pos); hit.hit) { out_pt = hit.hit_point; return true; }
+  if (measure_plane_ == MeasurePlane::Dist3D) return false;
+  Vec3 orig, dir;
+  if (!screen_ray(pos, orig, dir)) return false;
+  const Vec3 ref = (measure_stage_ == 1) ? measure_p1_
+                                         : (mesh_bbox_.empty() ? camera_.target() : mesh_bbox_.center());
+  auto solve = [&](double o, double d, double c) {
+    if (std::abs(d) < 1e-6) return false;
+    const double t = (c - o) / d;
+    if (t <= 0.0) return false;
+    out_pt = orig + dir * t;
+    return true;
+  };
+  if (measure_plane_ == MeasurePlane::XY)
+    return solve(orig.z, dir.z, (measure_stage_ != 1 && clip_axis_ == ClipAxis::Z) ? active_clip_world_coord() : ref.z);
+  if (measure_plane_ == MeasurePlane::YZ)
+    return solve(orig.x, dir.x, (measure_stage_ != 1 && clip_axis_ == ClipAxis::X) ? active_clip_world_coord() : ref.x);
+  return solve(orig.y, dir.y, (measure_stage_ != 1 && clip_axis_ == ClipAxis::Y) ? active_clip_world_coord() : ref.y);
 }
 
 void ViewportWidget::show_context_menu(const QPoint& global_pos) {
@@ -343,18 +358,7 @@ void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
     box_selecting_ = false;
     const QRect rc = box_select_rect_.normalized();
     if (rc.width() > 4 && rc.height() > 4 && width() > 0 && height() > 0) {
-      const float aspect = static_cast<float>(width()) / height();
-      const auto proj = camera_.projection_matrix(aspect);
-      const auto view = camera_.view_matrix();
-      QMatrix4x4 m_proj;
-      QMatrix4x4 m_view;
-      for (int c = 0; c < 4; ++c) {
-        for (int r = 0; r < 4; ++r) {
-          m_proj(r, c) = proj[c * 4 + r];
-          m_view(r, c) = view[c * 4 + r];
-        }
-      }
-      const QMatrix4x4 vp = m_proj * m_view;
+      const QMatrix4x4 vp = vp_matrix(camera_, width(), height());
       std::set<std::uint32_t> sel =
           (event->modifiers() & Qt::ControlModifier) ? selected_volumes_ : std::set<std::uint32_t>{};
       for (std::size_t i = 0; i < cached_mesh_.triangles.size(); ++i) {
@@ -377,20 +381,21 @@ void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
   }
   if (mouse_dragged_) return;
   if (event->button() == Qt::LeftButton) {
-    const auto hit = pick_at(event->pos());
     if (pick_mode_ == PickMode::Measure) {
-      if (hit.hit) {
+      Vec3 pt;
+      if (pick_measure_point(event->pos(), pt)) {
         if (measure_stage_ == 0 || measure_stage_ == 2) {
-          measure_p1_ = hit.hit_point;
+          measure_p1_ = pt;
           measure_stage_ = 1;
         } else {
-          measure_p2_ = hit.hit_point;
+          measure_p2_ = pt;
           measure_stage_ = 2;
         }
         update();
       }
       return;
     }
+    const auto hit = pick_at(event->pos());
     if (pick_mode_ == PickMode::Surface) {
       selected_surface_ = hit.hit ? hit.surface_id : 0;
       selected_volumes_.clear();

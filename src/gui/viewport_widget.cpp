@@ -193,6 +193,7 @@ void ViewportWidget::set_graveyard_preview(bool enabled, double margin_fraction,
 }
 
 void ViewportWidget::set_orthographic(bool ortho) { camera_.set_orthographic(ortho); update(); emit ortho_toggled(ortho); }
+void ViewportWidget::set_measure_plane(MeasurePlane plane) { measure_plane_ = plane; update(); emit measure_plane_changed(plane); }
 void ViewportWidget::set_wireframe(bool enabled) { set_render_mode(enabled ? RenderMode::Wireframe : RenderMode::ShadedEdges); }
 void ViewportWidget::set_xray(bool enabled) { set_render_mode(enabled ? RenderMode::XRay : RenderMode::ShadedEdges); }
 
@@ -459,12 +460,29 @@ void ViewportWidget::paintGL() {
       return QPointF((clip.x() / w * 0.5f + 0.5f) * width(), (0.5f - clip.y() / w * 0.5f) * height());
     };
     const Vec3 d = measure_p2_ - measure_p1_;
+    Vec3 vis_b = measure_p2_;
+    QString lbl;
+    if (measure_plane_ == MeasurePlane::XY) {
+      vis_b.z = measure_p1_.z;
+      lbl = QString("XY: %1 cm  (dX:%2 dY:%3)")
+                .arg(std::hypot(d.x, d.y), 0, 'g', 5).arg(std::abs(d.x), 0, 'g', 4).arg(std::abs(d.y), 0, 'g', 4);
+    } else if (measure_plane_ == MeasurePlane::YZ) {
+      vis_b.x = measure_p1_.x;
+      lbl = QString("YZ: %1 cm  (dY:%2 dZ:%3)")
+                .arg(std::hypot(d.y, d.z), 0, 'g', 5).arg(std::abs(d.y), 0, 'g', 4).arg(std::abs(d.z), 0, 'g', 4);
+    } else if (measure_plane_ == MeasurePlane::XZ) {
+      vis_b.y = measure_p1_.y;
+      lbl = QString("XZ: %1 cm  (dX:%2 dZ:%3)")
+                .arg(std::hypot(d.x, d.z), 0, 'g', 5).arg(std::abs(d.x), 0, 'g', 4).arg(std::abs(d.z), 0, 'g', 4);
+    } else {
+      lbl = QString("3D: %1 cm  (dX:%2 dY:%3 dZ:%4)")
+                .arg(length(d), 0, 'g', 5).arg(std::abs(d.x), 0, 'g', 4)
+                .arg(std::abs(d.y), 0, 'g', 4).arg(std::abs(d.z), 0, 'g', 4);
+    }
     stats.has_measure = true;
     stats.measure_screen_a = to_screen(measure_p1_);
-    stats.measure_screen_b = to_screen(measure_p2_);
-    stats.measure_label = QString("L = %1 cm  (dX:%2 dY:%3 dZ:%4)")
-                              .arg(length(d), 0, 'g', 5).arg(std::abs(d.x), 0, 'g', 4)
-                              .arg(std::abs(d.y), 0, 'g', 4).arg(std::abs(d.z), 0, 'g', 4);
+    stats.measure_screen_b = to_screen(vis_b);
+    stats.measure_label = lbl;
   }
 
   QPainter painter(this);

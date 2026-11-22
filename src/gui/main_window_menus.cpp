@@ -8,6 +8,7 @@
 #include <QStatusBar>
 #include <QToolBar>
 #include <QWidget>
+#include <utility>
 
 #include "cad2dagmc/gui/command_exec.hpp"
 #include "cad2dagmc/gui/icons.hpp"
@@ -229,6 +230,39 @@ void MainWindow::setup_menus_and_toolbar() {
   btn_pick_vol_ = make_pick_btn("Volume", "Pick volumes in 3D (V)", 0);
   btn_pick_surf_ = make_pick_btn("Surface", "Pick surfaces in 3D (S)", 1);
   btn_pick_meas_ = make_pick_btn("Measure", "Measure 3D distance (M)", 2);
+  btn_pick_meas_->setPopupMode(QToolButton::MenuButtonPopup);
+  auto* meas_menu = new QMenu(btn_pick_meas_);
+  measure_plane_group_ = new QActionGroup(meas_menu);
+  measure_plane_group_->setExclusive(true);
+  const struct { const char* label; const char* tip; MeasurePlane plane; } kMeasModes[] = {
+      {"Measure: 3D", "Measure 3D distance (M)", MeasurePlane::Dist3D},
+      {"Measure: XY Plane (2D)", "Measure 2D distance in XY plane (M)", MeasurePlane::XY},
+      {"Measure: YZ Plane (2D)", "Measure 2D distance in YZ plane (M)", MeasurePlane::YZ},
+      {"Measure: XZ Plane (2D)", "Measure 2D distance in XZ plane (M)", MeasurePlane::XZ},
+  };
+  for (const auto& mm : kMeasModes) {
+    QAction* a = meas_menu->addAction(mm.label);
+    a->setCheckable(true);
+    a->setData(static_cast<int>(mm.plane));
+    if (mm.plane == MeasurePlane::Dist3D) a->setChecked(true);
+    measure_plane_group_->addAction(a);
+    connect(a, &QAction::triggered, this, [this, plane = mm.plane, tip = QString(mm.tip)] {
+      btn_pick_meas_->setChecked(true);
+      btn_pick_meas_->setToolTip(tip);
+      viewport_->set_pick_mode(PickMode::Measure);
+      viewport_->set_measure_plane(plane);
+      update_status_badges();
+    });
+  }
+  meas_menu->addSeparator();
+  meas_menu->addAction("Clear Measurement", this, [this] { viewport_->clear_measurement(); });
+  btn_pick_meas_->setMenu(meas_menu);
+  connect(viewport_, &ViewportWidget::measure_plane_changed, this, [this](MeasurePlane mp) {
+    for (QAction* a : measure_plane_group_->actions()) {
+      const bool match = (a->data().toInt() == static_cast<int>(mp));
+      a->blockSignals(true); a->setChecked(match); a->blockSignals(false);
+    }
+  });
   btn_pick_vol_->setChecked(true);
   connect(pick_group_, &QButtonGroup::idClicked, this, [this](int m) {
     viewport_->set_pick_mode(static_cast<PickMode>(m));
@@ -355,24 +389,21 @@ void MainWindow::setup_menus_and_toolbar() {
 void MainWindow::refresh_icons() {
   const QColor col = icon_color_for_theme(theme_);
   setWindowIcon(make_icon(IconId::AppLogo, col, 32));
-  act_import_->setIcon(make_icon(IconId::Import, col, 22));
-  act_open_proj_->setIcon(make_icon(IconId::Open, col, 22));
-  act_save_proj_->setIcon(make_icon(IconId::Save, col, 22));
-  act_save_proj_as_->setIcon(make_icon(IconId::Save, col, 22));
-  act_run_->setIcon(make_icon(IconId::RunAll, col, 22));
-  act_verify_->setIcon(make_icon(IconId::Verify, col, 22));
-  act_export_->setIcon(make_icon(IconId::Export, col, 22));
-  act_fit_->setIcon(make_icon(IconId::FitView, col, 22));
-  act_edges_->setIcon(make_icon(IconId::ShadedEdges, col, 22));
-  act_shaded_->setIcon(make_icon(IconId::Shaded, col, 22));
-  act_wire_->setIcon(make_icon(IconId::Wireframe, col, 22));
-  act_xray_->setIcon(make_icon(IconId::XRay, col, 22));
-  act_grid_->setIcon(make_icon(IconId::Grid, col, 22));
-  act_ortho_->setIcon(make_icon(IconId::Ortho, col, 22));
+  const std::pair<QAction*, IconId> act_icons[] = {
+      {act_import_, IconId::Import}, {act_open_proj_, IconId::Open},
+      {act_save_proj_, IconId::Save}, {act_save_proj_as_, IconId::Save},
+      {act_run_, IconId::RunAll}, {act_verify_, IconId::Verify},
+      {act_export_, IconId::Export}, {act_fit_, IconId::FitView},
+      {act_edges_, IconId::ShadedEdges}, {act_shaded_, IconId::Shaded},
+      {act_wire_, IconId::Wireframe}, {act_xray_, IconId::XRay},
+      {act_grid_, IconId::Grid}, {act_ortho_, IconId::Ortho},
+      {act_theme_, IconId::ThemeToggle}, {act_cancel_, IconId::Cancel},
+  };
+  for (const auto& [a, id] : act_icons) {
+    if (a) a->setIcon(make_icon(id, col, 22));
+  }
   if (btn_color_by_) btn_color_by_->setIcon(make_icon(IconId::ColorBy, col, 22));
   if (btn_clip_) btn_clip_->setIcon(make_icon(IconId::ClipPlane, col, 22));
-  act_theme_->setIcon(make_icon(IconId::ThemeToggle, col, 22));
-  act_cancel_->setIcon(make_icon(IconId::Cancel, col, 22));
   if (btn_pick_vol_) btn_pick_vol_->setIcon(make_icon(IconId::PickVolume, col, 22));
   if (btn_pick_surf_) btn_pick_surf_->setIcon(make_icon(IconId::PickSurface, col, 22));
   if (btn_pick_meas_) btn_pick_meas_->setIcon(make_icon(IconId::Measure, col, 22));
