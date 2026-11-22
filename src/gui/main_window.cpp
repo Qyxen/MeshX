@@ -13,6 +13,7 @@
 #include <QMimeData>
 #include <QSettings>
 #include <QStatusBar>
+#include <QUndoCommand>
 
 #include "cad2dagmc/gui/command_exec.hpp"
 #include "cad2dagmc/gui/ui_components.hpp"
@@ -22,8 +23,8 @@ namespace cad2dagmc::gui {
 namespace {
 bool is_supported_cad_extension(const QString& path) {
   static const QStringList kExts = {
-      "step", "stp", "iges", "igs", "brep", "h5m",
-      "msh",  "vtk", "stl",  "obj", "off",  "ply"};
+      "step", "stp", "iges", "igs", "brep", "py",
+      "h5m",  "msh", "vtk",  "stl", "obj",  "off", "ply"};
   return kExts.contains(QFileInfo(path).suffix().toLower());
 }
 }  // namespace
@@ -91,9 +92,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     }
     update_status_badges();
   });
-  connect(viewport_, &ViewportWidget::import_requested, this, &MainWindow::on_import);
-  connect(viewport_, &ViewportWidget::open_project_requested, this, &MainWindow::on_open_project);
-  connect(viewport_, &ViewportWidget::recent_file_requested, this, &MainWindow::open_cad_file);
 
   QSettings settings("cad2dagmc", "cad2dagmc-gui");
   apply_theme(settings.value("theme", "light").toString() == "dark" ? ThemeMode::Dark : ThemeMode::Light);
@@ -114,10 +112,8 @@ MainWindow::~MainWindow() {
 
 void MainWindow::closeEvent(QCloseEvent* event) {
   if (isWindowModified() && !qApp->platformName().contains("offscreen")) {
-    const auto ans = QMessageBox::question(
-        this, "Unsaved Project Changes",
-        "Save changes to the current project before closing?",
-        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+    auto dlg = create_unsaved_changes_dialog(this);
+    const int ans = dlg->exec();
     if (ans == QMessageBox::Cancel) {
       event->ignore();
       return;
@@ -223,6 +219,10 @@ void MainWindow::open_cad_file(const QString& path) {
     command_dock_->log_error("Unsupported file extension: " + path);
     return;
   }
+  if (QFileInfo(path).suffix().toLower() == "py") {
+    open_python_cad_file(path);
+    return;
+  }
   last_import_path_ = path;
   add_recent_file(path);
   const QString cmd = "import " + quote_command_arg(path);
@@ -287,9 +287,10 @@ void MainWindow::dropEvent(QDropEvent* event) {
 
 void MainWindow::on_import() {
   const QStringList paths = open_files_dialog(
-      this, "Import CAD, Mesh, or DAGMC File(s)",
-      "All Supported (*.step *.stp *.iges *.igs *.brep *.h5m *.msh *.vtk *.stl *.obj *.off *.ply);;"
+      this, "Import CAD, Python Script, Mesh, or DAGMC File(s)",
+      "All Supported (*.step *.stp *.iges *.igs *.brep *.py *.h5m *.msh *.vtk *.stl *.obj *.off *.ply);;"
       "CAD B-Rep (*.step *.stp *.iges *.igs *.brep);;"
+      "Python CAD — CadQuery / Paramak (*.py);;"
       "Mesh & DAGMC (*.h5m *.msh *.vtk *.stl *.obj *.off *.ply);;All Files (*)");
   QStringList cmds;
   for (const QString& p : paths) cmds.append("import " + quote_command_arg(p));
@@ -299,7 +300,7 @@ void MainWindow::on_import() {
 void MainWindow::on_export_volume_mesh() {
   const QString path = save_file_dialog(
       this, "Export Conformal 3D Volume Mesh", "model.msh",
-      "Gmsh Mesh (*.msh);;VTK Unstructured Grid (*.vtk)");
+      "Gmsh Mesh (*.msh);;Volumetric H5M (*.h5m);;VTK Unstructured Grid (*.vtk)");
   if (path.isEmpty()) return;
   execute_command("exportmesh " + quote_command_arg(path), false);
 }
@@ -339,6 +340,140 @@ void MainWindow::run_from_step(StepId start_step) {
   if (static_cast<int>(start_step) <= static_cast<int>(StepId::Facet) && snapshot_.has_geometry) cmds.append("facet");
   if (static_cast<int>(start_step) <= static_cast<int>(StepId::Verify)) cmds.append("verify");
   if (!cmds.isEmpty()) enqueue_commands(cmds);
+}
+
+void MainWindow::run_openmc_verify_cmd(std::size_t particles,
+                                       std::size_t vol_samples,
+                                       const QString& python_hint,
+                                       const QString& raw_cmd,
+                                       bool from_console) {
+  auto timer = std::make_shared<QElapsedTimer>();
+  timer->start();
+  auto holder = std::make_shared<api::OpenmcVerifySummary>();
+  const std::string py_s = python_hint.toStdString();
+  run_async_task(
+      "Running OpenMC neutronics validation...",
+      [this, particles, vol_samples, py_s, holder](ProgressSink sink, CancelToken cancel) -> Status {
+        auto res = project_.verify_openmc(particles, vol_samples, py_s, sink, cancel);
+        if (res.is_err()) return Status::err(res.error().code, res.error().message);
+        *holder = std::move(res.value());
+        return Status::ok();
+      },
+      [this, raw_cmd, from_console, holder, timer](bool ok, const QString& err) {
+        const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
+        if (!ok) {
+          command_dock_->log_error(QString("OpenMC validation failed (%1 s): %2").arg(secs, 0, 'f', 2).arg(err));
+          if (!from_console) command_dock_->echo_command(raw_cmd, false);
+          return;
+        }
+        command_dock_->log_info(QString::fromStdString(holder->text_report));
+        if (!holder->issues.empty()) {
+          api::VerifySummary vs;
+          vs.passed = holder->passed;
+          vs.watertight = holder->lost_particles == 0;
+          vs.total_volumes = snapshot_.volumes.size();
+          vs.total_surfaces = snapshot_.surfaces.size();
+          vs.total_triangles = snapshot_.triangle_count;
+          vs.total_ray_leaks = holder->lost_particles;
+          vs.text_report = holder->text_report;
+          vs.issues = holder->issues;
+          command_dock_->set_verify_summary(vs, snapshot_.volumes);
+        }
+        refresh_viewport(false);
+        if (cmd_dock_) cmd_dock_->show();
+        if (toast_) {
+          toast_->show_message(holder->passed
+                                   ? QString("OpenMC validation passed (%1 particles, 0 lost)")
+                                         .arg(holder->particles_simulated)
+                                   : QString("OpenMC validation failed (%1 lost particles)")
+                                         .arg(holder->lost_particles),
+                               !holder->passed);
+        }
+        if (!from_console) command_dock_->echo_command(raw_cmd, true);
+      },
+      true, false);
+}
+
+void MainWindow::show_status_text(const QString& msg) {
+  if (status_msg_lbl_) status_msg_lbl_->setText("  " + msg);
+}
+
+void MainWindow::update_status_badges() {
+  if (problems_lbl_) {
+    problems_lbl_->setText(QString("  %1 Error(s) | %2 Warning(s)  ").arg(problem_errors_).arg(problem_warnings_));
+  }
+  if (sel_lbl_) {
+    const auto& s = app_state_.selection();
+    if (!s.surfaces.empty()) sel_lbl_->setText(QString("  Sel: Surface #%1  ").arg(*s.surfaces.begin()));
+    else sel_lbl_->setText(QString("  Sel: %1 vol(s)  ").arg(s.volumes.size()));
+  }
+  if (tris_lbl_) tris_lbl_->setText(QString("  %1 tris  ").arg(snapshot_.triangle_count));
+  if (watertight_badge_) {
+    if (watertight_state_ == 1) watertight_badge_->set_status("Watertight: Yes", "pass");
+    else if (watertight_state_ == 0) watertight_badge_->set_status("Watertight: No", "error");
+    else watertight_badge_->set_status("Unverified", "muted");
+  }
+}
+
+void MainWindow::mark_dirty(bool dirty) { setWindowModified(dirty); }
+
+namespace {
+class LambdaUndoCommand : public QUndoCommand {
+ public:
+  LambdaUndoCommand(const QString& text, std::function<void()> undo_fn, std::function<void()> redo_fn)
+      : QUndoCommand(text), undo_fn_(std::move(undo_fn)), redo_fn_(std::move(redo_fn)) {}
+  void undo() override { if (undo_fn_) undo_fn_(); }
+  void redo() override {
+    if (first_) { first_ = false; return; }
+    if (redo_fn_) redo_fn_();
+  }
+ private:
+  std::function<void()> undo_fn_;
+  std::function<void()> redo_fn_;
+  bool first_ = true;
+};
+}  // namespace
+
+void MainWindow::push_metadata_undo(const QString& text,
+                                    std::function<void()> undo_fn,
+                                    std::function<void()> redo_fn) {
+  undo_stack_.push(new LambdaUndoCommand(text, std::move(undo_fn), std::move(redo_fn)));
+}
+
+void MainWindow::apply_theme(ThemeMode mode) {
+  theme_ = mode;
+  apply_application_theme(mode);
+  viewport_->set_dark_theme(mode == ThemeMode::Dark);
+  act_theme_->setText(mode == ThemeMode::Dark ? "Light Mode" : "Dark Mode");
+  refresh_icons();
+  if (materials_panel_) materials_panel_->refresh(snapshot_.volumes);
+}
+
+void MainWindow::on_heal() { execute_command("heal " + QString::number(settings_.heal_tol, 'g', 8), false); }
+void MainWindow::on_imprint() {
+  execute_command("imprint " + QString::number(settings_.imprint_fuzzy, 'g', 8) + " " +
+                      QString::fromStdString(settings_.overlaps), false);
+}
+void MainWindow::on_facet() {
+  if (settings_.graveyard) {
+    execute_command(QString("graveyard %1 %2").arg(settings_.gy_margin).arg(settings_.gy_thickness), false);
+  }
+  execute_command(QString("facet %1 %2 %3 %4").arg(settings_.deflection, 0, 'g', 6)
+                      .arg(settings_.angular_deg, 0, 'g', 4)
+                      .arg(settings_.min_size, 0, 'g', 6)
+                      .arg(settings_.max_size, 0, 'g', 6), false);
+}
+void MainWindow::on_verify() { execute_command("verify " + QString::number(settings_.ray_samples), false); }
+void MainWindow::on_verify_openmc() {
+  const int parts = openmc_particles_ ? openmc_particles_->value() : 10000;
+  execute_command("verify_openmc " + QString::number(parts), false);
+}
+void MainWindow::on_run_all() {
+  if (!snapshot_.has_geometry && !snapshot_.has_facets) on_import();
+  else execute_command("run_all", false);
+}
+void MainWindow::on_toggle_theme() {
+  execute_command(theme_ == ThemeMode::Light ? "theme dark" : "theme light", false);
 }
 
 }  // namespace cad2dagmc::gui

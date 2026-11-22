@@ -4,6 +4,7 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
 #include <gp_Pnt.hxx>
 
 #include <cmath>
@@ -145,6 +146,9 @@ C2D_TEST("Gmsh backend: .geo script generation, .msh v4.1 parser, and topology m
   const std::string safe_geo = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec, true);
   C2D_CHECK(safe_geo.find("Mesh.Algorithm = 1;") != std::string::npos);
   C2D_CHECK(safe_geo.find("Mesh.MeshSizeFromCurvature = 0;") != std::string::npos);
+  spec.gmsh_algorithm_2d = 6;
+  const std::string frontal_geo = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec);
+  C2D_CHECK(frontal_geo.find("Mesh.Algorithm = 6;") != std::string::npos);
 
   // Synthetic ASCII .msh v4.1 for [0,10]^3 box matching the 6 B-Rep faces.
   const auto msh_path = std::filesystem::temp_directory_path() / "cad2dagmc_test_box.msh";
@@ -223,6 +227,9 @@ C2D_TEST("Gmsh 3D conformal tetrahedral mesh shares surface nodes 1-to-1 with DA
   spec.max_mesh_size = 5.0;
   const std::string geo = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec);
   C2D_CHECK(geo.find("Mesh.Algorithm3D = 10;") != std::string::npos);
+  spec.gmsh_algorithm_3d = 4;
+  const std::string geo3d = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec);
+  C2D_CHECK(geo3d.find("Mesh.Algorithm3D = 4;") != std::string::npos);
   C2D_CHECK(geo.find("General.NumThreads = ") != std::string::npos);
   C2D_CHECK(geo.find("Mesh.Binary = 1;") != std::string::npos);
   C2D_CHECK(geo.find("Mesh 3;") != std::string::npos);
@@ -324,4 +331,38 @@ C2D_TEST("Native binary Gmsh MSH v4.1 parser decodes without gmsh subprocess") {
   C2D_CHECK(parsed.value().surfaces[0].tris.size() == 1);
   C2D_CHECK(parsed.value().volumes.size() == 1);
   C2D_CHECK(parsed.value().volumes[0].tets.size() == 1);
+}
+
+C2D_TEST("OCCT TKMesh handles torus seams, large min_mesh_size recovery, and open-vertex welding") {
+  // 1. Torus (double-periodic seam edges) + oversized min_mesh_size recovery
+  geom::Model torus;
+  C2D_REQUIRE(torus.set_shape(BRepPrimAPI_MakeTorus(10.0, 2.0).Shape()).is_ok());
+  FacetingSpec spec = make_faceting_spec(FacetPreset::Medium, torus.bbox().diagonal());
+  spec.min_mesh_size = 5.0;  // larger than minor radius; AdjustMinSize keeps faces meshed
+  auto tres = facet_geom_model(torus, spec);
+  C2D_REQUIRE(tres.is_ok());
+  C2D_CHECK(tres.value().edge_mismatches == 0);
+  C2D_CHECK(count_volume_open_edges(tres.value().model, 0) == 0);
+  C2D_CHECK(tres.value().quality.total_triangles > 20);
+
+  // 2. Open-vertex welding closes unshared coincident corner nodes on a cube
+  FacetModel cracked;
+  cracked.nodes = {
+      {0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
+      {0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1},
+      {0, 0, 0},  // node 8: coincident duplicate of node 0 used by bottom face
+  };
+  FacetSurface s;
+  s.global_id = 1;
+  s.fwd_vol = 0;
+  s.tris = {
+      {8, 2, 1}, {8, 3, 2}, {4, 5, 6}, {4, 6, 7},
+      {0, 1, 5}, {0, 5, 4}, {2, 3, 7}, {2, 7, 6},
+      {0, 4, 7}, {0, 7, 3}, {1, 2, 6}, {1, 6, 5},
+  };
+  cracked.surfaces.push_back(std::move(s));
+  cracked.volumes.push_back(FacetVolume{1, "split_corner", "steel", {0}, {}});
+  C2D_CHECK(count_volume_open_edges(cracked, 0) > 0);
+  C2D_CHECK(seal_volume_tjunctions(cracked, 0, 1e-5) >= 1);
+  C2D_CHECK(count_volume_open_edges(cracked, 0) == 0);
 }

@@ -29,27 +29,13 @@ ViewportWidget::ViewportWidget(QWidget* parent) : QOpenGLWidget(parent) {
   hover_timer_.start();
 
   hud_ = new ViewportHud(this);
-  connect(hud_, &ViewportHud::render_mode_changed, this, [this](int idx) {
-    set_render_mode(static_cast<RenderMode>(idx));
-  });
-  connect(hud_, &ViewportHud::color_by_changed, this, [this](int idx) {
-    set_color_by(static_cast<ColorByMode>(idx));
-  });
-  connect(hud_, &ViewportHud::clip_changed, this, [this](int axis, float pos) {
-    set_clip_plane(static_cast<ClipAxis>(axis), pos);
-    layout_hud();
+  connect(hud_, &ViewportHud::clip_pos_changed, this, [this](float pos) {
+    set_clip_plane(clip_axis_, pos);
   });
   connect(hud_, &ViewportHud::clip_flipped, this, &ViewportWidget::flip_clip_plane);
-  connect(hud_, &ViewportHud::grid_toggled, this, &ViewportWidget::set_show_grid);
-  connect(hud_, &ViewportHud::ortho_toggled, this, &ViewportWidget::set_orthographic);
-
-  welcome_overlay_ = new WelcomeOverlay(this);
-  connect(welcome_overlay_, &WelcomeOverlay::import_clicked, this,
-          &ViewportWidget::import_requested);
-  connect(welcome_overlay_, &WelcomeOverlay::open_project_clicked, this,
-          &ViewportWidget::open_project_requested);
-  connect(welcome_overlay_, &WelcomeOverlay::recent_file_clicked, this,
-          &ViewportWidget::recent_file_requested);
+  connect(hud_, &ViewportHud::clip_closed, this, [this] {
+    set_clip_plane(ClipAxis::None, clip_pos_);
+  });
 }
 
 ViewportWidget::~ViewportWidget() {
@@ -70,12 +56,6 @@ void ViewportWidget::layout_hud() {
   if (hud_) {
     hud_->adjustSize();
     hud_->move(std::max(10, (width() - hud_->width()) / 2), 10);
-  }
-  if (welcome_overlay_) {
-    welcome_overlay_->adjustSize();
-    welcome_overlay_->move((width() - welcome_overlay_->width()) / 2,
-                           (height() - welcome_overlay_->height()) / 2);
-    welcome_overlay_->setVisible(cached_mesh_.triangles.empty());
   }
 }
 
@@ -181,8 +161,8 @@ void ViewportWidget::focus_point(const Vec3& pt) {
   update();
 }
 
-void ViewportWidget::set_render_mode(RenderMode mode) { render_mode_ = mode; hud_->set_render_index(static_cast<int>(mode)); update(); }
-void ViewportWidget::set_color_by(ColorByMode mode) { color_by_ = mode; hud_->set_color_by_index(static_cast<int>(mode)); recolor_mesh_vertices(); update(); }
+void ViewportWidget::set_render_mode(RenderMode mode) { render_mode_ = mode; update(); emit render_mode_changed(mode); }
+void ViewportWidget::set_color_by(ColorByMode mode) { color_by_ = mode; recolor_mesh_vertices(); update(); emit color_by_changed(mode); }
 
 double ViewportWidget::active_clip_world_coord() const {
   if (mesh_bbox_.empty()) return 0.0;
@@ -201,17 +181,41 @@ void ViewportWidget::set_clip_plane(ClipAxis axis, float normalized_pos) {
                        active_clip_world_coord());
   layout_hud();
   update();
+  emit clip_axis_changed(axis);
 }
 
 void ViewportWidget::flip_clip_plane() { clip_flipped_ = !clip_flipped_; update(); }
-void ViewportWidget::set_show_grid(bool show) { show_grid_ = show; hud_->set_grid_checked(show); update(); }
+void ViewportWidget::set_show_grid(bool show) { show_grid_ = show; update(); emit grid_toggled(show); }
 
 void ViewportWidget::set_graveyard_preview(bool enabled, double margin_fraction, double thickness) {
   show_graveyard_ = enabled; graveyard_margin_ = margin_fraction; graveyard_thickness_ = thickness;
   graveyard_dirty_ = true; update();
 }
 
-void ViewportWidget::set_orthographic(bool ortho) { camera_.set_orthographic(ortho); hud_->set_ortho_checked(ortho); update(); }
+void ViewportWidget::set_orthographic(bool ortho) { camera_.set_orthographic(ortho); update(); emit ortho_toggled(ortho); }
+void ViewportWidget::set_measure_plane(MeasurePlane plane) {
+  measure_plane_ = plane;
+  measure_stage_ = 0;
+  measure_hover_valid_ = false;
+  grid_dirty_ = true;
+  if (plane == MeasurePlane::XY) {
+    camera_.fit_bbox(mesh_bbox_);
+    camera_.set_standard_view(-90.0f, 89.9f);
+    set_orthographic(true);
+  } else if (plane == MeasurePlane::YZ) {
+    camera_.fit_bbox(mesh_bbox_);
+    camera_.set_standard_view(0.0f, 0.0f);
+    set_orthographic(true);
+  } else if (plane == MeasurePlane::XZ) {
+    camera_.fit_bbox(mesh_bbox_);
+    camera_.set_standard_view(-90.0f, 0.0f);
+    set_orthographic(true);
+  } else {
+    set_orthographic(false);
+  }
+  update();
+  emit measure_plane_changed(plane);
+}
 void ViewportWidget::set_wireframe(bool enabled) { set_render_mode(enabled ? RenderMode::Wireframe : RenderMode::ShadedEdges); }
 void ViewportWidget::set_xray(bool enabled) { set_render_mode(enabled ? RenderMode::XRay : RenderMode::ShadedEdges); }
 
@@ -219,7 +223,6 @@ void ViewportWidget::set_dark_theme(bool dark) {
   dark_theme_ = dark; grid_dirty_ = true;
   if (hud_) hud_->set_dark_theme(dark);
   if (left_tb_) left_tb_->set_dark_theme(dark);
-  if (welcome_overlay_) welcome_overlay_->set_dark_theme(dark);
   update();
 }
 
@@ -284,7 +287,8 @@ void ViewportWidget::upload_buffers() {
   }
   if (grid_dirty_) {
     grid_dirty_ = false;
-    grid_vertex_data_ = build_ground_grid(mesh_bbox_, dark_theme_);
+    const int grid_plane = (pick_mode_ == PickMode::Measure) ? static_cast<int>(measure_plane_) : 0;
+    grid_vertex_data_ = build_ground_grid(mesh_bbox_, dark_theme_, grid_plane);
     glBindBuffer(GL_ARRAY_BUFFER, grid_vbo_);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(grid_vertex_data_.size() * sizeof(float)),
                  grid_vertex_data_.data(), GL_STATIC_DRAW);
@@ -351,7 +355,8 @@ void ViewportWidget::paintGL() {
     shader_->setUniformValue("u_fill_dir", (cam_b * 0.35f - cam_r * 0.72f - cam_u * 0.30f).normalized());
     shader_->setUniformValue("u_use_override", 0);
 
-    if (show_grid_ && !grid_vertex_data_.empty()) {
+    const bool draw_grid_or_plane = show_grid_ || (pick_mode_ == PickMode::Measure && measure_plane_ != MeasurePlane::Dist3D);
+    if (draw_grid_or_plane && !grid_vertex_data_.empty()) {
       shader_->setUniformValue("u_clip_enabled", 0);
       shader_->setUniformValue("u_unlit", 1);
       shader_->setUniformValue("u_alpha", 1.0f);
@@ -471,21 +476,12 @@ void ViewportWidget::paintGL() {
   stats.hover_tooltip = hover_tooltip_;
   stats.hover_pos = hover_pos_;
   stats.world_units_per_px = (height() > 0) ? (camera_.distance() * 0.9 / height()) : 0.0;
-  if (measure_stage_ == 2) {
-    const QMatrix4x4 vp = m_proj * m_view;
-    auto to_screen = [&](const Vec3& p) {
-      const QVector4D clip = vp * QVector4D(static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z), 1.0f);
-      const float w = (std::abs(clip.w()) > 1e-6f) ? clip.w() : 1.0f;
-      return QPointF((clip.x() / w * 0.5f + 0.5f) * width(), (0.5f - clip.y() / w * 0.5f) * height());
-    };
-    const Vec3 d = measure_p2_ - measure_p1_;
-    stats.has_measure = true;
-    stats.measure_screen_a = to_screen(measure_p1_);
-    stats.measure_screen_b = to_screen(measure_p2_);
-    stats.measure_label = QString("L = %1 cm  (dX:%2 dY:%3 dZ:%4)")
-                              .arg(length(d), 0, 'g', 5).arg(std::abs(d.x), 0, 'g', 4)
-                              .arg(std::abs(d.y), 0, 'g', 4).arg(std::abs(d.z), 0, 'g', 4);
-  }
+  populate_measure_overlay(stats, proj, view, size(), mesh_bbox_,
+                           pick_mode_ == PickMode::Measure,
+                           static_cast<int>(measure_plane_), measure_stage_,
+                           measure_p1_, measure_p2_,
+                           pick_mode_ == PickMode::Measure && measure_hover_valid_,
+                           measure_hover_pt_);
 
   QPainter painter(this);
   paint_viewport_overlays(painter, size(), view, stats);

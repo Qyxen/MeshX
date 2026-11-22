@@ -9,10 +9,16 @@
 #include <filesystem>
 
 #include "cad2dagmc/dagmc/dagmc_model.hpp"
+#include "cad2dagmc/dagmc/h5m_reader.hpp"
 #include "cad2dagmc/facet/faceting.hpp"
 #include "cad2dagmc/geom/imprint.hpp"
 #include "cad2dagmc/geom/model.hpp"
+#include "cad2dagmc/verify/openmc_verify.hpp"
 #include "cad2dagmc/verify/verify.hpp"
+
+#include <cstdlib>
+#include <fstream>
+#include <sys/stat.h>
 
 using namespace cad2dagmc;
 using namespace cad2dagmc::verify;
@@ -120,4 +126,65 @@ C2D_TEST("Phase 8: Deliberately broken models are detected 100%") {
     }
     C2D_CHECK(found_mat);
   }
+}
+
+C2D_TEST("OpenMC validator: dummy-material H5M prep, script generation, and subprocess parser") {
+  DagmcModel dm = make_clean_cube_in_cube();
+  // Strip materials + no graveyard to verify auto_dummy_materials & auto_graveyard.
+  dm.mesh.volumes[0].material.clear();
+  dm.mesh.volumes[1].material = "void";
+
+  OpenmcVerifyOptions opts;
+  opts.particles = 5000;
+  opts.volume_samples = 20000;
+  const auto tmp = std::filesystem::temp_directory_path();
+  const auto test_h5m = tmp / "cad2dagmc_openmc_prep.h5m";
+  Vec3 lo{}, hi{};
+  C2D_REQUIRE(prepare_openmc_test_h5m(dm, test_h5m.string(), opts, lo, hi).is_ok());
+
+  auto reloaded = read_h5m(test_h5m.string());
+  std::filesystem::remove(test_h5m);
+  C2D_REQUIRE(reloaded.is_ok());
+  // 2 original volumes (now assigned dummy material) + 1 auto-added graveyard volume
+  C2D_CHECK(reloaded.value().mesh.volumes.size() == 3);
+  C2D_CHECK(reloaded.value().mesh.volumes[0].material == "cad2dagmc_dummy");
+  C2D_CHECK(reloaded.value().mesh.volumes[1].material == "cad2dagmc_dummy");
+  C2D_CHECK(reloaded.value().mesh.volumes[2].material == "Graveyard");
+  bool has_comp_grp = false;
+  for (const auto& g : reloaded.value().groups) {
+    if (g.name == "mat:cad2dagmc_comp_comp") has_comp_grp = true;
+  }
+  C2D_CHECK(has_comp_grp);
+
+  const std::string py = build_openmc_validation_script("test_model.h5m", "result.txt", lo, hi, opts);
+  C2D_CHECK(py.find("openmc.DAGMCUniverse") != std::string::npos);
+  C2D_CHECK(py.find("MGXSLibrary") != std::string::npos);
+  C2D_CHECK(py.find("VolumeCalculation") != std::string::npos);
+
+  // Explicit nonexistent interpreter must cleanly report unavailable.
+  C2D_CHECK(find_openmc_python("/nonexistent/openmc_python").empty());
+
+  // Fake executable Python stub simulating passing and lost-particle runs.
+  const auto stub_py = tmp / "cad2dagmc_fake_openmc_py.sh";
+  {
+    std::ofstream sf(stub_py);
+    sf << "#!/bin/sh\n"
+       << "if [ \"$1\" = \"-c\" ]; then exit 0; fi\n"
+       << "cat << 'EOF' > result.txt\n"
+       << "META|version|0.15.3-test\n"
+       << "VOL|cad2dagmc_dummy|999.5|1.2\n"
+       << "TRANS|5000|0\n"
+       << "EOF\n";
+  }
+  ::chmod(stub_py.c_str(), 0755);
+  opts.python_executable = stub_py.string();
+  auto rep = verify_with_openmc(dm, opts);
+  std::filesystem::remove(stub_py);
+  C2D_REQUIRE(rep.is_ok());
+  C2D_CHECK(rep.value().openmc_available);
+  C2D_CHECK(rep.value().passed);
+  C2D_CHECK(rep.value().particles_simulated == 5000);
+  C2D_CHECK(rep.value().lost_particles == 0);
+  C2D_CHECK(rep.value().volumes.size() == 1);
+  C2D_APPROX(rep.value().volumes[0].volume_cm3, 999.5, 1e-6);
 }

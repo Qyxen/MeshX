@@ -108,9 +108,10 @@ target_link_libraries(cad2dagmc_dagmc
   PRIVATE TKernel TKMath TKBRep TKG3d TKGeomBase HDF5::HDF5 cad2dagmc_warnings
 )
 
-# Verification & reporting (watertight, orientation, ray-parity, overlaps)
+# Verification & reporting (watertight, orientation, ray-parity, overlaps, OpenMC)
 add_library(cad2dagmc_verify STATIC
   src/verify/verify.cpp
+  src/verify/openmc_verify.cpp
 )
 add_library(cad2dagmc::verify ALIAS cad2dagmc_verify)
 target_link_libraries(cad2dagmc_verify
@@ -122,6 +123,8 @@ target_link_libraries(cad2dagmc_verify
 add_library(cad2dagmc_api STATIC
   src/api/inspect.cpp
   src/api/project.cpp
+  src/api/python_cad.cpp
+  src/api/python_cad_script.cpp
   src/api/recipe.cpp
 )
 add_library(cad2dagmc::api ALIAS cad2dagmc_api)
@@ -202,6 +205,7 @@ if(CAD2DAGMC_WITH_GUI)
     src/gui/main_window_menus.cpp
     src/gui/main_window_docks.cpp
     src/gui/main_window_export.cpp
+    src/gui/python_cad_ui.cpp
     src/gui/main_window.cpp
   )
   target_link_libraries(cad2dagmc_gui_lib

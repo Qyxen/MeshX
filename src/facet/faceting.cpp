@@ -20,22 +20,35 @@ std::uint64_t edge_key(std::uint32_t a, std::uint32_t b) {
   return (static_cast<std::uint64_t>(a) << 32) | b;
 }
 
+double estimate_min_wall_thickness(const geom::Model& model) {
+  std::unordered_map<std::uint32_t, double> vol_area;
+  for (const auto& s : model.surfaces()) {
+    if (s.fwd_vol.valid()) vol_area[s.fwd_vol.value] += s.area;
+    if (s.rev_vol.valid()) vol_area[s.rev_vol.value] += s.area;
+  }
+  double min_t = std::numeric_limits<double>::infinity();
+  for (const auto& v : model.volumes()) {
+    const double area = vol_area[v.id.value];
+    if (v.volume > 0.0 && area > 0.0) min_t = std::min(min_t, 2.0 * v.volume / area);
+  }
+  return std::isfinite(min_t) ? min_t : 0.0;
+}
+
 double resolve_effective_deflection(const geom::Model& model,
                                     const FacetingSpec& spec) {
-  double defl =
-      (spec.deflection > 0.0) ? spec.deflection : model.tolerances().deflection;
-  // Most-restrictive-wins across per-volume and per-surface overrides so
-  // shared edges remain conformal across the single OCCT mesh pass.
-  for (const auto& [_, ov] : spec.per_volume) {
-    if (ov.deflection > 0.0) {
-      defl = std::min(defl, ov.deflection);
+  double defl = spec.deflection;
+  if (defl <= 0.0) {
+    defl = model.tolerances().deflection;
+    const double diag = model.bbox().diagonal();
+    const double min_t = estimate_min_wall_thickness(model);
+    if (min_t > 0.0 && diag > 0.0) {
+      // Prevent thin layers (e.g. tungsten armor) from crossing neighbor faces while staying bounded.
+      defl = std::min(defl, std::max(diag * 5e-5, 0.25 * min_t));
     }
   }
-  for (const auto& [_, ov] : spec.per_surface) {
-    if (ov.deflection > 0.0) {
-      defl = std::min(defl, ov.deflection);
-    }
-  }
+  // Most-restrictive-wins across per-volume and per-surface overrides.
+  for (const auto& [_, ov] : spec.per_volume) if (ov.deflection > 0.0) defl = std::min(defl, ov.deflection);
+  for (const auto& [_, ov] : spec.per_surface) if (ov.deflection > 0.0) defl = std::min(defl, ov.deflection);
   return std::max(1e-9, defl);
 }
 
@@ -229,7 +242,7 @@ std::size_t seal_volume_tjunctions(FacetModel& mesh,
                                    std::uint32_t vol_idx,
                                    double edge_tol,
                                    int max_passes) {
-  std::size_t total_splits = 0;
+  std::size_t total_splits = weld_volume_open_vertices(mesh, vol_idx, edge_tol);
   const double tol2 = edge_tol * edge_tol;
 
   for (int pass = 0; pass < max_passes; ++pass) {

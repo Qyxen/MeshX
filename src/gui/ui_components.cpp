@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/gui/ui_components.hpp"
 
+#include <QAbstractButton>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QPushButton>
 #include <QSettings>
+#include <QSpacerItem>
 #include <QStyle>
 #include <QTreeView>
 
+#include <algorithm>
 #include <cstring>
 
 #include "cad2dagmc/gui/design_tokens.hpp"
@@ -216,6 +220,33 @@ QString choose_dir_dialog(QWidget* parent, const QString& title) {
   const QStringList res =
       run_file_dialog(parent, title, QFileDialog::AcceptOpen, QFileDialog::Directory, {}, {});
   return res.isEmpty() ? QString{} : res.first();
+}
+
+std::unique_ptr<QMessageBox> create_unsaved_changes_dialog(QWidget* parent) {
+  auto box = std::make_unique<QMessageBox>(
+      QMessageBox::Question, QObject::tr("Unsaved Project Changes"),
+      QObject::tr("Save changes to the current project before closing?"),
+      QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, parent);
+  box->setDefaultButton(QMessageBox::Save);
+  box->ensurePolished();
+
+  int total_btn_w = 0;
+  for (QAbstractButton* btn : box->buttons()) {
+    btn->ensurePolished();
+    const int icon_w = btn->icon().isNull() ? 0 : btn->iconSize().width() + 8;
+    const int text_w = btn->fontMetrics().horizontalAdvance(btn->text());
+    const int needed = std::max({68, btn->sizeHint().width() + 4, text_w + icon_w + 24});
+    btn->setMinimumWidth(needed);
+    total_btn_w += needed;
+  }
+  const int n_btns = static_cast<int>(box->buttons().size());
+  const int min_dialog_w = total_btn_w + std::max(0, n_btns - 1) * 8 + 24;
+  if (auto* grid = qobject_cast<QGridLayout*>(box->layout())) {
+    grid->addItem(new QSpacerItem(min_dialog_w, 0, QSizePolicy::Minimum, QSizePolicy::Expanding),
+                  grid->rowCount(), 0, 1, grid->columnCount());
+  }
+  box->adjustSize();
+  return box;
 }
 
 }  // namespace cad2dagmc::gui

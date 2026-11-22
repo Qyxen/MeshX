@@ -24,7 +24,6 @@ namespace cad2dagmc::gui {
 
 class ViewportHud;
 class ViewportLeftToolbar;
-class WelcomeOverlay;
 
 enum class RenderMode {
   ShadedEdges = 0,
@@ -47,6 +46,13 @@ enum class PickMode {
   Measure = 2,
 };
 
+enum class MeasurePlane {
+  Dist3D = 0,
+  XY = 1,
+  YZ = 2,
+  XZ = 3,
+};
+
 class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core {
   Q_OBJECT
  public:
@@ -64,7 +70,6 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   float camera_distance() const { return camera_.distance(); }
   std::size_t geometry_rebuild_count() const { return geometry_rebuild_count_; }
   std::size_t color_update_count() const { return color_update_count_; }
-  WelcomeOverlay* welcome_overlay() const { return welcome_overlay_; }
 
   void fit_view();
   void focus_point(const Vec3& pt);
@@ -87,6 +92,8 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void set_selected_surface(std::uint32_t surf_id);
   void set_hidden_volumes(const std::set<std::uint32_t>& vols);
   void set_pick_mode(PickMode mode);
+  void set_measure_plane(MeasurePlane plane);
+  MeasurePlane measure_plane() const { return measure_plane_; }
   void clear_measurement();
   const std::set<std::uint32_t>& selected_volumes() const { return selected_volumes_; }
   const std::set<std::uint32_t>& hidden_volumes() const { return hidden_volumes_; }
@@ -102,9 +109,12 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void assign_material_requested(const std::set<std::uint32_t>& volume_ids);
   void cursor_world_moved(bool valid, Vec3 pos);
   void pick_mode_changed(int mode);
-  void import_requested();
-  void open_project_requested();
-  void recent_file_requested(const QString& path);
+  void render_mode_changed(RenderMode mode);
+  void color_by_changed(ColorByMode mode);
+  void clip_axis_changed(ClipAxis axis);
+  void grid_toggled(bool show);
+  void ortho_toggled(bool ortho);
+  void measure_plane_changed(MeasurePlane plane);
 
  protected:
   void initializeGL() override;
@@ -125,6 +135,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void layout_hud();
   bool screen_ray(const QPoint& pos, Vec3& origin, Vec3& dir) const;
   PickResult pick_at(const QPoint& pos) const;
+  bool pick_measure_point(const QPoint& pos, bool ortho_lock, Vec3& out_pt) const;
   std::array<double, 4> active_clip_plane() const;
   double active_clip_world_coord() const;
   bool hit_test_clip_gizmo(const QPoint& pos) const;
@@ -168,7 +179,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   float clip_drag_start_pos_ = 0.5f;
   bool clip_flipped_ = false;
   bool clip_dragging_ = false;
-  bool show_grid_ = true;
+  bool show_grid_ = false;
   bool dark_theme_ = false;
   QPoint press_mouse_;
   QPoint last_mouse_;
@@ -183,13 +194,15 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   std::uint32_t hovered_volume_ = 0;
   std::uint32_t selected_surface_ = 0;
   PickMode pick_mode_ = PickMode::Volume;
+  MeasurePlane measure_plane_ = MeasurePlane::Dist3D;
   int measure_stage_ = 0;
   Vec3 measure_p1_;
   Vec3 measure_p2_;
+  bool measure_hover_valid_ = false;
+  Vec3 measure_hover_pt_;
 
   ViewportHud* hud_ = nullptr;
   ViewportLeftToolbar* left_tb_ = nullptr;
-  WelcomeOverlay* welcome_overlay_ = nullptr;
 
   GLuint bg_vao_ = 0;
   GLuint tri_vao_ = 0;

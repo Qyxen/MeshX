@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "cad2dagmc/core/predicates.hpp"
 
@@ -149,6 +150,73 @@ void skin_tet_volumes_to_surfaces(FacetModel& model) {
     }
     model.surfaces[it->second].tris.push_back(rec.tri);
   }
+}
+
+std::size_t weld_volume_open_vertices(FacetModel& mesh,
+                                      std::uint32_t vol_idx,
+                                      double edge_tol) {
+  if (vol_idx >= mesh.volumes.size() || edge_tol <= 0.0) return 0;
+  std::unordered_map<std::uint64_t, std::int32_t> directed;
+  for (std::uint32_t si : mesh.volumes[vol_idx].surf_indices) {
+    const FacetSurface& s = mesh.surfaces[si];
+    const bool rev = (s.rev_vol == static_cast<std::int32_t>(vol_idx));
+    for (const auto& t : s.tris) {
+      const std::uint32_t a = t[0], b = rev ? t[2] : t[1], c = rev ? t[1] : t[2];
+      ++directed[edge_key(a, b)];
+      ++directed[edge_key(b, c)];
+      ++directed[edge_key(c, a)];
+    }
+  }
+  std::vector<std::uint32_t> open_verts;
+  std::unordered_map<std::uint32_t, std::uint32_t> remap;
+  for (const auto& [k, cnt] : directed) {
+    const std::uint32_t u = static_cast<std::uint32_t>(k >> 32);
+    const std::uint32_t v = static_cast<std::uint32_t>(k & 0xFFFFFFFFULL);
+    const auto it = directed.find(edge_key(v, u));
+    if (cnt > (it != directed.end() ? it->second : 0)) {
+      if (remap.emplace(u, u).second) open_verts.push_back(u);
+      if (remap.emplace(v, v).second) open_verts.push_back(v);
+    }
+  }
+  if (open_verts.size() < 2) return 0;
+
+  // Reject welding two vertices that appear in the same triangle (would collapse triangles).
+  auto pair_key = [](std::uint32_t a, std::uint32_t b) {
+    return (a < b) ? edge_key(a, b) : edge_key(b, a);
+  };
+  std::unordered_set<std::uint64_t> same_tri_pairs;
+  for (std::uint32_t si : mesh.volumes[vol_idx].surf_indices) {
+    for (const auto& t : mesh.surfaces[si].tris) {
+      same_tri_pairs.insert(pair_key(t[0], t[1]));
+      same_tri_pairs.insert(pair_key(t[1], t[2]));
+      same_tri_pairs.insert(pair_key(t[2], t[0]));
+    }
+  }
+
+  std::size_t welded = 0;
+  const double tol2 = edge_tol * edge_tol;
+  for (std::size_t i = 0; i < open_verts.size(); ++i) {
+    const std::uint32_t keep = open_verts[i];
+    if (remap[keep] != keep) continue;
+    for (std::size_t j = i + 1; j < open_verts.size(); ++j) {
+      const std::uint32_t cand = open_verts[j];
+      if (remap[cand] != cand || same_tri_pairs.count(pair_key(keep, cand)) != 0) continue;
+      if (length_sq(mesh.nodes[cand] - mesh.nodes[keep]) <= tol2) {
+        remap[cand] = keep;
+        ++welded;
+      }
+    }
+  }
+  if (welded == 0) return 0;
+  for (std::uint32_t si : mesh.volumes[vol_idx].surf_indices) {
+    for (auto& t : mesh.surfaces[si].tris) {
+      for (int k = 0; k < 3; ++k) {
+        auto it = remap.find(t[static_cast<std::size_t>(k)]);
+        if (it != remap.end()) t[static_cast<std::size_t>(k)] = it->second;
+      }
+    }
+  }
+  return welded;
 }
 
 }  // namespace cad2dagmc

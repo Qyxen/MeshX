@@ -8,6 +8,7 @@
 
 #include "cad2dagmc/dagmc/h5m_reader.hpp"
 #include "cad2dagmc/facet/gmsh_facet.hpp"
+#include "cad2dagmc/verify/openmc_verify.hpp"
 #include "cad2dagmc/verify/verify.hpp"
 
 namespace cad2dagmc::api {
@@ -66,11 +67,14 @@ Result<Recipe> load_recipe_file(std::string_view filepath) {
     else if (key == "deflection") r.deflection = std::stod(val);
     else if (key == "angular_deg") r.angular_deg = std::stod(val);
     else if (key == "mesher") r.mesher = (val == "gmsh") ? "gmsh" : "occt";
+    else if (key == "gmsh_algorithm_2d") r.gmsh_algorithm_2d = std::stoi(val);
+    else if (key == "gmsh_algorithm_3d") r.gmsh_algorithm_3d = std::stoi(val);
     else if (key == "volume_mesh") r.volume_tets = (val == "true" || val == "1");
     else if (key == "ray_samples") r.ray_samples = static_cast<std::size_t>(std::stoull(val));
     else if (key == "output") r.output_h5m = val;
     else if (key == "output_vtk") r.output_vtk = val;
     else if (key == "output_msh") r.output_msh = val;
+    else if (key == "output_tet_h5m") r.output_tet_h5m = val;
     else if (key == "output_report") r.output_report_json = val;
   }
 
@@ -103,11 +107,14 @@ Status save_recipe_file(const Recipe& r, std::string_view filepath) {
   out << "deflection: " << r.deflection << "\n";
   out << "angular_deg: " << r.angular_deg << "\n";
   out << "mesher: " << (r.mesher == "gmsh" ? "gmsh" : "occt") << "\n";
+  out << "gmsh_algorithm_2d: " << r.gmsh_algorithm_2d << "\n";
+  out << "gmsh_algorithm_3d: " << r.gmsh_algorithm_3d << "\n";
   out << "volume_mesh: " << (r.volume_tets ? "true" : "false") << "\n";
   out << "ray_samples: " << r.ray_samples << "\n";
   out << "output: " << (r.output_h5m.empty() ? "model.h5m" : r.output_h5m) << "\n";
   if (!r.output_vtk.empty()) out << "output_vtk: " << r.output_vtk << "\n";
   if (!r.output_msh.empty()) out << "output_msh: " << r.output_msh << "\n";
+  if (!r.output_tet_h5m.empty()) out << "output_tet_h5m: " << r.output_tet_h5m << "\n";
   if (!r.output_report_json.empty()) out << "output_report: " << r.output_report_json << "\n";
   return Status::ok();
 }
@@ -140,14 +147,14 @@ Result<VerifySummary> run_recipe(const Recipe& r,
 
   if (proj.has_geometry()) {
     st = proj.facet(r.deflection, r.angular_deg, progress, cancel, 0.0, 0.0,
-                    r.mesher, r.volume_tets);
+                    r.mesher, r.volume_tets, r.gmsh_algorithm_2d, r.gmsh_algorithm_3d);
     if (st.is_err()) return Result<VerifySummary>::err(st.error().code, st.error().message);
   }
 
   auto vres = proj.verify(r.ray_samples, 500, /*require_materials=*/false);
   if (vres.is_err()) return vres;
 
-  st = proj.export_dagmc(r.output_h5m, r.output_vtk, r.output_report_json, r.output_msh);
+  st = proj.export_dagmc(r.output_h5m, r.output_vtk, r.output_report_json, r.output_msh, r.output_tet_h5m);
   if (st.is_err()) return Result<VerifySummary>::err(st.error().code, st.error().message);
   return vres;
 }
@@ -192,5 +199,19 @@ Status retag_h5m_file(std::string_view in_path,
 }
 
 bool is_gmsh_backend_available() { return is_gmsh_available(); }
+bool is_openmc_validator_available(std::string_view python_hint) {
+  return verify::is_openmc_available(python_hint);
+}
+
+Result<OpenmcVerifySummary> verify_h5m_openmc(std::string_view h5m_path,
+                                              std::size_t particles,
+                                              std::size_t volume_samples,
+                                              std::string_view python_hint) {
+  Project proj;
+  if (Status ist = proj.import_cad(h5m_path); ist.is_err()) {
+    return Result<OpenmcVerifySummary>::err(ist.error().code, ist.error().message);
+  }
+  return proj.verify_openmc(particles, volume_samples, python_hint);
+}
 
 }  // namespace cad2dagmc::api

@@ -2,15 +2,19 @@
 #include "test_runner.hpp"
 
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <STEPControl_Writer.hxx>
 #include <TopoDS_Compound.hxx>
 #include <gp_Pnt.hxx>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 
 #include "cad2dagmc/api/project.hpp"
+#include "cad2dagmc/api/python_cad.hpp"
 
 using namespace cad2dagmc::api;
 
@@ -86,4 +90,112 @@ C2D_TEST("Phase 9.1 & 9.2: End-to-end Project facade and Recipe pipeline") {
   std::filesystem::remove(vtk_path);
   std::filesystem::remove(rep_path);
   std::filesystem::remove(recipe_path);
+}
+
+C2D_TEST("Volumetric Tet4 .h5m export via Project facade and reload") {
+  if (!is_gmsh_backend_available()) return;
+  const auto tmp = std::filesystem::temp_directory_path();
+  const auto step_p = tmp / "cad2dagmc_tet_h5m_src.step";
+  const auto surf_h5m = tmp / "cad2dagmc_tet_h5m_surf.h5m";
+  const auto tet_h5m = tmp / "cad2dagmc_tet_h5m_vol.h5m";
+
+  STEPControl_Writer w;
+  w.Transfer(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 20, 20, 20).Shape(), STEPControl_AsIs);
+  C2D_REQUIRE(w.Write(step_p.string().c_str()) == IFSelect_RetDone);
+
+  Project p;
+  C2D_REQUIRE(p.import_cad(step_p.string()).is_ok());
+  C2D_CHECK(p.assign_material({1}, "steel") == 1);
+  C2D_REQUIRE(p.facet(0.0, 15.0, {}, {}, 0.8, 1.2, "gmsh", true, 5, 10).is_ok());
+  C2D_REQUIRE(p.tetrahedra_count() > 0);
+  C2D_REQUIRE(p.export_dagmc(surf_h5m.string(), "", "", "", tet_h5m.string()).is_ok());
+
+  Project p_surf, p_vol;
+  C2D_REQUIRE(p_surf.import_cad(surf_h5m.string()).is_ok());
+  C2D_CHECK(p_surf.tetrahedra_count() == 0);
+  C2D_REQUIRE(p_vol.import_cad(tet_h5m.string()).is_ok());
+  C2D_CHECK(p_vol.tetrahedra_count() == p.tetrahedra_count());
+  C2D_CHECK(p_vol.volumes()[0].material == "steel");
+
+  std::filesystem::remove(step_p);
+  std::filesystem::remove(surf_h5m);
+  std::filesystem::remove(tet_h5m);
+}
+
+C2D_TEST("Python CAD script import (Paramak/CadQuery bridge, units, materials, colors)") {
+  namespace fs = std::filesystem;
+  const fs::path work = fs::temp_directory_path() / "cad2dagmc_pycad_unit_test";
+  fs::remove_all(work);
+  fs::create_directories(work / "OCP");
+
+  // Generate genuine OCCT ASCII BREP for two touching 10x10x10 solids.
+  TopoDS_Shape s1 = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 10, 10, 10).Shape();
+  TopoDS_Shape s2 = BRepPrimAPI_MakeBox(gp_Pnt(10, 0, 0), 10, 10, 10).Shape();
+  auto to_brep = [](const TopoDS_Shape& sh) {
+    std::ostringstream oss;
+    BRepTools::Write(sh, oss);
+    return oss.str();
+  };
+  {
+    std::ofstream b1(work / "s1.brep"); b1 << to_brep(s1);
+    std::ofstream b2(work / "s2.brep"); b2 << to_brep(s2);
+  }
+  // Minimal fake OCP + cadquery + paramak stack in `work` (picked up via sys.path[0]).
+  {
+    std::ofstream ocp_init(work / "OCP" / "__init__.py"); ocp_init << "";
+    std::ofstream ocp_bt(work / "OCP" / "BRepTools.py");
+    ocp_bt << "from pathlib import Path\nclass BRepTools:\n    @staticmethod\n"
+              "    def Write_s(comp, path):\n"
+              "        # Single-compound test fixture: pick 10x10x10+10x10x10 compound saved alongside\n"
+              "        Path(path).write_bytes((Path(__file__).resolve().parents[1] / 'comp.brep').read_bytes())\n"
+              "        return True\n";
+    std::ofstream ocp_b(work / "OCP" / "BRep.py");
+    ocp_b << "class BRep_Builder:\n    def MakeCompound(self, c): pass\n    def Add(self, c, s): pass\n";
+    std::ofstream ocp_t(work / "OCP" / "TopoDS.py");
+    ocp_t << "class TopoDS_Compound: pass\n";
+
+    BRep_Builder b; TopoDS_Compound comp; b.MakeCompound(comp); b.Add(comp, s1); b.Add(comp, s2);
+    std::ofstream cb(work / "comp.brep"); cb << to_brep(comp);
+
+    std::ofstream cq_py(work / "cadquery.py");
+    cq_py << "class Shape:\n    def __init__(self, idx): self.wrapped = idx\n"
+             "    def Solids(self): return [self]\n";
+    std::ofstream pm_py(work / "paramak.py");
+    pm_py << "import cadquery\n"
+             "class _Comp:\n"
+             "    def __init__(self, name, material_tag, color, idx):\n"
+             "        self.name = name; self.material_tag = material_tag\n"
+             "        self.color = color; self.solid = cadquery.Shape(idx)\n"
+             "class BallReactor:\n"
+             "    def __init__(self):\n"
+             "        self.shapes_and_components = [\n"
+             "            _Comp('plasma', 'vacuum', (0.9, 0.2, 0.8), 1),\n"
+             "            _Comp('blanket', 'Li4SiO4', (0.2, 0.6, 0.3), 2),\n"
+             "        ]\n"
+             "    @property\n    def solid(self): return self.shapes_and_components\n";
+    std::ofstream script(work / "reactor.py");
+    script << "import paramak\nmy_tokamak = paramak.BallReactor()\nprint('built tokamak')\n";
+  }
+
+  Project p;
+  std::string log;
+  // Pass /usr/bin/python3 (or env python3) with source_unit="mm" -> 10mm cube = 1 cm^3!
+  const char* py_exe = "/usr/bin/python3";
+  C2D_REQUIRE(p.import_python_script((work / "reactor.py").string(), py_exe, "", "mm", {}, {}, &log).is_ok());
+  C2D_CHECK(log.find("built tokamak") != std::string::npos);
+  C2D_REQUIRE(p.volumes().size() == 2);
+  C2D_CHECK(p.volumes()[0].name == "plasma");
+  C2D_CHECK(p.volumes()[0].material == "vacuum");
+  C2D_CHECK(p.volumes()[1].name == "blanket");
+  C2D_CHECK(p.volumes()[1].material == "Li4SiO4");
+  C2D_CHECK(std::abs(p.volumes()[0].volume - 1.0) < 1e-4);
+  C2D_CHECK(p.volumes()[0].color.r > 0.8f);
+
+  C2D_REQUIRE(p.imprint().is_ok());
+  C2D_REQUIRE(p.facet(0.02, 15.0).is_ok());
+  auto v = p.verify(400, 100, true);
+  C2D_REQUIRE(v.is_ok());
+  C2D_CHECK(v.value().passed && v.value().watertight);
+
+  fs::remove_all(work);
 }

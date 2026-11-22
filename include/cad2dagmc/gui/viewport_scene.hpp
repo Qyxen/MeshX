@@ -77,8 +77,8 @@ void update_scene_colors_in_place(
     std::uint32_t hovered_volume,
     std::uint32_t selected_surface);
 
-// Builds a subtle ground reference grid centered under the model bounding box.
-std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme);
+// Builds a subtle reference grid centered on the model (plane_mode: 0=bottom XY, 1=XY, 2=YZ, 3=XZ).
+std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme, int plane_mode = 0);
 
 // Builds inner + outer wireframe boxes previewing the DAGMC graveyard shell.
 std::vector<float> build_graveyard_wireframe(const BBox& bbox,
@@ -101,5 +101,15 @@ PickResult pick_mesh_ray(const api::MeshBuffer& mesh,
                          bool clip_enabled,
                          const std::array<double, 4>& clip_plane,
                          const Bvh* bvh = nullptr);
+
+// Projects and snaps a point onto the active 2D working plane (1=XY, 2=YZ, 3=XZ)
+// through the model center, snapping to center origin/axes and P1 H/V constraints.
+int snap_measure_plane_point(const BBox& bbox,
+                             int plane_mode,
+                             double world_tol,
+                             bool has_p1,
+                             const Vec3& p1,
+                             bool ortho_lock,
+                             Vec3& pt);
 
 }  // namespace cad2dagmc::gui

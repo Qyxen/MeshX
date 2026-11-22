@@ -5,10 +5,13 @@
 #include <QDockWidget>
 #include <QFrame>
 #include <QLabel>
+#include <QMessageBox>
 #include <QStringList>
 #include <QTimer>
 #include <QToolButton>
 #include <QWidget>
+
+#include <memory>
 
 namespace cad2dagmc::gui {
 
@@ -63,5 +66,6 @@ QString save_file_dialog(QWidget* parent, const QString& title, const QString& d
                          const QString& filter);
 QString choose_dir_dialog(QWidget* parent, const QString& title);
 void center_compact_dialog(class QDialog& dlg, QWidget* parent, int width, int height);
+std::unique_ptr<QMessageBox> create_unsaved_changes_dialog(QWidget* parent);
 
 }  // namespace cad2dagmc::gui

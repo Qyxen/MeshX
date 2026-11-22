@@ -167,15 +167,25 @@ Result<DagmcModel> read_h5m(std::string_view filepath) {
   }
 
   // 2. Read Tri3 connectivity
-  hid_t tds = H5Dopen2(f, "/tstt/elements/Tri3/connectivity", H5P_DEFAULT);
-  const std::int64_t tri_start = read_start_id(tds, 1);
-  hid_t tsp = H5Dget_space(tds);
-  hsize_t tdims[2] = {0, 0};
-  H5Sget_simple_extent_dims(tsp, tdims, nullptr);
-  H5Sclose(tsp);
-  std::vector<std::uint64_t> conn(tdims[0] * 3);
-  H5Dread(tds, H5T_NATIVE_UINT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, conn.data());
-  H5Dclose(tds);
+  auto read_conn = [&](const char* path, std::int64_t& start_out, hsize_t dims_out[2],
+                       std::vector<std::uint64_t>& buf_out) {
+    hid_t ds = H5Dopen2(f, path, H5P_DEFAULT);
+    if (ds < 0) return;
+    start_out = read_start_id(ds, 1);
+    hid_t sp = H5Dget_space(ds);
+    H5Sget_simple_extent_dims(sp, dims_out, nullptr);
+    H5Sclose(sp);
+    buf_out.resize(dims_out[0] * dims_out[1]);
+    if (dims_out[0] > 0) H5Dread(ds, H5T_NATIVE_UINT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, buf_out.data());
+    H5Dclose(ds);
+  };
+  std::int64_t tri_start = 1, tet_start = 1;
+  hsize_t tdims[2] = {0, 0}, tet_dims[2] = {0, 0};
+  std::vector<std::uint64_t> conn, tet_conn;
+  read_conn("/tstt/elements/Tri3/connectivity", tri_start, tdims, conn);
+  if (h5_exists(f, "/tstt/elements/Tet4/connectivity")) {
+    read_conn("/tstt/elements/Tet4/connectivity", tet_start, tet_dims, tet_conn);
+  }
 
   // 3. Read sets/list, contents, children
   hid_t lds = H5Dopen2(f, "/tstt/sets/list", H5P_DEFAULT);
@@ -195,6 +205,7 @@ Result<DagmcModel> read_h5m(std::string_view filepath) {
   std::unordered_map<std::uint64_t, std::int32_t> geom_dim;
   std::unordered_map<std::uint64_t, std::int32_t> global_id;
   std::unordered_map<std::uint64_t, std::string> name_tag;
+  std::unordered_map<std::uint64_t, std::string> category_tag;
 
   const auto dim_ids = read_u64_1d(f, "/tstt/tags/GEOM_DIMENSION/id_list");
   const auto dim_vals = read_i32_1d(f, "/tstt/tags/GEOM_DIMENSION/values");
@@ -224,28 +235,56 @@ Result<DagmcModel> read_h5m(std::string_view filepath) {
     }
   }
 
-  const auto name_ids = read_u64_1d(f, "/tstt/tags/NAME/id_list");
-  const auto name_vals = read_fixed_strings(f, "/tstt/tags/NAME/values");
-  for (std::size_t i = 0; i < std::min(name_ids.size(), name_vals.size()); ++i) {
-    name_tag[name_ids[i]] = name_vals[i];
-  }
+  auto load_str_tag = [&](const char* sparse_base, const char* dense_path,
+                          std::unordered_map<std::uint64_t, std::string>& dst) {
+    const std::string sp_ids_p = std::string(sparse_base) + "/id_list";
+    const std::string sp_vals_p = std::string(sparse_base) + "/values";
+    const auto ids = read_u64_1d(f, sp_ids_p.c_str());
+    const auto vals = read_fixed_strings(f, sp_vals_p.c_str());
+    if (!ids.empty()) {
+      for (std::size_t i = 0; i < std::min(ids.size(), vals.size()); ++i) {
+        dst[ids[i]] = vals[i];
+      }
+    } else {
+      const auto dense_vals = read_fixed_strings(f, dense_path);
+      for (std::size_t i = 0; i < dense_vals.size(); ++i) {
+        if (!dense_vals[i].empty()) {
+          dst[static_cast<std::uint64_t>(set_start + static_cast<std::int64_t>(i))] =
+              dense_vals[i];
+        }
+      }
+    }
+  };
+  load_str_tag("/tstt/tags/NAME", "/tstt/sets/tags/NAME", name_tag);
+  load_str_tag("/tstt/tags/CATEGORY", "/tstt/sets/tags/CATEGORY", category_tag);
 
-  // Read GEOM_SENSE_2
+  // Read GEOM_SENSE_2 (sparse or dense)
   std::unordered_map<std::uint64_t, std::pair<std::uint64_t, std::uint64_t>> sense2;
-  if (h5_exists(f, "/tstt/tags/GEOM_SENSE_2/id_list") &&
-      h5_exists(f, "/tstt/tags/GEOM_SENSE_2/values")) {
-    const auto sids = read_u64_1d(f, "/tstt/tags/GEOM_SENSE_2/id_list");
-    hid_t sds = H5Dopen2(f, "/tstt/tags/GEOM_SENSE_2/values", H5P_DEFAULT);
+  if ((h5_exists(f, "/tstt/tags/GEOM_SENSE_2/id_list") &&
+       h5_exists(f, "/tstt/tags/GEOM_SENSE_2/values")) ||
+      h5_exists(f, "/tstt/sets/tags/GEOM_SENSE_2")) {
+    const bool is_sparse = h5_exists(f, "/tstt/tags/GEOM_SENSE_2/id_list");
+    const auto sids = is_sparse ? read_u64_1d(f, "/tstt/tags/GEOM_SENSE_2/id_list")
+                                : std::vector<std::uint64_t>{};
+    hid_t sds = H5Dopen2(
+        f, is_sparse ? "/tstt/tags/GEOM_SENSE_2/values" : "/tstt/sets/tags/GEOM_SENSE_2",
+        H5P_DEFAULT);
+    hid_t ssp = H5Dget_space(sds);
+    hsize_t sdim0 = static_cast<hsize_t>(H5Sget_simple_extent_npoints(ssp));
+    H5Sclose(ssp);
     const hsize_t adim[1] = {2};
     hid_t mtype = H5Tarray_create2(H5T_NATIVE_UINT64, 1, adim);
-    std::vector<std::uint64_t> pairs(sids.size() * 2, 0);
-    if (!sids.empty()) {
+    std::vector<std::uint64_t> pairs(sdim0 * 2, 0);
+    if (sdim0 > 0) {
       H5Dread(sds, mtype, H5S_ALL, H5S_ALL, H5P_DEFAULT, pairs.data());
     }
     H5Tclose(mtype);
     H5Dclose(sds);
-    for (std::size_t i = 0; i < sids.size(); ++i) {
-      sense2[sids[i]] = {pairs[i * 2], pairs[i * 2 + 1]};
+    for (std::size_t i = 0; i < sdim0; ++i) {
+      const std::uint64_t h = is_sparse
+                                  ? sids[i]
+                                  : static_cast<std::uint64_t>(set_start + static_cast<std::int64_t>(i));
+      sense2[h] = {pairs[i * 2], pairs[i * 2 + 1]};
     }
   }
 
@@ -268,15 +307,47 @@ Result<DagmcModel> read_h5m(std::string_view filepath) {
   struct RawSet {
     std::uint64_t handle;
     std::int32_t dim;
+    bool range_compressed;
     std::int64_t c0, c1, ch0, ch1;
   };
+  auto resolve_dim = [&](std::uint64_t h) -> std::int32_t {
+    if (auto it = geom_dim.find(h); it != geom_dim.end() && it->second >= 0) {
+      return it->second;
+    }
+    if (auto cit = category_tag.find(h); cit != category_tag.end()) {
+      if (cit->second == "Surface") return 2;
+      if (cit->second == "Volume") return 3;
+      if (cit->second == "Group") return 4;
+    }
+    return -1;
+  };
+  auto expand_contents = [&](const RawSet& rs, auto&& fn) {
+    if (rs.range_compressed) {
+      // MOAB MESHSET_RANGE (0x08): contents stores [start_handle, count] pairs.
+      for (std::int64_t ci = rs.c0;
+           ci + 1 <= rs.c1 && static_cast<std::size_t>(ci + 1) < set_contents.size();
+           ci += 2) {
+        const std::uint64_t start = set_contents[static_cast<std::size_t>(ci)];
+        const std::uint64_t count = set_contents[static_cast<std::size_t>(ci + 1)];
+        for (std::uint64_t k = 0; k < count; ++k) fn(start + k);
+      }
+    } else {
+      for (std::int64_t ci = rs.c0;
+           ci <= rs.c1 && static_cast<std::size_t>(ci) < set_contents.size();
+           ++ci) {
+        fn(set_contents[static_cast<std::size_t>(ci)]);
+      }
+    }
+  };
+
   std::vector<RawSet> raw_sets;
   raw_sets.reserve(ldims[0]);
   for (std::size_t i = 0; i < ldims[0]; ++i) {
     const std::uint64_t h = static_cast<std::uint64_t>(set_start + static_cast<std::int64_t>(i));
     const std::int64_t c_end = set_list[i * 4 + 0];
     const std::int64_t ch_end = set_list[i * 4 + 1];
-    raw_sets.push_back(RawSet{h, geom_dim.count(h) ? geom_dim[h] : -1,
+    const bool is_range = (set_list[i * 4 + 3] & 0x08) != 0;
+    raw_sets.push_back(RawSet{h, resolve_dim(h), is_range,
                               prev_c + 1, c_end, prev_ch + 1, ch_end});
     if (c_end > prev_c) prev_c = c_end;
     if (ch_end > prev_ch) prev_ch = ch_end;
@@ -290,16 +361,15 @@ Result<DagmcModel> read_h5m(std::string_view filepath) {
       surf.global_id = global_id.count(rs.handle)
                            ? static_cast<std::uint32_t>(global_id[rs.handle])
                            : (si + 1);
-      for (std::int64_t ci = rs.c0; ci <= rs.c1 && static_cast<std::size_t>(ci) < set_contents.size(); ++ci) {
-        const std::int64_t tidx = static_cast<std::int64_t>(set_contents[ci]) - tri_start;
+      const auto n0 = static_cast<std::uint64_t>(node_start);
+      expand_contents(rs, [&](std::uint64_t elem_h) {
+        const std::int64_t tidx = static_cast<std::int64_t>(elem_h) - tri_start;
         if (tidx >= 0 && static_cast<std::size_t>(tidx) < tdims[0]) {
-          surf.tris.push_back({
-              static_cast<std::uint32_t>(conn[tidx * 3 + 0] - static_cast<std::uint64_t>(node_start)),
-              static_cast<std::uint32_t>(conn[tidx * 3 + 1] - static_cast<std::uint64_t>(node_start)),
-              static_cast<std::uint32_t>(conn[tidx * 3 + 2] - static_cast<std::uint64_t>(node_start)),
-          });
+          surf.tris.push_back({static_cast<std::uint32_t>(conn[tidx * 3 + 0] - n0),
+                               static_cast<std::uint32_t>(conn[tidx * 3 + 1] - n0),
+                               static_cast<std::uint32_t>(conn[tidx * 3 + 2] - n0)});
         }
-      }
+      });
       model.mesh.surfaces.push_back(std::move(surf));
     } else if (rs.dim == 3) {
       const std::uint32_t vi = static_cast<std::uint32_t>(model.mesh.volumes.size());
@@ -308,12 +378,26 @@ Result<DagmcModel> read_h5m(std::string_view filepath) {
       vol.global_id = global_id.count(rs.handle)
                           ? static_cast<std::uint32_t>(global_id[rs.handle])
                           : (vi + 1);
-      vol.name = "Volume_" + std::to_string(vol.global_id);
+      vol.name = (name_tag.count(rs.handle) && !name_tag[rs.handle].empty())
+                     ? name_tag[rs.handle]
+                     : ("Volume_" + std::to_string(vol.global_id));
+      const auto n0 = static_cast<std::uint64_t>(node_start);
+      if (tet_dims[0] > 0) {
+        expand_contents(rs, [&](std::uint64_t elem_h) {
+          const std::int64_t tidx = static_cast<std::int64_t>(elem_h) - tet_start;
+          if (tidx >= 0 && static_cast<std::size_t>(tidx) < tet_dims[0]) {
+            vol.tets.push_back({static_cast<std::uint32_t>(tet_conn[tidx * 4 + 0] - n0),
+                                static_cast<std::uint32_t>(tet_conn[tidx * 4 + 1] - n0),
+                                static_cast<std::uint32_t>(tet_conn[tidx * 4 + 2] - n0),
+                                static_cast<std::uint32_t>(tet_conn[tidx * 4 + 3] - n0)});
+          }
+        });
+      }
       model.mesh.volumes.push_back(std::move(vol));
     }
   }
 
-  // Resolve volume child surfaces and GEOM_SENSE_2
+  // Resolve volume child surfaces, GEOM_SENSE_2, and Groups (supporting MESHSET_RANGE)
   for (const auto& rs : raw_sets) {
     if (rs.dim == 3) {
       const std::uint32_t vi = handle_to_vidx[rs.handle];
@@ -340,12 +424,15 @@ Result<DagmcModel> read_h5m(std::string_view filepath) {
                           ? static_cast<std::uint32_t>(global_id[rs.handle])
                           : static_cast<std::uint32_t>(model.groups.size() + 1);
       grp.name = gname;
-      for (std::int64_t ci = rs.c0; ci <= rs.c1 && static_cast<std::size_t>(ci) < set_contents.size(); ++ci) {
-        const std::uint64_t member = set_contents[ci];
+      expand_contents(rs, [&](std::uint64_t member) {
         if (auto vit = handle_to_vidx.find(member); vit != handle_to_vidx.end()) {
           grp.vol_indices.push_back(vit->second);
           if (gname.rfind("mat:", 0) == 0 && gname.size() > 4) {
-            model.mesh.volumes[vit->second].material = gname.substr(4);
+            const bool is_comp_tag =
+                (gname.size() > 9 && gname.compare(gname.size() - 5, 5, "_comp") == 0);
+            if (!is_comp_tag || model.mesh.volumes[vit->second].material.empty()) {
+              model.mesh.volumes[vit->second].material = gname.substr(4);
+            }
           }
         } else if (auto sit = handle_to_sidx.find(member); sit != handle_to_sidx.end()) {
           grp.surf_indices.push_back(sit->second);
@@ -353,8 +440,21 @@ Result<DagmcModel> read_h5m(std::string_view filepath) {
             model.mesh.surfaces[sit->second].bc = gname.substr(9);
           }
         }
-      }
+      });
       model.groups.push_back(std::move(grp));
+    }
+  }
+
+  // Backfill any volume surf_indices implied by GEOM_SENSE_2 if children omitted them.
+  for (std::size_t si = 0; si < model.mesh.surfaces.size(); ++si) {
+    const auto& s = model.mesh.surfaces[si];
+    for (std::int32_t vi : {s.fwd_vol, s.rev_vol}) {
+      if (vi >= 0 && static_cast<std::size_t>(vi) < model.mesh.volumes.size()) {
+        auto& sv = model.mesh.volumes[static_cast<std::size_t>(vi)].surf_indices;
+        if (std::find(sv.begin(), sv.end(), static_cast<std::uint32_t>(si)) == sv.end()) {
+          sv.push_back(static_cast<std::uint32_t>(si));
+        }
+      }
     }
   }
 

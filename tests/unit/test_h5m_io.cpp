@@ -5,10 +5,12 @@
 #include <BRep_Builder.hxx>
 #include <TopoDS_Compound.hxx>
 #include <gp_Pnt.hxx>
+#include <hdf5.h>
 
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <vector>
 
 #include "cad2dagmc/dagmc/companion_io.hpp"
 #include "cad2dagmc/dagmc/dagmc_model.hpp"
@@ -112,9 +114,11 @@ C2D_TEST("Conformal 3D volume tets share boundary vertices with H5M and export M
   const DagmcModel dm = make_dagmc_model(std::move(fm));
   const auto tmp = std::filesystem::temp_directory_path();
   const auto h5m_out = tmp / "cad2dagmc_vol3d_io.h5m";
+  const auto tet_h5m_out = tmp / "cad2dagmc_vol3d_tet.h5m";
   const auto vtk_out = tmp / "cad2dagmc_vol3d_io.vtk";
   const auto msh_out = tmp / "cad2dagmc_vol3d_io.msh";
   C2D_REQUIRE(write_h5m(dm, h5m_out.string()).is_ok());
+  C2D_REQUIRE(write_tet_h5m(dm, tet_h5m_out.string()).is_ok());
   C2D_REQUIRE(write_vtk(dm, vtk_out.string()).is_ok());
   C2D_REQUIRE(write_gmsh_msh(dm, msh_out.string()).is_ok());
 
@@ -122,6 +126,17 @@ C2D_TEST("Conformal 3D volume tets share boundary vertices with H5M and export M
   C2D_REQUIRE(h5m_read.is_ok());
   C2D_CHECK(h5m_read.value().mesh.nodes.size() == 8);
   C2D_CHECK(count_volume_open_edges(h5m_read.value().mesh, 0) == 0);
+
+  auto tet_h5m_read = read_h5m(tet_h5m_out.string());
+  C2D_REQUIRE(tet_h5m_read.is_ok());
+  C2D_CHECK(tet_h5m_read.value().mesh.nodes.size() == 9);
+  C2D_REQUIRE(tet_h5m_read.value().mesh.volumes.size() == 1);
+  C2D_CHECK(tet_h5m_read.value().mesh.volumes[0].tets.size() == 12);
+  C2D_CHECK(tet_h5m_read.value().mesh.volumes[0].material == "Li4SiO4");
+  C2D_CHECK(count_volume_open_edges(tet_h5m_read.value().mesh, 0) == 0);
+
+  // Error check when writing volumetric .h5m without tets
+  C2D_CHECK(write_tet_h5m(h5m_read.value(), tet_h5m_out.string()).is_err());
 
   auto reparsed = parse_gmsh_msh4(msh_out.string());
   C2D_REQUIRE(reparsed.is_ok());
@@ -135,6 +150,124 @@ C2D_TEST("Conformal 3D volume tets share boundary vertices with H5M and export M
     C2D_CHECK(content.find("CELLS 24") != std::string::npos);
   }
   std::filesystem::remove(h5m_out);
+  std::filesystem::remove(tet_h5m_out);
   std::filesystem::remove(vtk_out);
   std::filesystem::remove(msh_out);
+}
+
+C2D_TEST("H5M reader expands MOAB MESHSET_RANGE (0x08) sets and CATEGORY=Group tags") {
+  const auto tmp = std::filesystem::temp_directory_path();
+  const auto h5m_moab = tmp / "cad2dagmc_moab_range.h5m";
+  {
+    FacetModel fm;
+    fm.nodes = {
+        {0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
+        {0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1},
+    };
+    FacetSurface s;
+    s.global_id = 1;
+    s.fwd_vol = 0;
+    s.tris = {
+        {0, 3, 2}, {0, 2, 1}, {4, 5, 6}, {4, 6, 7},
+        {0, 1, 5}, {0, 5, 4}, {2, 3, 7}, {2, 7, 6},
+        {0, 4, 7}, {0, 7, 3}, {1, 2, 6}, {1, 6, 5},
+    };
+    fm.surfaces.push_back(std::move(s));
+    fm.volumes.push_back(FacetVolume{1, "blk", "steel", {0}, {}});
+    C2D_REQUIRE(write_h5m(make_dagmc_model(std::move(fm)), h5m_moab.string()).is_ok());
+
+    // Rewrite sets/list + sets/contents to MOAB MESHSET_RANGE (0x08 | 0x02 = 10) [start, count]
+    // and clear GEOM_DIMENSION on Group (idx 2) so CATEGORY="Group" fallback is exercised.
+    hid_t f = H5Fopen(h5m_moab.string().c_str(), H5F_ACC_RDWR, H5P_DEFAULT);
+    C2D_REQUIRE(f >= 0);
+    // Nodes: 1..8, Tris: 9..20 (count 12), Sets: Surf=21, Vol=22, Group=23
+    hid_t ds_c = H5Dopen2(f, "/tstt/sets/contents", H5P_DEFAULT);
+    hid_t ds_l = H5Dopen2(f, "/tstt/sets/list", H5P_DEFAULT);
+    H5Dclose(ds_c);
+    H5Ldelete(f, "/tstt/sets/contents", H5P_DEFAULT);
+    const std::vector<std::uint64_t> range_contents = {9, 12, 22, 1};
+    const hsize_t cdims[1] = {range_contents.size()};
+    hid_t csp = H5Screate_simple(1, cdims, nullptr);
+    hid_t nc = H5Dcreate2(f, "/tstt/sets/contents", H5T_STD_U64LE, csp, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+    H5Dwrite(nc, H5T_NATIVE_UINT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, range_contents.data());
+    H5Dclose(nc);
+    H5Sclose(csp);
+
+    std::int64_t slist[12] = {0};
+    H5Dread(ds_l, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist);
+    slist[0 * 4 + 0] = 1;  slist[0 * 4 + 3] = 10;  // Surf: range [9, 12]
+    slist[1 * 4 + 0] = 1;  slist[1 * 4 + 3] = 10;  // Vol: empty
+    slist[2 * 4 + 0] = 3;  slist[2 * 4 + 3] = 10;  // Group: range [22, 1]
+    H5Dwrite(ds_l, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist);
+    H5Dclose(ds_l);
+
+    hid_t ds_g = H5Dopen2(f, "/tstt/tags/GEOM_DIMENSION/values", H5P_DEFAULT);
+    std::int32_t gvals[3] = {2, 3, -1};  // Group dim omitted (-1), must infer from CATEGORY="Group"
+    H5Dwrite(ds_g, H5T_NATIVE_INT32, H5S_ALL, H5S_ALL, H5P_DEFAULT, gvals);
+    H5Dclose(ds_g);
+    H5Fclose(f);
+  }
+
+  auto loaded = read_h5m(h5m_moab.string());
+  std::filesystem::remove(h5m_moab);
+  C2D_REQUIRE(loaded.is_ok());
+  C2D_CHECK(loaded.value().mesh.surfaces.size() == 1);
+  C2D_CHECK(loaded.value().mesh.surfaces[0].tris.size() == 12);
+  C2D_CHECK(loaded.value().mesh.volumes.size() == 1);
+  C2D_CHECK(loaded.value().mesh.volumes[0].material == "steel");
+  C2D_CHECK(count_volume_open_edges(loaded.value().mesh, 0) == 0);
+}
+
+C2D_TEST("H5M reader loads optional /tstt/elements/Tet4/connectivity into volumes") {
+  const auto tmp = std::filesystem::temp_directory_path();
+  const auto h5m_tet = tmp / "cad2dagmc_tet4_read.h5m";
+  {
+    FacetModel fm;
+    fm.nodes = {{0,0,0},{1,0,0},{1,1,0},{0,1,0},{0,0,1},{1,0,1},{1,1,1},{0,1,1}};
+    FacetSurface s;
+    s.global_id = 1;
+    s.fwd_vol = 0;
+    s.bc = "vacuum";
+    s.tris = {{0,3,2},{0,2,1},{4,5,6},{4,6,7},{0,1,5},{0,5,4},
+              {2,3,7},{2,7,6},{0,4,7},{0,7,3},{1,2,6},{1,6,5}};
+    fm.surfaces.push_back(std::move(s));
+    fm.volumes.push_back(FacetVolume{1, "Solid_1", "steel", {0}, {}});
+    C2D_REQUIRE(write_h5m(make_dagmc_model(std::move(fm)), h5m_tet.string()).is_ok());
+
+    hid_t f = H5Fopen(h5m_tet.string().c_str(), H5F_ACC_RDWR, H5P_DEFAULT);
+    hid_t g_tet = H5Gcreate2(f, "/tstt/elements/Tet4", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+    const hsize_t tdims[2] = {2, 4};
+    hid_t sp = H5Screate_simple(2, tdims, nullptr);
+    hid_t ds = H5Dcreate2(g_tet, "connectivity", H5T_STD_U64LE, sp, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+    const std::int64_t tet_start = 100;
+    hid_t asp = H5Screate(H5S_SCALAR);
+    hid_t at = H5Acreate2(ds, "start_id", H5T_STD_I64LE, asp, H5P_DEFAULT, H5P_DEFAULT);
+    H5Awrite(at, H5T_NATIVE_INT64, &tet_start);
+    const std::uint64_t tets[8] = {1, 2, 3, 6, 1, 3, 4, 8};
+    H5Dwrite(ds, H5T_NATIVE_UINT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, tets);
+    H5Aclose(at); H5Sclose(asp); H5Dclose(ds); H5Sclose(sp); H5Gclose(g_tet);
+
+    H5Ldelete(f, "/tstt/sets/contents", H5P_DEFAULT);
+    std::vector<std::uint64_t> contents;
+    for (std::uint64_t h = 9; h <= 20; ++h) contents.push_back(h);
+    contents.push_back(100); contents.push_back(101); contents.push_back(22);
+    const hsize_t cdims[1] = {contents.size()};
+    hid_t csp = H5Screate_simple(1, cdims, nullptr);
+    hid_t cds = H5Dcreate2(f, "/tstt/sets/contents", H5T_STD_U64LE, csp, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+    H5Dwrite(cds, H5T_NATIVE_UINT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, contents.data());
+    H5Dclose(cds); H5Sclose(csp);
+
+    hid_t lds = H5Dopen2(f, "/tstt/sets/list", H5P_DEFAULT);
+    std::int64_t slist[12] = {0};
+    H5Dread(lds, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist);
+    slist[0 * 4 + 0] = 11; slist[1 * 4 + 0] = 13; slist[2 * 4 + 0] = 14;
+    H5Dwrite(lds, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist);
+    H5Dclose(lds);
+    H5Fclose(f);
+  }
+  auto loaded = read_h5m(h5m_tet.string());
+  std::filesystem::remove(h5m_tet);
+  C2D_REQUIRE(loaded.is_ok());
+  C2D_REQUIRE(loaded.value().mesh.volumes.size() == 1);
+  C2D_CHECK(loaded.value().mesh.volumes[0].tets.size() == 2);
 }

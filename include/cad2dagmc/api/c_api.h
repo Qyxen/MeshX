@@ -17,6 +17,9 @@ const char* c2d_last_error(const c2d_project* p);
 
 int c2d_import_cad(c2d_project* p, const char* filepath);
 int c2d_import_brep(c2d_project* p, const char* data, size_t len);
+int c2d_import_brep_ex(c2d_project* p, const char* data, size_t len, const char* source_unit);
+int c2d_rename_volume(c2d_project* p, uint32_t volume_id, const char* new_name);
+int c2d_set_volume_color(c2d_project* p, uint32_t volume_id, float r, float g, float b);
 int c2d_heal(c2d_project* p, double tolerance, int unify_faces);
 int c2d_imprint(c2d_project* p, double fuzzy, const char* overlaps_policy);
 
@@ -54,6 +57,15 @@ int c2d_facet_mesh(c2d_project* p,
                    double max_size,
                    const char* mesher,
                    int volume_tets);
+int c2d_facet_mesh_algo(c2d_project* p,
+                        double deflection,
+                        double angular_deg,
+                        double min_size,
+                        double max_size,
+                        const char* mesher,
+                        int volume_tets,
+                        int gmsh_algorithm_2d,
+                        int gmsh_algorithm_3d);
 int c2d_is_gmsh_available(void);
 size_t c2d_tet_count(const c2d_project* p);
 
@@ -83,6 +95,7 @@ int c2d_export_dagmc_ex(c2d_project* p,
                         const char* vtk_path,
                         const char* report_json_path,
                         const char* msh_path);
+int c2d_export_tet_h5m(c2d_project* p, const char* tet_h5m_path);
 
 // Queries
 size_t c2d_volume_count(const c2d_project* p);

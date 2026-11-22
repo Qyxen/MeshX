@@ -17,7 +17,8 @@ namespace {
 struct CommandEntry { const char* name; const char* usage; const char* summary; bool mutates_project; };
 
 constexpr CommandEntry kCommands[] = {
-    {"import", "import <path>", "Import CAD/DAGMC/mesh (STEP/IGES/BREP/H5M/MSH/VTK/STL/OBJ/OFF/PLY)", true},
+    {"import", "import <path> [var] [unit]", "Import CAD/DAGMC/Python (STEP/IGES/BREP/PY/H5M/MSH/VTK/STL)", true},
+    {"py", "py <code>", "Execute inline CadQuery/Paramak Python code and render solids", true},
     {"heal", "heal [tol]", "Heal geometry (default tol from PipelineSettings)", true},
     {"imprint", "imprint [fuzzy] [policy]", "Imprint & merge (policy: error|priority|split|ignore)", true},
     {"material", "material <glob|id> [id] <mat>", "Assign material by volume name glob or volume ID", true},
@@ -25,11 +26,13 @@ constexpr CommandEntry kCommands[] = {
     {"graveyard", "graveyard [margin] [thickness]", "Enable graveyard bounding shell", true},
     {"meshsize", "meshsize <min> <max> | vol|surf <id> <min> <max> | clear", "Set global or local mesh size", true},
     {"mesher", "mesher <occt|gmsh>", "Select mesher backend (OCCT TKMesh or Gmsh)", true},
+    {"gmshalgo", "gmshalgo <2d> [3d]", "Set Gmsh 2D/3D algorithms (2D: 1,2,5,6,7; 3D: 1,4,7,9,10)", true},
     {"volumemesh", "volumemesh <on|off>", "Toggle 3D conformal tetrahedral volume mesh (Gmsh)", true},
     {"facet", "facet [defl] [ang] [min] [max] [mesher] [tet|surf]", "Run shared-edge watertight faceting", true},
     {"verify", "verify [ray_samples]", "Run watertight/overlap/ray verification", true},
-    {"export", "export <path.h5m> [--vtk v] [--msh m]", "Export DAGMC .h5m (plus optional .vtk/.msh)", true},
-    {"exportmesh", "exportmesh <path.msh|path.vtk>", "Export conformal .msh or .vtk mesh", true},
+    {"verify_openmc", "verify_openmc [particles] [vol_samples] [python]", "Run OpenMC dummy-material volume + transport check", true},
+    {"export", "export <path.h5m> [--vtk v] [--msh m] [--tet-h5m t]", "Export DAGMC .h5m (plus .vtk/.msh/volumetric .h5m)", true},
+    {"exportmesh", "exportmesh <path.msh|path.h5m|path.vtk>", "Export conformal .msh, volumetric .h5m, or .vtk mesh", true},
     {"run_all", "run_all", "Run heal -> imprint -> facet -> verify", true},
     {"volumes", "volumes", "List volumes, materials, and volumes", false},
     {"surfaces", "surfaces", "List surface count and boundary conditions", false},
@@ -130,15 +133,10 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   }
   if (cmd == "view") {
     const QString v = (toks.size() >= 2) ? toks[1].toLower() : "iso";
-    if (v == "iso") viewport_->set_standard_view(45, 30);
-    else if (v == "front") viewport_->set_standard_view(0, 0);
-    else if (v == "back") viewport_->set_standard_view(180, 0);
-    else if (v == "left") viewport_->set_standard_view(-90, 0);
-    else if (v == "right") viewport_->set_standard_view(90, 0);
-    else if (v == "top") viewport_->set_standard_view(0, 89);
-    else if (v == "bottom") viewport_->set_standard_view(0, -89);
-    else { finish_sync(false, "Unknown view: " + v); return; }
-    finish_sync(true); return;
+    static const struct { const char* k; float az, el; } kV[] = {
+        {"iso", 45, 30}, {"front", 0, 0}, {"back", 180, 0}, {"left", -90, 0}, {"right", 90, 0}, {"top", 0, 89}, {"bottom", 0, -89}};
+    for (const auto& e : kV) if (v == e.k) { viewport_->set_standard_view(e.az, e.el); finish_sync(true); return; }
+    finish_sync(false, "Unknown view: " + v); return;
   }
   if (cmd == "theme") {
     const QString t = (toks.size() >= 2) ? toks[1].toLower() : "";
@@ -148,25 +146,19 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   }
   if (cmd == "colorby") {
     const QString m = (toks.size() >= 2) ? toks[1].toLower() : "";
-    if (m == "volume") viewport_->set_color_by(ColorByMode::Volume);
-    else if (m == "material") viewport_->set_color_by(ColorByMode::Material);
-    else if (m == "status") viewport_->set_color_by(ColorByMode::Status);
-    else if (m == "bc") viewport_->set_color_by(ColorByMode::BoundaryCondition);
-    else if (m == "cad") viewport_->set_color_by(ColorByMode::CadColor);
-    else if (m == "quality") viewport_->set_color_by(ColorByMode::QualityHeatmap);
-    else { finish_sync(false, "Usage: colorby <volume|material|status|bc|cad|quality>"); return; }
-    finish_sync(true); return;
+    static const struct { const char* k; ColorByMode mode; } kM[] = {
+        {"volume", ColorByMode::Volume}, {"material", ColorByMode::Material}, {"status", ColorByMode::Status},
+        {"bc", ColorByMode::BoundaryCondition}, {"cad", ColorByMode::CadColor}, {"quality", ColorByMode::QualityHeatmap}};
+    for (const auto& e : kM) if (m == e.k) { viewport_->set_color_by(e.mode); finish_sync(true); return; }
+    finish_sync(false, "Usage: colorby <volume|material|status|bc|cad|quality>"); return;
   }
   if (cmd == "clip") {
     const QString ax = (toks.size() >= 2) ? toks[1].toLower() : "off";
     const float pos = (toks.size() >= 3) ? toks[2].toFloat() : 0.5f;
-    if (ax == "off" || ax == "none") viewport_->set_clip_plane(ClipAxis::None, pos);
-    else if (ax == "x") viewport_->set_clip_plane(ClipAxis::X, pos);
-    else if (ax == "y") viewport_->set_clip_plane(ClipAxis::Y, pos);
-    else if (ax == "z") viewport_->set_clip_plane(ClipAxis::Z, pos);
-    else if (ax == "view" || ax == "camera") viewport_->set_clip_plane(ClipAxis::View, pos);
-    else { finish_sync(false, "Usage: clip <off|x|y|z|view> [0..1]"); return; }
-    finish_sync(true); return;
+    static const struct { const char* k; ClipAxis a; } kA[] = {
+        {"off", ClipAxis::None}, {"none", ClipAxis::None}, {"x", ClipAxis::X}, {"y", ClipAxis::Y}, {"z", ClipAxis::Z}, {"view", ClipAxis::View}, {"camera", ClipAxis::View}};
+    for (const auto& e : kA) if (ax == e.k) { viewport_->set_clip_plane(e.a, pos); finish_sync(true); return; }
+    finish_sync(false, "Usage: clip <off|x|y|z|view> [0..1]"); return;
   }
   if (cmd == "grid" || cmd == "ortho") {
     const bool on = (toks.size() >= 2) ? (toks[1].toLower() == "on" || toks[1] == "1") : true;
@@ -174,8 +166,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     finish_sync(true); return;
   }
   if (cmd == "select") {
-    std::set<std::uint32_t> sel;
-    for (int i = 1; i < toks.size(); ++i) sel.insert(toks[i].toUInt());
+    std::set<std::uint32_t> sel; for (int i = 1; i < toks.size(); ++i) sel.insert(toks[i].toUInt());
     app_state_.select_volumes(sel); finish_sync(true); return;
   }
   if (cmd == "hide") {
@@ -186,47 +177,29 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     } else viewport_->hide_selected();
     finish_sync(true); return;
   }
-  if (cmd == "isolate") {
-    if (toks.size() >= 2) app_state_.select_volumes({toks[1].toUInt()});
-    viewport_->isolate_selected(); finish_sync(true); return;
-  }
+  if (cmd == "isolate") { if (toks.size() >= 2) app_state_.select_volumes({toks[1].toUInt()}); viewport_->isolate_selected(); finish_sync(true); return; }
   if (cmd == "show") { app_state_.set_hidden({}); finish_sync(true); return; }
   if (cmd == "volumes") {
     QString out = QString("Volumes (%1):").arg(snapshot_.volumes.size());
-    for (const auto& v : snapshot_.volumes) {
+    for (const auto& v : snapshot_.volumes)
       out += QString("\n  #%1  %2  mat=%3  vol=%4").arg(v.id).arg(QString::fromStdString(v.name))
-                 .arg(v.material.empty() ? "<unassigned>" : QString::fromStdString(v.material))
-                 .arg(v.volume, 0, 'g', 5);
-    }
-    finish_sync(true, out);
-    return;
+                 .arg(v.material.empty() ? "<unassigned>" : QString::fromStdString(v.material)).arg(v.volume, 0, 'g', 5);
+    finish_sync(true, out); return;
   }
   if (cmd == "surfaces") {
-    int with_bc = 0;
-    for (const auto& s : snapshot_.surfaces) if (!s.bc.empty()) ++with_bc;
-    finish_sync(true, QString("Surfaces: %1 total (%2 with boundary conditions)")
-                          .arg(snapshot_.surfaces.size()).arg(with_bc));
-    return;
+    int with_bc = 0; for (const auto& s : snapshot_.surfaces) if (!s.bc.empty()) ++with_bc;
+    finish_sync(true, QString("Surfaces: %1 total (%2 with boundary conditions)").arg(snapshot_.surfaces.size()).arg(with_bc)); return;
   }
   if (cmd == "material") {
-    std::map<std::uint32_t, std::string> before;
-    for (const auto& v : snapshot_.volumes) before[v.id] = v.material;
+    std::map<std::uint32_t, std::string> before; for (const auto& v : snapshot_.volumes) before[v.id] = v.material;
     auto record_mat_undo = [&](const QString& label) {
-      std::map<std::uint32_t, std::string> after;
-      for (const auto& v : snapshot_.volumes) after[v.id] = v.material;
+      std::map<std::uint32_t, std::string> after; for (const auto& v : snapshot_.volumes) after[v.id] = v.material;
       if (before == after) return;
-      push_metadata_undo(
-          label,
-          [this, before] {
-            for (const auto& [id, m] : before) project_.assign_material({id}, m, true);
-            on_settings_changed(pipeline_state_, StepId::Materials);
-            refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
-          },
-          [this, after] {
-            for (const auto& [id, m] : after) project_.assign_material({id}, m, true);
-            on_settings_changed(pipeline_state_, StepId::Materials);
-            refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
-          });
+      auto apply_mats = [this](const std::map<std::uint32_t, std::string>& mp) {
+        for (const auto& [id, m] : mp) project_.assign_material({id}, m, true);
+        on_settings_changed(pipeline_state_, StepId::Materials); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+      };
+      push_metadata_undo(label, [apply_mats, before] { apply_mats(before); }, [apply_mats, after] { apply_mats(after); });
     };
     if (toks.size() >= 4 && toks[1].toLower() == "id") {
       const std::uint32_t vid = toks[2].toUInt();
@@ -275,9 +248,20 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
                           .arg(settings_.gy_margin).arg(settings_.gy_thickness));
     return;
   }
+  if (cmd == "py" || trimmed.startsWith("from cadquery") || trimmed.startsWith("from paramak") ||
+      (cmd == "import" && toks.size() >= 3 && (toks[2] == "as" || toks[1] == "cadquery" || toks[1] == "paramak"))) {
+    const QString code = (cmd == "py") ? trimmed.mid(2).trimmed() : trimmed;
+    if (code.isEmpty()) { finish_sync(false, "Usage: py <code>"); return; }
+    if (!code.contains('\n') && !code.contains(';') && !code.contains('=') &&
+        (code.startsWith("import ") || code.startsWith("from "))) {
+      finish_sync(false, "Paste multi-line Python code in the 'Script' tab and click Run Script."); return;
+    }
+    run_python_cad_code(code); return;
+  }
   if (cmd == "import") {
-    if (toks.size() < 2) { finish_sync(false, "Usage: import <path>"); return; }
-    open_cad_file(toks[1]);
+    if (toks.size() < 2) { finish_sync(false, "Usage: import <path> [var] [unit]"); return; }
+    if (toks[1].endsWith(".py", Qt::CaseInsensitive)) open_python_cad_file(toks[1], toks.size() >= 3 ? toks[2] : QString(), toks.size() >= 4 ? toks[3] : QString());
+    else open_cad_file(toks[1]);
     return;
   }
   if (cmd == "heal") {
@@ -290,15 +274,10 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
         "Healing geometry...", [this, tol](ProgressSink, CancelToken) -> Status { return project_.heal(tol); },
         [this, trimmed, from_console, timer](bool ok, const QString& err) {
           const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
-          if (!ok) {
-            on_step_finished(pipeline_state_, StepId::Heal, false, secs, err.toStdString());
-            command_dock_->log_error("Heal failed: " + err);
-            if (!from_console) command_dock_->echo_command(trimmed, false);
-            return;
-          }
-          on_step_finished(pipeline_state_, StepId::Heal, true, secs, "Geometry healed");
-          mark_dirty(); refresh_volume_tree(); command_dock_->log_info("Heal complete.");
-          if (!from_console) command_dock_->echo_command(trimmed, true);
+          on_step_finished(pipeline_state_, StepId::Heal, ok, secs, ok ? "Geometry healed" : err.toStdString());
+          if (!ok) command_dock_->log_error("Heal failed: " + err);
+          else { mark_dirty(); refresh_volume_tree(); command_dock_->log_info("Heal complete."); }
+          if (!from_console) command_dock_->echo_command(trimmed, ok);
         });
     return;
   }
@@ -365,6 +344,16 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     sync_widgets_from_settings(); on_settings_changed(pipeline_state_, StepId::Facet);
     refresh_pipeline_cards(); mark_dirty(); finish_sync(true, "Mesher backend set to '" + m + "'."); return;
   }
+  if (cmd == "gmshalgo") {
+    const int a2 = (toks.size() >= 2) ? toks[1].toInt() : 0;
+    if (a2 <= 0) { finish_sync(false, "Usage: gmshalgo <2d_id> [3d_id]"); return; }
+    settings_.gmsh_algo_2d = a2;
+    if (toks.size() >= 3 && toks[2].toInt() > 0) settings_.gmsh_algo_3d = toks[2].toInt();
+    sync_widgets_from_settings(); on_settings_changed(pipeline_state_, StepId::Facet);
+    refresh_pipeline_cards(); mark_dirty();
+    finish_sync(true, QString("Gmsh algorithms: 2D=%1, 3D=%2.").arg(settings_.gmsh_algo_2d).arg(settings_.gmsh_algo_3d));
+    return;
+  }
   if (cmd == "volumemesh") {
     const QString v = (toks.size() >= 2) ? toks[1].toLower() : "";
     if (v != "on" && v != "off") { finish_sync(false, "Usage: volumemesh <on|off>"); return; }
@@ -382,15 +371,18 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     if (toks.size() >= 6) settings_.mesher = (toks[5].toLower() == "gmsh") ? "gmsh" : "occt";
     if (toks.size() >= 7) { settings_.volume_tets = (toks[6].toLower() == "tet"); if (settings_.volume_tets) settings_.mesher = "gmsh"; }
     sync_widgets_from_settings();
-    const double defl = settings_.deflection, ang = settings_.angular_deg, mn = settings_.min_size, mx = settings_.max_size;
+    const double defl = is_prev ? 0.0 : settings_.deflection;
+    const double ang = is_prev ? std::max(settings_.angular_deg, 15.0) : settings_.angular_deg;
+    const double mn = is_prev ? 0.0 : settings_.min_size, mx = is_prev ? 0.0 : settings_.max_size;
     const std::string backend = is_prev ? "occt" : settings_.mesher;
     const bool do_tets = is_prev ? false : settings_.volume_tets;
+    const int a2d = settings_.gmsh_algo_2d, a3d = settings_.gmsh_algo_3d;
     on_step_started(pipeline_state_, StepId::Facet); refresh_pipeline_cards();
     auto timer = std::make_shared<QElapsedTimer>(); timer->start();
     run_async_task(
         is_prev ? "Generating 3D preview mesh..." : QString("Faceting (%1)...").arg(QString::fromStdString(backend)),
-        [this, defl, ang, mn, mx, backend, do_tets](ProgressSink sink, CancelToken cancel) -> Status {
-          return project_.facet(defl, ang, sink, cancel, mn, mx, backend, do_tets);
+        [this, defl, ang, mn, mx, backend, do_tets, a2d, a3d](ProgressSink sink, CancelToken cancel) -> Status {
+          return project_.facet(defl, ang, sink, cancel, mn, mx, backend, do_tets, a2d, a3d);
         },
         [this, trimmed, from_console, is_prev, timer](bool ok, const QString& err) {
           const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
@@ -453,40 +445,45 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
         });
     return;
   }
+  if (cmd == "verify_openmc") {
+    const std::size_t parts = (toks.size() >= 2) ? static_cast<std::size_t>(toks[1].toULongLong()) : 10000ULL;
+    const std::size_t vsamp = (toks.size() >= 3) ? static_cast<std::size_t>(toks[2].toULongLong()) : 50000ULL;
+    const QString py_hint = (toks.size() >= 4) ? toks[3] : QString();
+    run_openmc_verify_cmd(parts, vsamp, py_hint, trimmed, from_console);
+    return;
+  }
   if (cmd == "export" || cmd == "exportmesh") {
-    if (toks.size() < 2) { finish_sync(false, "Usage: export <path.h5m> [--vtk v] [--msh m]"); return; }
-    QString h5m_p, vtk_p, msh_p;
+    if (toks.size() < 2) { finish_sync(false, "Usage: export <path.h5m> [--vtk v] [--msh m] [--tet-h5m t]"); return; }
+    QString h5m_p, vtk_p, msh_p, tet_p;
     if (cmd == "exportmesh") {
       if (toks[1].endsWith(".vtk", Qt::CaseInsensitive)) vtk_p = toks[1];
+      else if (toks[1].endsWith(".h5m", Qt::CaseInsensitive)) tet_p = toks[1];
       else msh_p = toks[1];
     } else {
       h5m_p = toks[1];
       for (int i = 2; i < toks.size(); ++i) {
         if (toks[i] == "--vtk" && i + 1 < toks.size()) vtk_p = toks[++i];
         else if (toks[i] == "--msh" && i + 1 < toks.size()) msh_p = toks[++i];
+        else if (toks[i] == "--tet-h5m" && i + 1 < toks.size()) tet_p = toks[++i];
       }
     }
-    const QString primary = !h5m_p.isEmpty() ? h5m_p : (!msh_p.isEmpty() ? msh_p : vtk_p);
+    const QString primary = !h5m_p.isEmpty() ? h5m_p : (!msh_p.isEmpty() ? msh_p : (!tet_p.isEmpty() ? tet_p : vtk_p));
     on_step_started(pipeline_state_, StepId::Export); refresh_pipeline_cards();
     auto timer = std::make_shared<QElapsedTimer>(); timer->start();
-    run_async_task(
-        "Exporting " + primary + "...",
-        [this, h = h5m_p.toStdString(), v = vtk_p.toStdString(), m = msh_p.toStdString()](ProgressSink, CancelToken) -> Status {
-          return project_.export_dagmc(h, v, "", m);
+    run_async_task("Exporting " + primary + "...",
+        [this, h = h5m_p.toStdString(), v = vtk_p.toStdString(), m = msh_p.toStdString(), t = tet_p.toStdString()](ProgressSink, CancelToken) -> Status {
+          return project_.export_dagmc(h, v, "", m, t);
         },
         [this, trimmed, from_console, primary, timer](bool ok, const QString& err) {
           const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
-          if (!ok) {
-            on_step_finished(pipeline_state_, StepId::Export, false, secs, err.toStdString());
-            command_dock_->log_error("Export failed: " + err);
-            if (!from_console) command_dock_->echo_command(trimmed, false);
-            return;
+          on_step_finished(pipeline_state_, StepId::Export, ok, secs, ok ? primary.toStdString() : err.toStdString());
+          if (!ok) command_dock_->log_error("Export failed: " + err);
+          else {
+            command_dock_->log_info("Exported: " + primary);
+            if (toast_) toast_->show_message("Exported " + primary, false);
+            show_status_text("Exported " + primary);
           }
-          on_step_finished(pipeline_state_, StepId::Export, true, secs, primary.toStdString());
-          command_dock_->log_info("Exported: " + primary);
-          if (toast_) toast_->show_message("Exported " + primary, false);
-          show_status_text("Exported " + primary);
-          if (!from_console) command_dock_->echo_command(trimmed, true);
+          if (!from_console) command_dock_->echo_command(trimmed, ok);
         });
     return;
   }

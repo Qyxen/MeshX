@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
-#include <unordered_map>
 
 #include "cad2dagmc/core/predicates.hpp"
 #include "cad2dagmc/gui/design_tokens.hpp"
@@ -124,7 +123,7 @@ out float v_t;
 void main() {
   vec2 pos[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
   vec2 p = pos[gl_VertexID];
-  v_t = clamp(p.y * 0.5 + 0.5, 0.0, 1.0);
+  v_t = p.y * 0.5 + 0.5;
   gl_Position = vec4(p, 0.999, 1.0);
 }
 )";
@@ -138,7 +137,7 @@ uniform vec3 u_bottom;
 uniform vec3 u_top;
 out vec4 frag_color;
 void main() {
-  frag_color = vec4(mix(u_bottom, u_top, v_t), 1.0);
+  frag_color = vec4(mix(u_bottom, u_top, clamp(v_t, 0.0, 1.0)), 1.0);
 }
 )";
 }
@@ -223,18 +222,16 @@ ViewportVertexBuffers build_scene_buffers(
   out.tri_ids.reserve(mesh.triangles.size() * 6);
   out.tri_quality.reserve(mesh.triangles.size());
 
-  // Per-surface smooth vertex normals + feature edge extraction (GUI-4.1, GUI-4.3)
-  struct EdgeAdj {
+  // Contiguous half-edge list (sorted in-place) avoids per-edge hash heap allocations on large CAD meshes.
+  struct EdgeRec {
+    std::uint64_t key = 0;
     std::uint32_t n0 = 0;
     std::uint32_t n1 = 0;
-    std::uint32_t surf_a = 0;
-    std::uint32_t surf_b = 0;
-    Vec3 norm_a{};
-    Vec3 norm_b{};
-    int count = 0;
+    std::uint32_t surf = 0;
+    Vec3 norm{};
   };
-  std::unordered_map<std::uint64_t, EdgeAdj> edge_map;
-  edge_map.reserve(mesh.triangles.size() * 2);
+  std::vector<EdgeRec> half_edges;
+  half_edges.reserve(mesh.triangles.size() * 3);
 
   for (std::size_t i = 0; i < mesh.triangles.size(); ++i) {
     const auto& t = mesh.triangles[i];
@@ -283,33 +280,27 @@ ViewportVertexBuffers build_scene_buffers(
     for (int e = 0; e < 3; ++e) {
       const std::uint32_t u = verts[e];
       const std::uint32_t v = verts[(e + 1) % 3];
-      auto& adj = edge_map[edge_key(u, v)];
-      if (adj.count == 0) {
-        adj.n0 = u;
-        adj.n1 = v;
-        adj.surf_a = sid;
-        adj.norm_a = n;
-        adj.count = 1;
-      } else if (adj.count == 1) {
-        adj.surf_b = sid;
-        adj.norm_b = n;
-        adj.count = 2;
-      } else {
-        ++adj.count;
-      }
+      half_edges.push_back(EdgeRec{edge_key(u, v), u, v, sid, n});
     }
   }
 
   // Extract CAD feature edges: surface-ID boundaries or sharp dihedral angles >= dihedral_deg (GUI-4.3)
+  std::sort(half_edges.begin(), half_edges.end(),
+            [](const EdgeRec& lhs, const EdgeRec& rhs) { return lhs.key < rhs.key; });
   const double cos_thresh = std::cos(dihedral_deg * 3.14159265358979323846 / 180.0);
   const Rgb feat_col = active_tokens().mesh_edge_overlay;
-  for (const auto& [_, adj] : edge_map) {
-    const bool is_boundary = (adj.count == 1) || (adj.surf_a != adj.surf_b);
-    const bool is_sharp = (adj.count >= 2) && (dot(adj.norm_a, adj.norm_b) < cos_thresh);
+  for (std::size_t i = 0; i < half_edges.size();) {
+    std::size_t j = i + 1;
+    while (j < half_edges.size() && half_edges[j].key == half_edges[i].key) ++j;
+    const std::size_t cnt = j - i;
+    const EdgeRec& e0 = half_edges[i];
+    const bool is_boundary = (cnt == 1) || (e0.surf != half_edges[i + 1].surf);
+    const bool is_sharp = (cnt >= 2) && (dot(e0.norm, half_edges[i + 1].norm) < cos_thresh);
     if (is_boundary || is_sharp) {
-      push_line_vert(out.feature_edges, mesh.nodes[adj.n0], feat_col);
-      push_line_vert(out.feature_edges, mesh.nodes[adj.n1], feat_col);
+      push_line_vert(out.feature_edges, mesh.nodes[e0.n0], feat_col);
+      push_line_vert(out.feature_edges, mesh.nodes[e0.n1], feat_col);
     }
+    i = j;
   }
 
   for (const auto& [p0, p1] : mesh.open_edges) {
@@ -450,6 +441,42 @@ PickResult pick_mesh_ray(const api::MeshBuffer& mesh,
     test_triangle(i);
   }
   return best;
+}
+
+int snap_measure_plane_point(const BBox& bbox,
+                             int plane_mode,
+                             double world_tol,
+                             bool has_p1,
+                             const Vec3& p1,
+                             bool ortho_lock,
+                             Vec3& pt) {
+  if (plane_mode < 1 || plane_mode > 3) return 0;
+  const Vec3 ctr = bbox.empty() ? Vec3{0, 0, 0} : bbox.center();
+  double& u = (plane_mode == 2) ? pt.y : pt.x;
+  double& v = (plane_mode == 1) ? pt.y : pt.z;
+  double& w = (plane_mode == 1) ? pt.z : (plane_mode == 2 ? pt.x : pt.y);
+  const double cu = (plane_mode == 2) ? ctr.y : ctr.x;
+  const double cv = (plane_mode == 1) ? ctr.y : ctr.z;
+  const double cw = (plane_mode == 1) ? ctr.z : (plane_mode == 2 ? ctr.x : ctr.y);
+  w = cw;
+  if (has_p1) {
+    const double p1u = (plane_mode == 2) ? p1.y : p1.x;
+    const double p1v = (plane_mode == 1) ? p1.y : p1.z;
+    const double du = std::abs(u - p1u);
+    const double dv = std::abs(v - p1v);
+    if (ortho_lock) {
+      if (du < dv) u = p1u; else v = p1v;
+    } else if (du <= world_tol && du < dv) {
+      u = p1u;
+    } else if (dv <= world_tol) {
+      v = p1v;
+    }
+  }
+  const bool snap_u = std::abs(u - cu) <= world_tol;
+  const bool snap_v = std::abs(v - cv) <= world_tol;
+  if (snap_u) u = cu;
+  if (snap_v) v = cv;
+  return (snap_v ? 1 : 0) | (snap_u ? 2 : 0);
 }
 
 }  // namespace cad2dagmc::gui

@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import ctypes
+import ctypes.util
 from dataclasses import dataclass
 import os
 from pathlib import Path
+from typing import Any, Mapping, Sequence
 
 
 class _CVerifyResult(ctypes.Structure):
@@ -59,18 +61,26 @@ def _find_library() -> Path:
     env_path = os.environ.get("CAD2DAGMC_LIB")
     if env_path:
         return Path(env_path)
-    repo_root = Path(__file__).resolve().parents[2]
+    pkg_dir = Path(__file__).resolve().parent
+    repo_root = pkg_dir.parents[1]
     candidates = [
+        pkg_dir / "libcad2dagmc_c.so",
         repo_root / "build" / "dev" / "libcad2dagmc_c.so",
         repo_root / "build" / "release" / "libcad2dagmc_c.so",
+        repo_root / "build" / "libcad2dagmc_c.so",
+        Path("/usr/local/lib/libcad2dagmc_c.so"),
         Path("/usr/lib/libcad2dagmc_c.so"),
         Path("/usr/lib/x86_64-linux-gnu/libcad2dagmc_c.so"),
+        Path("/usr/lib/aarch64-linux-gnu/libcad2dagmc_c.so"),
     ]
     for c in candidates:
         if c.exists():
             return c
+    found = ctypes.util.find_library("cad2dagmc_c")
+    if found:
+        return Path(found)
     raise FileNotFoundError(
-        "Could not locate libcad2dagmc_c.so. Build cad2dagmc or set CAD2DAGMC_LIB."
+        "Could not locate libcad2dagmc_c.so. Build cad2dagmc, install the .deb package, or set CAD2DAGMC_LIB."
     )
 
 
@@ -98,6 +108,14 @@ def _lib() -> ctypes.CDLL:
     lib.c2d_import_cad.restype = c_int
     lib.c2d_import_brep.argtypes = [c_vp, c_char_p, c_size]
     lib.c2d_import_brep.restype = c_int
+    lib.c2d_import_brep_ex.argtypes = [c_vp, c_char_p, c_size, c_char_p]
+    lib.c2d_import_brep_ex.restype = c_int
+    lib.c2d_rename_volume.argtypes = [c_vp, ctypes.c_uint32, c_char_p]
+    lib.c2d_rename_volume.restype = c_int
+    lib.c2d_set_volume_color.argtypes = [
+        c_vp, ctypes.c_uint32, ctypes.c_float, ctypes.c_float, ctypes.c_float
+    ]
+    lib.c2d_set_volume_color.restype = c_int
     lib.c2d_heal.argtypes = [c_vp, c_double, c_int]
     lib.c2d_heal.restype = c_int
     lib.c2d_imprint.argtypes = [c_vp, c_double, c_char_p]
@@ -128,6 +146,10 @@ def _lib() -> ctypes.CDLL:
         c_vp, c_double, c_double, c_double, c_double, c_char_p, c_int
     ]
     lib.c2d_facet_mesh.restype = c_int
+    lib.c2d_facet_mesh_algo.argtypes = [
+        c_vp, c_double, c_double, c_double, c_double, c_char_p, c_int, c_int, c_int
+    ]
+    lib.c2d_facet_mesh_algo.restype = c_int
     lib.c2d_is_gmsh_available.argtypes = []
     lib.c2d_is_gmsh_available.restype = c_int
     lib.c2d_tet_count.argtypes = [c_vp]
@@ -140,6 +162,8 @@ def _lib() -> ctypes.CDLL:
     lib.c2d_export_dagmc.restype = c_int
     lib.c2d_export_dagmc_ex.argtypes = [c_vp, c_char_p, c_char_p, c_char_p, c_char_p]
     lib.c2d_export_dagmc_ex.restype = c_int
+    lib.c2d_export_tet_h5m.argtypes = [c_vp, c_char_p]
+    lib.c2d_export_tet_h5m.restype = c_int
 
     lib.c2d_volume_count.argtypes = [c_vp]
     lib.c2d_volume_count.restype = c_size
@@ -192,9 +216,110 @@ class Project:
         self._check(self._lib.c2d_import_cad(self._ptr, str(filepath).encode()))
         return self
 
-    def import_brep_bytes(self, data: bytes) -> "Project":
-        self._check(self._lib.c2d_import_brep(self._ptr, data, len(data)))
+    def import_brep_bytes(self, data: bytes, source_unit: str | None = None) -> "Project":
+        if source_unit:
+            self._check(
+                self._lib.c2d_import_brep_ex(
+                    self._ptr, data, len(data), source_unit.encode()
+                )
+            )
+        else:
+            self._check(self._lib.c2d_import_brep(self._ptr, data, len(data)))
         return self
+
+    def rename_volume(self, volume_id: int, new_name: str) -> bool:
+        return self._lib.c2d_rename_volume(self._ptr, volume_id, new_name.encode()) == 0
+
+    def set_volume_color(self, volume_id: int, rgb: tuple[float, float, float]) -> bool:
+        return (
+            self._lib.c2d_set_volume_color(
+                self._ptr, volume_id, float(rgb[0]), float(rgb[1]), float(rgb[2])
+            )
+            == 0
+        )
+
+    def _import_python_cad(
+        self,
+        cad_obj: Any,
+        *,
+        material_tags: Sequence[str] | Mapping[str, str] | None = None,
+        source_unit: str | None = None,
+        auto_assign_cad_names: bool = True,
+    ) -> "Project":
+        from .cad_extract import (
+            apply_material_tags,
+            extract_solids,
+            solids_to_brep_bytes,
+        )
+
+        entries, num_groups = extract_solids(cad_obj)
+        apply_material_tags(entries, num_groups, material_tags)
+        brep_bytes = solids_to_brep_bytes(entries)
+        self.import_brep_bytes(brep_bytes, source_unit=source_unit)
+
+        vols = self.volumes
+        if len(vols) != len(entries):
+            raise RuntimeError(
+                f"Imported solid count mismatch: expected {len(entries)}, got {len(vols)}"
+            )
+        for v, entry in zip(vols, entries):
+            if entry.name:
+                self.rename_volume(v.id, entry.name)
+            if entry.material:
+                self.assign_material([v.id], entry.material, overwrite=True)
+            if entry.color is not None:
+                self.set_volume_color(v.id, entry.color)
+        if auto_assign_cad_names:
+            self.assign_from_cad_names()
+        return self
+
+    def import_cadquery(
+        self,
+        cq_obj: Any,
+        *,
+        material_tags: Sequence[str] | Mapping[str, str] | None = None,
+        source_unit: str | None = None,
+        auto_assign_cad_names: bool = True,
+    ) -> "Project":
+        """Import a CadQuery Workplane, Shape, Assembly, or Paramak/OCP object via in-memory BREP."""
+        return self._import_python_cad(
+            cq_obj,
+            material_tags=material_tags,
+            source_unit=source_unit,
+            auto_assign_cad_names=auto_assign_cad_names,
+        )
+
+    def import_paramak(
+        self,
+        pm_obj: Any,
+        *,
+        material_tags: Sequence[str] | Mapping[str, str] | None = None,
+        source_unit: str | None = None,
+        auto_assign_cad_names: bool = True,
+    ) -> "Project":
+        """Import a Paramak Reactor or Shape, preserving names, colors, and material_tag metadata."""
+        return self._import_python_cad(
+            pm_obj,
+            material_tags=material_tags,
+            source_unit=source_unit,
+            auto_assign_cad_names=auto_assign_cad_names,
+        )
+
+    def import_build123d(
+        self,
+        b123d_obj: Any,
+        *,
+        material_tags: Sequence[str] | Mapping[str, str] | None = None,
+        source_unit: str | None = None,
+        auto_assign_cad_names: bool = True,
+    ) -> "Project":
+        """Import a build123d Shape, Part, or Compound via in-memory BREP."""
+        return self._import_python_cad(
+            b123d_obj,
+            material_tags=material_tags,
+            source_unit=source_unit,
+            auto_assign_cad_names=auto_assign_cad_names,
+        )
 
     def heal(self, tolerance: float = 1e-6, unify_faces: bool = False) -> "Project":
         self._check(self._lib.c2d_heal(self._ptr, tolerance, int(unify_faces)))
@@ -251,6 +376,8 @@ class Project:
         )
         return self
 
+    enable_graveyard = add_graveyard
+
     def facet(
         self,
         deflection: float = 0.0,
@@ -259,11 +386,14 @@ class Project:
         max_mesh_size: float = 0.0,
         mesher: str = "occt",
         volume_tets: bool = False,
+        gmsh_algorithm_2d: int = 5,
+        gmsh_algorithm_3d: int = 10,
     ) -> "Project":
         self._check(
-            self._lib.c2d_facet_mesh(
+            self._lib.c2d_facet_mesh_algo(
                 self._ptr, deflection, angular_deg, min_mesh_size, max_mesh_size,
                 mesher.encode(), int(volume_tets),
+                int(gmsh_algorithm_2d), int(gmsh_algorithm_3d),
             )
         )
         return self
@@ -289,6 +419,7 @@ class Project:
         vtk_path: str | Path | None = None,
         report_json_path: str | Path | None = None,
         msh_path: str | Path | None = None,
+        tet_h5m_path: str | Path | None = None,
     ) -> None:
         self._check(
             self._lib.c2d_export_dagmc_ex(
@@ -299,6 +430,8 @@ class Project:
                 str(msh_path).encode() if msh_path else None,
             )
         )
+        if tet_h5m_path:
+            self._check(self._lib.c2d_export_tet_h5m(self._ptr, str(tet_h5m_path).encode()))
 
     @property
     def tet_count(self) -> int:
@@ -349,27 +482,61 @@ class Project:
         return nodes, tris
 
 
-def from_brep_bytes(data: bytes, units: str = "cm") -> Project:
-    return Project(units=units).import_brep_bytes(data)
+def from_brep_bytes(
+    data: bytes, units: str = "cm", source_unit: str | None = None
+) -> Project:
+    return Project(units=units).import_brep_bytes(data, source_unit=source_unit)
 
 
-def from_cadquery(cq_obj, units: str = "cm") -> Project:
-    """Create a Project from a CadQuery Workplane/Shape/Assembly via BREP."""
-    import io
+def from_cadquery(
+    cq_obj: Any,
+    units: str = "cm",
+    *,
+    material_tags: Sequence[str] | Mapping[str, str] | None = None,
+    source_unit: str | None = None,
+    auto_assign_cad_names: bool = True,
+) -> Project:
+    """Create a Project from a CadQuery Workplane/Shape/Assembly (or Paramak object) via in-memory BREP."""
+    return Project(units=units).import_cadquery(
+        cq_obj,
+        material_tags=material_tags,
+        source_unit=source_unit,
+        auto_assign_cad_names=auto_assign_cad_names,
+    )
 
-    buf = io.BytesIO()
-    shape = cq_obj.val() if hasattr(cq_obj, "val") else cq_obj
-    shape.exportBrep(buf)
-    return from_brep_bytes(buf.getvalue(), units=units)
+
+def from_paramak(
+    pm_obj: Any,
+    units: str = "cm",
+    *,
+    material_tags: Sequence[str] | Mapping[str, str] | None = None,
+    source_unit: str | None = None,
+    auto_assign_cad_names: bool = True,
+) -> Project:
+    """Create a Project from a Paramak Reactor or Shape via in-memory BREP."""
+    return Project(units=units).import_paramak(
+        pm_obj,
+        material_tags=material_tags,
+        source_unit=source_unit,
+        auto_assign_cad_names=auto_assign_cad_names,
+    )
 
 
-def from_build123d(b123d_obj, units: str = "cm") -> Project:
-    """Create a Project from a build123d Shape/Compound via BREP."""
-    import tempfile
-
-    with tempfile.NamedTemporaryFile(suffix=".brep") as tmp:
-        b123d_obj.export_brep(tmp.name)
-        return Project(units=units).import_cad(tmp.name)
+def from_build123d(
+    b123d_obj: Any,
+    units: str = "cm",
+    *,
+    material_tags: Sequence[str] | Mapping[str, str] | None = None,
+    source_unit: str | None = None,
+    auto_assign_cad_names: bool = True,
+) -> Project:
+    """Create a Project from a build123d Shape/Part/Compound via BREP."""
+    return Project(units=units).import_build123d(
+        b123d_obj,
+        material_tags=material_tags,
+        source_unit=source_unit,
+        auto_assign_cad_names=auto_assign_cad_names,
+    )
 
 
 def verify_h5m(

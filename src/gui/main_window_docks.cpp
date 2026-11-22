@@ -197,7 +197,7 @@ void MainWindow::setup_docks() {
   // 1. Import
   step_cards_[0] = new CollapsibleCard("1.", "Import Geometry", false, panel);
   auto* imp_btns = new QHBoxLayout();
-  auto* btn_imp_cad = new QPushButton("Import CAD / Mesh...", step_cards_[0]);
+  auto* btn_imp_cad = new QPushButton("Import CAD / .py...", step_cards_[0]);
   auto* btn_open_prj = new QPushButton("Open Project...", step_cards_[0]);
   connect(btn_imp_cad, &QPushButton::clicked, this, &MainWindow::on_import);
   connect(btn_open_prj, &QPushButton::clicked, this, &MainWindow::on_open_project);
@@ -286,7 +286,7 @@ void MainWindow::setup_docks() {
   step_cards_[4] = new CollapsibleCard("5.", "Faceting && Mesh Size", false, panel);
   facet_preset_seg_ = new SegmentedControl({"Medium", "Coarse", "Fine", "Custom"}, step_cards_[4]);
   step_cards_[4]->body_layout()->addWidget(facet_preset_seg_);
-  auto* fac_form = new QFormLayout();
+  fac_form_ = new QFormLayout();
   auto mark_fac_dirty = [this] { on_settings_changed(pipeline_state_, StepId::Facet); refresh_pipeline_cards(); mark_dirty(); };
   mesher_combo_ = new QComboBox(step_cards_[4]);
   mesher_combo_->addItem("OCCT TKMesh (Fast)", "occt");
@@ -294,30 +294,46 @@ void MainWindow::setup_docks() {
   mesher_combo_->addItem(gmsh_ok ? "Gmsh (Conformal 2D)" : "Gmsh (install gmsh)", "gmsh");
   mesher_combo_->setToolTip(
       "Choose surface mesher backend: OpenCASCADE TKMesh (built-in) or Gmsh Frontal-Delaunay.");
-  connect(mesher_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
-          [this, mark_fac_dirty](int) {
-            settings_.mesher = mesher_combo_->currentData().toString().toStdString();
-            if (settings_.mesher != "gmsh" && settings_.volume_tets) {
-              settings_.volume_tets = false;
-              sync_widgets_from_settings();
-            }
-            mark_fac_dirty();
-          });
-  fac_form->addRow("Mesher:", mesher_combo_);
+  connect(mesher_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, mark_fac_dirty](int) {
+    settings_.mesher = mesher_combo_->currentData().toString().toStdString();
+    if (settings_.mesher != "gmsh" && settings_.volume_tets) settings_.volume_tets = false;
+    sync_widgets_from_settings();
+    mark_fac_dirty();
+  });
+  fac_form_->addRow("Mesher:", mesher_combo_);
+  gmsh_algo2d_combo_ = new QComboBox(step_cards_[4]);
+  for (const auto& [lbl, id] : std::initializer_list<std::pair<const char*, int>>{
+           {"Delaunay (5)", 5}, {"Frontal-Delaunay (6)", 6}, {"MeshAdapt (1)", 1}, {"Automatic (2)", 2}, {"BAMG (7)", 7}}) {
+    gmsh_algo2d_combo_->addItem(lbl, id);
+  }
+  gmsh_algo2d_combo_->setToolTip("Gmsh 2D surface algorithm (Mesh.Algorithm)");
+  gmsh_algo2d_combo_->setEnabled(settings_.mesher == "gmsh");
+  connect(gmsh_algo2d_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, mark_fac_dirty](int) {
+    settings_.gmsh_algo_2d = gmsh_algo2d_combo_->currentData().toInt(); mark_fac_dirty();
+  });
+  fac_form_->addRow("Gmsh 2D Algo:", gmsh_algo2d_combo_);
+  gmsh_algo3d_combo_ = new QComboBox(step_cards_[4]);
+  for (const auto& [lbl, id] : std::initializer_list<std::pair<const char*, int>>{
+           {"HXT (10)", 10}, {"Delaunay (1)", 1}, {"Frontal (4)", 4}, {"MMG3D (7)", 7}, {"R-tree (9)", 9}}) {
+    gmsh_algo3d_combo_->addItem(lbl, id);
+  }
+  gmsh_algo3d_combo_->setToolTip("Gmsh 3D tetrahedral algorithm (Mesh.Algorithm3D)");
+  gmsh_algo3d_combo_->setEnabled(settings_.mesher == "gmsh" && settings_.volume_tets);
+  connect(gmsh_algo3d_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, mark_fac_dirty](int) {
+    settings_.gmsh_algo_3d = gmsh_algo3d_combo_->currentData().toInt(); mark_fac_dirty();
+  });
+  fac_form_->addRow("Gmsh 3D Algo:", gmsh_algo3d_combo_);
   volume_tets_cb_ = new QCheckBox("Generate 3D Volume Mesh (Tet)", step_cards_[4]);
   volume_tets_cb_->setToolTip(
       "Run Gmsh Mesh 3 to produce conformal 3D tetrahedra sharing exact surface nodes with DAGMC .h5m.");
   connect(volume_tets_cb_, &QCheckBox::toggled, this, [this, mark_fac_dirty](bool on) {
     settings_.volume_tets = on;
-    if (on && settings_.mesher != "gmsh") {
-      settings_.mesher = "gmsh";
-      sync_widgets_from_settings();
-    }
-    mark_fac_dirty();
+    if (on && settings_.mesher != "gmsh") settings_.mesher = "gmsh";
+    sync_widgets_from_settings(); mark_fac_dirty();
   });
   step_cards_[4]->body_layout()->addWidget(volume_tets_cb_);
   deflection_ = new QDoubleSpinBox(step_cards_[4]);
-  deflection_->setDecimals(6); deflection_->setRange(0.0, 10.0); deflection_->setValue(settings_.deflection);
+  deflection_->setDecimals(6); deflection_->setRange(0.0, 1000.0); deflection_->setValue(settings_.deflection);
   connect(deflection_, &QDoubleSpinBox::valueChanged, this, [this, mark_fac_dirty](double v) { settings_.deflection = v; mark_fac_dirty(); });
   angular_deg_ = new QDoubleSpinBox(step_cards_[4]);
   angular_deg_->setRange(1.0, 60.0); angular_deg_->setValue(settings_.angular_deg);
@@ -331,11 +347,13 @@ void MainWindow::setup_docks() {
   connect(facet_preset_seg_, &SegmentedControl::current_index_changed, this, [this](int idx) {
     if (idx <= 2) { const auto p = facet_preset_values(idx); deflection_->setValue(p.deflection); angular_deg_->setValue(p.angular_deg); }
   });
-  fac_form->addRow("Deflection:", deflection_);
-  fac_form->addRow("Angular (deg):", angular_deg_);
-  fac_form->addRow("Min size:", min_mesh_size_);
-  fac_form->addRow("Max size:", max_mesh_size_);
-  step_cards_[4]->body_layout()->addLayout(fac_form);
+  fac_form_->addRow("Deflection:", deflection_);
+  fac_form_->addRow("Angular (deg):", angular_deg_);
+  fac_form_->addRow("Min size:", min_mesh_size_);
+  fac_form_->addRow("Max size:", max_mesh_size_);
+  fac_form_->setRowVisible(gmsh_algo2d_combo_, settings_.mesher == "gmsh");
+  fac_form_->setRowVisible(gmsh_algo3d_combo_, settings_.mesher == "gmsh");
+  step_cards_[4]->body_layout()->addLayout(fac_form_);
 
   local_override_lbl_ = new QLabel("0 active override(s) — edit in Inspector", step_cards_[4]);
   local_override_lbl_->setProperty("role", "muted");
@@ -364,15 +382,28 @@ void MainWindow::setup_docks() {
     on_settings_changed(pipeline_state_, StepId::Verify); refresh_pipeline_cards(); mark_dirty();
   });
   ver_form->addRow("Ray samples:", ray_samples_);
+  openmc_particles_ = new QSpinBox(step_cards_[5]);
+  openmc_particles_->setRange(100, 1000000);
+  openmc_particles_->setSingleStep(5000);
+  openmc_particles_->setValue(10000);
+  ver_form->addRow("OpenMC particles:", openmc_particles_);
   auto* btn_ver = new QPushButton("Run Verify (F7)", step_cards_[5]);
   connect(btn_ver, &QPushButton::clicked, this, &MainWindow::on_verify);
+  auto* btn_openmc = new QPushButton("Run OpenMC Check (Dummy Mat)", step_cards_[5]);
+  const bool omc_ok = api::is_openmc_validator_available();
+  btn_openmc->setToolTip(
+      omc_ok ? "Run OpenMC DAGMC OBB + stochastic volume + lost-particle validation (auto-assigns dummy materials to unassigned volumes)."
+             : "OpenMC Python env not auto-detected. Install OpenMC in Conda or set CAD2DAGMC_OPENMC_PYTHON.");
+  connect(btn_openmc, &QPushButton::clicked, this, &MainWindow::on_verify_openmc);
   step_cards_[5]->body_layout()->addLayout(ver_form);
   step_cards_[5]->body_layout()->addWidget(btn_ver);
+  step_cards_[5]->body_layout()->addWidget(btn_openmc);
   lay->addWidget(step_cards_[5]);
 
   // 7. Export
   step_cards_[6] = new CollapsibleCard("7.", "Export DAGMC && Scripts", false, panel);
-  auto* btn_exp = new QPushButton("Export .h5m (Ctrl+E)...", step_cards_[6]);
+  auto* btn_exp = new QPushButton("Export DAGMC", step_cards_[6]);
+  btn_exp->setToolTip("Export DAGMC surface .h5m model and optional companions (Ctrl+E)");
   btn_exp->setProperty("primary", true);
   connect(btn_exp, &QPushButton::clicked, this, &MainWindow::on_export_h5m);
   auto* exp_row = new QHBoxLayout();
@@ -382,7 +413,8 @@ void MainWindow::setup_docks() {
   connect(btn_py, &QPushButton::clicked, this, &MainWindow::on_export_python);
   exp_row->addWidget(btn_rec); exp_row->addWidget(btn_py);
   step_cards_[6]->body_layout()->addWidget(btn_exp);
-  auto* btn_exp_vol = new QPushButton("Export Volume Mesh (.msh/.vtk)...", step_cards_[6]);
+  auto* btn_exp_vol = new QPushButton("Export Volume Mesh", step_cards_[6]);
+  btn_exp_vol->setToolTip("Export conformal 3D volume mesh (.msh, volumetric .h5m, or .vtk)");
   connect(btn_exp_vol, &QPushButton::clicked, this, &MainWindow::on_export_volume_mesh);
   step_cards_[6]->body_layout()->addWidget(btn_exp_vol);
   step_cards_[6]->body_layout()->addLayout(exp_row);
@@ -447,6 +479,8 @@ void MainWindow::setup_docks() {
   connect(command_dock_, &CommandDockWidget::command_requested, this,
           [this](const QString& cmd) { execute_command(cmd, true); });
   connect(command_dock_, &CommandDockWidget::script_requested, this, &MainWindow::enqueue_commands);
+  connect(command_dock_, &CommandDockWidget::python_script_requested, this,
+          [this](const QString& code) { run_python_cad_code(code); });
   connect(command_dock_, &CommandDockWidget::error_logged, this, [this] {
     if (cmd_dock_) cmd_dock_->show();
     if (toast_) toast_->show_message("Operation error — check Console / Problems", true);
@@ -458,6 +492,7 @@ void MainWindow::setup_docks() {
   setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
   setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
   resizeDocks({tree_dock_, pipe_dock_}, {305, 295}, Qt::Horizontal);
+  resizeDocks({cmd_dock_}, {260}, Qt::Vertical);
 }
 
 }  // namespace cad2dagmc::gui

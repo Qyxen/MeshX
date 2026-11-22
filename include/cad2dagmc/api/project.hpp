@@ -56,6 +56,24 @@ struct VerifySummary {
   std::vector<IssueSummary> issues;
 };
 
+struct OpenmcVolumeSummary {
+  std::string material;
+  double volume_cm3 = 0.0;
+  double uncertainty_cm3 = 0.0;
+};
+
+struct OpenmcVerifySummary {
+  bool openmc_available = false;
+  bool passed = false;
+  std::string openmc_version;
+  std::string python_used;
+  std::size_t particles_simulated = 0;
+  std::size_t lost_particles = 0;
+  std::vector<OpenmcVolumeSummary> volumes;
+  std::vector<IssueSummary> issues;
+  std::string text_report;
+};
+
 struct MeshSizeOverride {
   double min_size = 0.0;
   double max_size = 0.0;
@@ -90,7 +108,14 @@ class Project {
 
   // Pipeline steps
   Status import_cad(std::string_view filepath);
-  Status import_brep_bytes(std::string_view brep_data);
+  Status import_brep_bytes(std::string_view brep_data, std::string_view source_unit = "");
+  Status import_python_script(std::string_view script_path,
+                              std::string_view python_executable = "",
+                              std::string_view target_name = "",
+                              std::string_view source_unit = "",
+                              ProgressSink progress = {},
+                              CancelToken cancel = {},
+                              std::string* out_log = nullptr);
   Status heal(double tolerance = 1e-6, bool unify_faces = false);
   Status imprint(double fuzzy = 0.0,
                  std::string_view overlaps_policy = "error",
@@ -110,6 +135,7 @@ class Project {
                               std::string_view material,
                               bool overwrite = true);
   bool rename_volume(std::uint32_t volume_id, std::string_view new_name);
+  bool set_volume_color(std::uint32_t volume_id, Rgb color);
   std::size_t set_surface_bc(const std::vector<std::uint32_t>& surface_ids,
                              std::string_view kind);
   std::vector<std::uint32_t> unassigned_volumes() const;
@@ -137,14 +163,22 @@ class Project {
                double min_mesh_size = 0.0,
                double max_mesh_size = 0.0,
                std::string_view mesher = "occt",
-               bool volume_tets = false);
+               bool volume_tets = false,
+               int gmsh_algorithm_2d = 5,
+               int gmsh_algorithm_3d = 10);
   Result<VerifySummary> verify(std::size_t ray_samples = 1000,
                                std::size_t overlap_samples = 500,
                                bool require_materials = true);
+  Result<OpenmcVerifySummary> verify_openmc(std::size_t particles = 10000,
+                                            std::size_t volume_samples = 50000,
+                                            std::string_view python_hint = "",
+                                            ProgressSink progress = {},
+                                            CancelToken cancel = {});
   Status export_dagmc(std::string_view h5m_path,
                       std::string_view vtk_path = "",
                       std::string_view report_json_path = "",
-                      std::string_view msh_path = "");
+                      std::string_view msh_path = "",
+                      std::string_view tet_h5m_path = "");
 
   Status save(std::string_view project_dir) const;
   Status load(std::string_view project_dir);
@@ -179,15 +213,19 @@ struct Recipe {
   double deflection = 0.0;
   double angular_deg = 15.0;
   std::string mesher = "occt";
+  int gmsh_algorithm_2d = 5;
+  int gmsh_algorithm_3d = 10;
   bool volume_tets = false;
   std::size_t ray_samples = 1000;
   std::string output_h5m;
   std::string output_vtk;
   std::string output_msh;
+  std::string output_tet_h5m;
   std::string output_report_json;
 };
 
 bool is_gmsh_backend_available();
+bool is_openmc_validator_available(std::string_view python_hint = "");
 
 Result<Recipe> load_recipe_file(std::string_view filepath);
 Status save_recipe_file(const Recipe& recipe, std::string_view filepath);
@@ -199,6 +237,10 @@ Result<VerifySummary> run_recipe(const Recipe& recipe,
 Result<VerifySummary> verify_h5m_file(std::string_view h5m_path,
                                       std::size_t ray_samples = 1000,
                                       std::string_view report_json_path = "");
+Result<OpenmcVerifySummary> verify_h5m_openmc(std::string_view h5m_path,
+                                              std::size_t particles = 10000,
+                                              std::size_t volume_samples = 50000,
+                                              std::string_view python_hint = "");
 Status retag_h5m_file(std::string_view in_path,
                       std::string_view out_path,
                       const std::map<std::string, std::string>& rename_materials,

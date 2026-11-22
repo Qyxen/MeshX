@@ -53,11 +53,14 @@ class CommandDockWidget : public QWidget {
   void echo_command(const QString& cmd, bool ok = true);
   void set_verify_summary(const api::VerifySummary& summary,
                           const std::vector<api::VolumeSummary>& volumes = {});
+  void show_console_tab() { if (tabs_ && repl_) tabs_->setCurrentWidget(repl_); }
   void clear_console() { repl_->clear_console(); }
+  QSize sizeHint() const override { return QSize(640, 260); }
 
  signals:
   void command_requested(const QString& command);
   void script_requested(const QStringList& commands);
+  void python_script_requested(const QString& code);
   void diagnostic_activated(std::uint32_t entity_id, Vec3 location);
   void error_logged();
   void close_requested();
@@ -68,6 +71,7 @@ class CommandDockWidget : public QWidget {
   QComboBox* history_combo_ = nullptr;
   QPlainTextEdit* error_view_ = nullptr;
   QListWidget* history_list_ = nullptr;
+  QComboBox* script_mode_combo_ = nullptr;
   QPlainTextEdit* script_editor_ = nullptr;
   DiagnosticsPanel* diagnostics_ = nullptr;
   ReportPanel* report_ = nullptr;

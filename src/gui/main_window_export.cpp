@@ -42,6 +42,8 @@ void MainWindow::open_project_dir(const QString& dir_path) {
   settings_.max_size = sidecar.value("max_size", settings_.max_size).toDouble();
   settings_.mesher =
       sidecar.value("mesher", QString::fromStdString(settings_.mesher)).toString().toStdString();
+  settings_.gmsh_algo_2d = sidecar.value("gmsh_algo_2d", settings_.gmsh_algo_2d).toInt();
+  settings_.gmsh_algo_3d = sidecar.value("gmsh_algo_3d", settings_.gmsh_algo_3d).toInt();
   settings_.volume_tets = sidecar.value("volume_tets", settings_.volume_tets).toBool();
   settings_.ray_samples =
       static_cast<std::size_t>(sidecar.value("ray_samples", QVariant::fromValue(settings_.ray_samples)).toULongLong());
@@ -87,6 +89,8 @@ void MainWindow::save_project_dir(const QString& dir_path) {
   sidecar.setValue("min_size", settings_.min_size);
   sidecar.setValue("max_size", settings_.max_size);
   sidecar.setValue("mesher", QString::fromStdString(settings_.mesher));
+  sidecar.setValue("gmsh_algo_2d", settings_.gmsh_algo_2d);
+  sidecar.setValue("gmsh_algo_3d", settings_.gmsh_algo_3d);
   sidecar.setValue("volume_tets", settings_.volume_tets);
   sidecar.setValue("ray_samples", QVariant::fromValue<qulonglong>(settings_.ray_samples));
   sidecar.setValue("graveyard", settings_.graveyard);
@@ -169,15 +173,11 @@ void MainWindow::on_export_h5m() {
   auto* vtk_cb = new QCheckBox("Also export companion .vtk mesh", &dlg);
   auto* msh_cb = new QCheckBox("Also export conformal 3D .msh (Gmsh/MOOSE)", &dlg);
   msh_cb->setChecked(settings_.volume_tets);
-
-  form->addRow("Min mesh size (0=auto):", min_sb);
-  form->addRow("Max mesh size (0=auto):", max_sb);
-  form->addRow("Deflection (0=auto):", defl_sb);
-  form->addRow("Angular (deg):", ang_sb);
-  form->addRow(refacet_cb);
-  form->addRow(vtk_cb);
-  form->addRow(msh_cb);
-
+  auto* tet_h5m_cb = new QCheckBox("Also export volumetric Tet4 .h5m (*_tet.h5m)", &dlg);
+  tet_h5m_cb->setChecked(settings_.volume_tets);
+  form->addRow("Min mesh size (0=auto):", min_sb); form->addRow("Max mesh size (0=auto):", max_sb);
+  form->addRow("Deflection (0=auto):", defl_sb); form->addRow("Angular (deg):", ang_sb);
+  form->addRow(refacet_cb); form->addRow(vtk_cb); form->addRow(msh_cb); form->addRow(tet_h5m_cb);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
   if (auto* ok_btn = buttons->button(QDialogButtonBox::Ok)) {
     ok_btn->setProperty("primary", true); ok_btn->style()->unpolish(ok_btn); ok_btn->style()->polish(ok_btn);
@@ -185,23 +185,18 @@ void MainWindow::on_export_h5m() {
   connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
   form->addRow(buttons);
-  center_compact_dialog(dlg, this, 400, 365);
-
+  center_compact_dialog(dlg, this, 400, 390);
   if (dlg.exec() != QDialog::Accepted) return;
-  settings_.min_size = min_sb->value();
-  settings_.max_size = max_sb->value();
-  settings_.deflection = defl_sb->value();
-  settings_.angular_deg = ang_sb->value();
+  settings_.min_size = min_sb->value(); settings_.max_size = max_sb->value();
+  settings_.deflection = defl_sb->value(); settings_.angular_deg = ang_sb->value();
   sync_widgets_from_settings();
-
-  const QString path =
-      save_file_dialog(this, "Export DAGMC .h5m", "model.h5m", "DAGMC H5M (*.h5m)");
+  const QString path = save_file_dialog(this, "Export DAGMC .h5m", "model.h5m", "DAGMC H5M (*.h5m)");
   if (path.isEmpty()) return;
-
   QString exp_cmd = "export " + quote_command_arg(path);
   const QString stem = path.endsWith(".h5m", Qt::CaseInsensitive) ? path.left(path.size() - 4) : path;
   if (vtk_cb->isChecked()) exp_cmd += " --vtk " + quote_command_arg(stem + ".vtk");
   if (msh_cb->isChecked()) exp_cmd += " --msh " + quote_command_arg(stem + ".msh");
+  if (tet_h5m_cb->isChecked()) exp_cmd += " --tet-h5m " + quote_command_arg(stem + "_tet.h5m");
 
   if (refacet_cb->isChecked() && project_.has_geometry()) {
     QStringList cmds;
@@ -241,6 +236,8 @@ void MainWindow::on_save_recipe() {
   r.deflection = settings_.deflection;
   r.angular_deg = settings_.angular_deg;
   r.mesher = settings_.mesher;
+  r.gmsh_algorithm_2d = settings_.gmsh_algo_2d;
+  r.gmsh_algorithm_3d = settings_.gmsh_algo_3d;
   r.volume_tets = settings_.volume_tets;
   r.ray_samples = settings_.ray_samples;
   r.output_h5m = "model.h5m";
@@ -271,76 +268,14 @@ void MainWindow::on_open_recipe() {
   settings_.deflection = r.deflection;
   settings_.angular_deg = r.angular_deg;
   settings_.mesher = r.mesher;
+  settings_.gmsh_algo_2d = r.gmsh_algorithm_2d;
+  settings_.gmsh_algo_3d = r.gmsh_algorithm_3d;
   settings_.volume_tets = r.volume_tets;
   settings_.ray_samples = r.ray_samples;
   sync_widgets_from_settings();
   command_dock_->log_info("Loaded recipe settings from: " + path);
   if (!r.input_file.empty() && QFile::exists(QString::fromStdString(r.input_file))) {
     open_cad_file(QString::fromStdString(r.input_file));
-  }
-}
-
-void MainWindow::on_preferences() {
-  QDialog dlg(this);
-  dlg.setWindowTitle("cad2dagmc — Preferences");
-  auto* lay = new QVBoxLayout(&dlg);
-  lay->setContentsMargins(8, 8, 8, 8);
-  lay->setSpacing(6);
-  auto* tabs = new QTabWidget(&dlg);
-
-  auto* gen = new QWidget(tabs);
-  auto* gf = new QFormLayout(gen);
-  gf->setContentsMargins(8, 8, 8, 8);
-  gf->setVerticalSpacing(6);
-  auto* theme_cb = new QComboBox(gen);
-  theme_cb->addItems({"Light (Default Engineering)", "Dark"});
-  theme_cb->setCurrentIndex(theme_ == ThemeMode::Dark ? 1 : 0);
-  gf->addRow("Theme:", theme_cb);
-  gf->addRow("Working Units:", new QLabel("cm (DAGMC standard)", gen));
-  tabs->addTab(gen, "General");
-
-  auto* vp = new QWidget(tabs);
-  auto* vf = new QFormLayout(vp);
-  vf->setContentsMargins(8, 8, 8, 8);
-  vf->setVerticalSpacing(6);
-  auto* grid_cb = new QCheckBox("Show ground reference grid by default", vp);
-  grid_cb->setChecked(true);
-  auto* ortho_cb = new QCheckBox("Use orthographic projection", vp);
-  vf->addRow(grid_cb);
-  vf->addRow(ortho_cb);
-  tabs->addTab(vp, "Viewport");
-
-  auto* pipe = new QWidget(tabs);
-  auto* pf = new QFormLayout(pipe);
-  pf->setContentsMargins(8, 8, 8, 8);
-  pf->setVerticalSpacing(6);
-  auto* defl_sb = new QDoubleSpinBox(pipe);
-  defl_sb->setDecimals(6); defl_sb->setRange(0.0, 10.0); defl_sb->setValue(settings_.deflection);
-  auto* rays_sb = new QSpinBox(pipe);
-  rays_sb->setRange(0, 100000); rays_sb->setValue(static_cast<int>(settings_.ray_samples));
-  pf->addRow("Default Deflection:", defl_sb);
-  pf->addRow("Default Verify Rays:", rays_sb);
-  tabs->addTab(pipe, "Pipeline Defaults");
-
-  lay->addWidget(tabs, 1);
-  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-  if (auto* ok_btn = buttons->button(QDialogButtonBox::Ok)) {
-    ok_btn->setProperty("primary", true);
-    ok_btn->style()->unpolish(ok_btn);
-    ok_btn->style()->polish(ok_btn);
-  }
-  connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-  connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-  lay->addWidget(buttons);
-  center_compact_dialog(dlg, this, 400, 260);
-
-  if (dlg.exec() == QDialog::Accepted) {
-    apply_theme(theme_cb->currentIndex() == 1 ? ThemeMode::Dark : ThemeMode::Light);
-    viewport_->set_show_grid(grid_cb->isChecked());
-    viewport_->set_orthographic(ortho_cb->isChecked());
-    settings_.deflection = defl_sb->value();
-    settings_.ray_samples = static_cast<std::size_t>(rays_sb->value());
-    sync_widgets_from_settings();
   }
 }
 
@@ -374,7 +309,9 @@ void MainWindow::on_export_python() {
   out << "proj.facet(deflection=" << settings_.deflection
       << ", angular_deg=" << settings_.angular_deg
       << ", mesher=\"" << QString::fromStdString(settings_.mesher)
-      << "\", volume_tets=" << (settings_.volume_tets ? "True" : "False") << ")\n";
+      << "\", volume_tets=" << (settings_.volume_tets ? "True" : "False")
+      << ", gmsh_algorithm_2d=" << settings_.gmsh_algo_2d
+      << ", gmsh_algorithm_3d=" << settings_.gmsh_algo_3d << ")\n";
   out << "report = proj.verify(ray_samples=" << settings_.ray_samples << ")\n";
   out << "print(report.text_report)\n";
   out << "proj.export_dagmc(\"model.h5m\")\n";
@@ -395,6 +332,19 @@ void MainWindow::sync_widgets_from_settings() {
   if (mesher_combo_) {
     const int idx = mesher_combo_->findData(QString::fromStdString(settings_.mesher));
     if (idx >= 0) { mesher_combo_->blockSignals(true); mesher_combo_->setCurrentIndex(idx); mesher_combo_->blockSignals(false); }
+  }
+  auto sync_algo = [](QComboBox* cb, int val, bool on) {
+    if (!cb) return;
+    cb->setEnabled(on);
+    const int idx = cb->findData(val);
+    if (idx >= 0) { cb->blockSignals(true); cb->setCurrentIndex(idx); cb->blockSignals(false); }
+  };
+  const bool is_gmsh = (settings_.mesher == "gmsh");
+  sync_algo(gmsh_algo2d_combo_, settings_.gmsh_algo_2d, is_gmsh);
+  sync_algo(gmsh_algo3d_combo_, settings_.gmsh_algo_3d, is_gmsh && settings_.volume_tets);
+  if (fac_form_) {
+    fac_form_->setRowVisible(gmsh_algo2d_combo_, is_gmsh);
+    fac_form_->setRowVisible(gmsh_algo3d_combo_, is_gmsh);
   }
   if (volume_tets_cb_) {
     volume_tets_cb_->blockSignals(true); volume_tets_cb_->setChecked(settings_.volume_tets); volume_tets_cb_->blockSignals(false);

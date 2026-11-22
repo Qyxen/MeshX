@@ -166,9 +166,7 @@ void write_global_f64_tag(hid_t g_tags, const char* tag_name, double value) {
   H5Gclose(grp);
 }
 
-}  // namespace
-
-Status write_h5m(const DagmcModel& model, std::string_view filepath) {
+Status write_h5m_impl(const DagmcModel& model, std::string_view filepath, bool include_volume_tets) {
   const FacetModel& mesh = model.mesh;
   if (mesh.nodes.empty() || mesh.surfaces.empty()) {
     return Status::err(ErrorCode::InvalidArgument,
@@ -184,10 +182,10 @@ Status write_h5m(const DagmcModel& model, std::string_view filepath) {
   hid_t g_tstt = H5Gcreate2(file, "/tstt", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
   hid_t elemtypes_dt = create_elemtypes_enum(g_tstt);
 
-  // 1. Nodes (handles 1 .. N; strip interior-only tet nodes so H5M stays pure DAGMC)
+  // 1. Nodes (handles 1 .. N; strip interior-only tet nodes for surface-only DAGMC H5M)
   std::vector<Vec3> surf_nodes;
   std::vector<std::uint32_t> node_remap;
-  const bool filter_tets = (total_tetrahedra(mesh) > 0);
+  const bool filter_tets = !include_volume_tets && (total_tetrahedra(mesh) > 0);
   if (filter_tets) {
     node_remap.assign(mesh.nodes.size(), UINT32_MAX);
     for (const auto& s : mesh.surfaces) {
@@ -222,43 +220,61 @@ Status write_h5m(const DagmcModel& model, std::string_view filepath) {
   H5Sclose(nsp);
   H5Gclose(g_nodes);
 
-  // 2. Triangles (handles N+1 .. N+T)
+  // 2. Triangles (handles N+1 .. N+T) and optional Tet4 volume elements
   std::uint64_t total_tris = 0;
-  for (const auto& s : mesh.surfaces) {
-    total_tris += s.tris.size();
-  }
+  for (const auto& s : mesh.surfaces) total_tris += s.tris.size();
   const std::uint64_t tri_start = n_nodes + 1;
   std::vector<std::uint64_t> tri_conn;
   tri_conn.reserve(total_tris * 3);
   std::vector<std::uint64_t> surf_tri_start(mesh.surfaces.size());
   std::vector<std::uint64_t> surf_tri_count(mesh.surfaces.size());
 
-  std::uint64_t cur_tri = tri_start;
+  std::uint64_t cur_elem = tri_start;
   for (std::size_t si = 0; si < mesh.surfaces.size(); ++si) {
-    surf_tri_start[si] = cur_tri;
+    surf_tri_start[si] = cur_elem;
     surf_tri_count[si] = mesh.surfaces[si].tris.size();
     for (const auto& t : mesh.surfaces[si].tris) {
       tri_conn.push_back((filter_tets ? node_remap[t[0]] : t[0]) + 1ULL);
       tri_conn.push_back((filter_tets ? node_remap[t[1]] : t[1]) + 1ULL);
       tri_conn.push_back((filter_tets ? node_remap[t[2]] : t[2]) + 1ULL);
     }
-    cur_tri += surf_tri_count[si];
+    cur_elem += surf_tri_count[si];
   }
 
+  auto write_elem_block = [&](hid_t g_elems, const char* name, std::uint8_t enum_val,
+                              std::uint64_t start_id, hsize_t count, int width,
+                              const std::vector<std::uint64_t>& conn) {
+    hid_t grp = H5Gcreate2(g_elems, name, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+    write_scalar_attr(grp, "element_type", elemtypes_dt, elemtypes_dt, &enum_val);
+    const hsize_t dims[2] = {count, static_cast<hsize_t>(width)};
+    hid_t sp = H5Screate_simple(2, dims, nullptr);
+    hid_t ds = H5Dcreate2(grp, "connectivity", H5T_STD_U64LE, sp, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+    const std::int64_t sid = static_cast<std::int64_t>(start_id);
+    if (count > 0) H5Dwrite(ds, H5T_NATIVE_UINT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, conn.data());
+    write_scalar_attr(ds, "start_id", H5T_STD_I64LE, H5T_NATIVE_INT64, &sid);
+    H5Dclose(ds); H5Sclose(sp); H5Gclose(grp);
+  };
+
   hid_t g_elems = H5Gcreate2(g_tstt, "elements", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
-  hid_t g_tri = H5Gcreate2(g_elems, "Tri3", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
-  const std::uint8_t tri_enum = 2;
-  write_scalar_attr(g_tri, "element_type", elemtypes_dt, elemtypes_dt, &tri_enum);
-  const hsize_t tdims[2] = {total_tris, 3};
-  hid_t tsp = H5Screate_simple(2, tdims, nullptr);
-  hid_t tds = H5Dcreate2(g_tri, "connectivity", H5T_STD_U64LE, tsp,
-                         H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
-  const std::int64_t tri_start_i64 = static_cast<std::int64_t>(tri_start);
-  H5Dwrite(tds, H5T_NATIVE_UINT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, tri_conn.data());
-  write_scalar_attr(tds, "start_id", H5T_STD_I64LE, H5T_NATIVE_INT64, &tri_start_i64);
-  H5Dclose(tds);
-  H5Sclose(tsp);
-  H5Gclose(g_tri);
+  write_elem_block(g_elems, "Tri3", 2, tri_start, total_tris, 3, tri_conn);
+
+  std::vector<std::uint64_t> vol_tet_start(mesh.volumes.size(), 0);
+  std::vector<std::uint64_t> vol_tet_count(mesh.volumes.size(), 0);
+  if (include_volume_tets) {
+    const std::uint64_t tet_start = cur_elem;
+    const std::uint64_t total_tets = total_tetrahedra(mesh);
+    std::vector<std::uint64_t> tet_conn;
+    tet_conn.reserve(total_tets * 4);
+    for (std::size_t vi = 0; vi < mesh.volumes.size(); ++vi) {
+      vol_tet_start[vi] = cur_elem;
+      vol_tet_count[vi] = mesh.volumes[vi].tets.size();
+      for (const auto& tet : mesh.volumes[vi].tets) {
+        for (int k = 0; k < 4; ++k) tet_conn.push_back(tet[static_cast<std::size_t>(k)] + 1ULL);
+      }
+      cur_elem += vol_tet_count[vi];
+    }
+    write_elem_block(g_elems, "Tet4", 5, tet_start, total_tets, 4, tet_conn);
+  }
   H5Gclose(g_elems);
 
   // 3. Entity sets: Surfaces [0..S), Volumes [S..S+V), Groups [S+V..S+V+G)
@@ -266,7 +282,7 @@ Status write_h5m(const DagmcModel& model, std::string_view filepath) {
   const std::size_t V = mesh.volumes.size();
   const std::size_t G = model.groups.size();
   const std::size_t n_sets = S + V + G;
-  const std::uint64_t set_start = cur_tri;
+  const std::uint64_t set_start = cur_elem;
 
   std::vector<std::uint64_t> set_contents;
   std::vector<std::uint64_t> set_children;
@@ -300,6 +316,12 @@ Status write_h5m(const DagmcModel& model, std::string_view filepath) {
     write_row(si);
   }
   for (std::size_t vi = 0; vi < V; ++vi) {
+    if (include_volume_tets) {
+      for (std::uint64_t k = 0; k < vol_tet_count[vi]; ++k) {
+        set_contents.push_back(vol_tet_start[vi] + k);
+      }
+      c_end = static_cast<std::int64_t>(set_contents.size()) - 1;
+    }
     for (std::uint32_t si : mesh.volumes[vi].surf_indices) {
       set_children.push_back(set_start + si);
     }
@@ -365,6 +387,8 @@ Status write_h5m(const DagmcModel& model, std::string_view filepath) {
     geom_dims[S + vi] = 3;
     global_ids[S + vi] = static_cast<std::int32_t>(mesh.volumes[vi].global_id);
   }
+  std::vector<std::uint64_t> mat_ids;
+  std::vector<std::int32_t> mat_vals;
   for (std::size_t gi = 0; gi < G; ++gi) {
     all_set_ids[S + V + gi] = set_start + S + V + gi;
     categories[S + V + gi] = "Group";
@@ -372,18 +396,23 @@ Status write_h5m(const DagmcModel& model, std::string_view filepath) {
     global_ids[S + V + gi] = static_cast<std::int32_t>(model.groups[gi].global_id);
     name_ids.push_back(set_start + S + V + gi);
     names.push_back(model.groups[gi].name);
+    if (include_volume_tets && model.groups[gi].name.rfind("mat:", 0) == 0) {
+      mat_ids.push_back(all_set_ids[S + V + gi]);
+      mat_vals.push_back(global_ids[S + V + gi]);
+    }
   }
 
   write_fixed32_tag(g_tags, "CATEGORY", all_set_ids, categories);
   write_i32_tag(g_tags, "GEOM_DIMENSION", all_set_ids, geom_dims, -1);
   write_i32_tag(g_tags, "GLOBAL_ID", all_set_ids, global_ids, 0);
+  if (!mat_ids.empty()) write_i32_tag(g_tags, "MATERIAL_SET", mat_ids, mat_vals, -1);
   write_sense2_tag(g_tags, surf_ids, sense_pairs);
   write_fixed32_tag(g_tags, "NAME", name_ids, names);
   write_global_f64_tag(g_tags, "FACETING_TOL", mesh.faceting_tol);
   write_global_f64_tag(g_tags, "GEOMETRY_RESABS", mesh.geometry_resabs);
   H5Gclose(g_tags);
 
-  const std::uint64_t max_id = n_sets > 0 ? (set_start + n_sets - 1) : (cur_tri - 1);
+  const std::uint64_t max_id = n_sets > 0 ? (set_start + n_sets - 1) : (cur_elem - 1);
   write_scalar_attr(g_tstt, "max_id", H5T_STD_U64LE, H5T_NATIVE_UINT64, &max_id);
   H5Tclose(elemtypes_dt);
   H5Gclose(g_tstt);
@@ -407,6 +436,21 @@ Status write_h5m(const DagmcModel& model, std::string_view filepath) {
 
   H5Fclose(file);
   return Status::ok();
+}
+
+}  // namespace
+
+Status write_h5m(const DagmcModel& model, std::string_view filepath) {
+  return write_h5m_impl(model, filepath, false);
+}
+
+Status write_tet_h5m(const DagmcModel& model, std::string_view filepath) {
+  if (total_tetrahedra(model.mesh) == 0) {
+    return Status::err(
+        ErrorCode::InvalidArgument,
+        "DagmcModel has no 3D tetrahedra to write volumetric .h5m (run Gmsh with 3D Volume Mesh enabled)");
+  }
+  return write_h5m_impl(model, filepath, true);
 }
 
 }  // namespace cad2dagmc

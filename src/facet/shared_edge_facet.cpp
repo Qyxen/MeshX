@@ -4,9 +4,11 @@
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
+#include <IMeshTools_MeshAlgoType.hxx>
 #include <IMeshTools_Parameters.hxx>
 #include <Poly_PolygonOnTriangulation.hxx>
 #include <Poly_Triangulation.hxx>
+#include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
@@ -17,10 +19,12 @@
 #include <TopoDS_Solid.hxx>
 #include <TopoDS_Vertex.hxx>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace cad2dagmc {
@@ -58,6 +62,62 @@ bool is_polygon_reversed(const std::vector<Vec3>& nodes,
   return false;
 }
 
+// Snap edge endpoints to global TopoDS_Vertex nodes using proximity matching.
+std::pair<std::uint32_t, std::uint32_t> resolve_edge_endpoints(
+    const TopoDS_Edge& edge,
+    const TopTools_IndexedMapOfShape& vertex_map,
+    const std::vector<std::uint32_t>& vertex_node,
+    const std::vector<Vec3>& nodes,
+    const std::vector<Vec3>& poly_pts) {
+  if (poly_pts.empty()) return {kUnmapped, kUnmapped};
+  TopoDS_Vertex vf, vl;
+  TopExp::Vertices(edge, vf, vl);
+  const int v_first = vf.IsNull() ? 0 : vertex_map.FindIndex(vf);
+  const int v_last = vl.IsNull() ? 0 : vertex_map.FindIndex(vl);
+  if (v_first > 0 && v_last > 0) {
+    const Vec3 pf = nodes[vertex_node[v_first]];
+    const Vec3 pl = nodes[vertex_node[v_last]];
+    const double d_same = length_sq(poly_pts.front() - pf) + length_sq(poly_pts.back() - pl);
+    const double d_swap = length_sq(poly_pts.front() - pl) + length_sq(poly_pts.back() - pf);
+    return (d_same <= d_swap)
+               ? std::make_pair(vertex_node[v_first], vertex_node[v_last])
+               : std::make_pair(vertex_node[v_last], vertex_node[v_first]);
+  }
+  return {kUnmapped, kUnmapped};
+}
+
+// Recover any faces left untriangulated after primary BRepMesh pass using Delabella + relaxed fallbacks.
+void recover_missing_face_triangulations(const TopTools_IndexedMapOfShape& face_map,
+                                         const IMeshTools_Parameters& base_params) {
+  for (int fi = 1; fi <= face_map.Extent(); ++fi) {
+    const TopoDS_Face face = TopoDS::Face(face_map(fi));
+    TopLoc_Location loc;
+    Handle(Poly_Triangulation) tri = BRep_Tool::Triangulation(face, loc);
+    if (!tri.IsNull() && tri->NbTriangles() > 0) continue;
+
+    for (int tier = 0; tier < 2; ++tier) {
+      IMeshTools_Parameters fp = base_params;
+      fp.InParallel = Standard_False;
+      fp.MeshAlgo = IMeshTools_MeshAlgoType_Delabella;
+      fp.AdjustMinSize = Standard_True;
+      fp.AllowQualityDecrease = Standard_True;
+      fp.ControlSurfaceDeflection = Standard_False;
+      fp.MinSize = 1e-9;
+      if (tier == 1) {
+        fp.Deflection = std::max(base_params.Deflection * 10.0, 1e-3);
+        fp.Angle = std::max(base_params.Angle, 45.0 * (kPi / 180.0));
+      }
+      try {
+        BRepMesh_IncrementalMesh face_mesher(face, fp);
+        (void)face_mesher;
+      } catch (const Standard_Failure&) {
+      }
+      tri = BRep_Tool::Triangulation(face, loc);
+      if (!tri.IsNull() && tri->NbTriangles() > 0) break;
+    }
+  }
+}
+
 }  // namespace
 
 Result<SharedEdgeFacetOutput> facet_occt_shared_edge(
@@ -70,17 +130,40 @@ Result<SharedEdgeFacetOutput> facet_occt_shared_edge(
   }
 
   BRepTools::Clean(shape);
-  const double ang_rad = params.angular_deflection_deg * (kPi / 180.0);
+  const double ang_deg = std::clamp(params.angular_deflection_deg > 0.0
+                                        ? params.angular_deflection_deg
+                                        : 15.0,
+                                    0.5, 90.0);
   IMeshTools_Parameters imesh;
-  imesh.Deflection = params.linear_deflection;
-  imesh.Angle = ang_rad;
+  imesh.Deflection = std::max(1e-9, params.linear_deflection);
+  imesh.Angle = ang_deg * (kPi / 180.0);
   imesh.Relative = params.relative;
   imesh.InParallel = params.parallel;
+  imesh.AdjustMinSize = Standard_True;
   if (params.min_mesh_size > 0.0) {
     imesh.MinSize = params.min_mesh_size;
   }
-  BRepMesh_IncrementalMesh mesher(shape, imesh);
-  (void)mesher;
+
+  try {
+    BRepMesh_IncrementalMesh mesher(shape, imesh);
+    (void)mesher;
+  } catch (const Standard_Failure&) {
+    BRepTools::Clean(shape);
+    IMeshTools_Parameters safe = imesh;
+    safe.InParallel = Standard_False;
+    safe.MeshAlgo = IMeshTools_MeshAlgoType_Delabella;
+    safe.ControlSurfaceDeflection = Standard_False;
+    safe.AllowQualityDecrease = Standard_True;
+    try {
+      BRepMesh_IncrementalMesh safe_mesher(shape, safe);
+      (void)safe_mesher;
+    } catch (const Standard_Failure& ex) {
+      return Result<SharedEdgeFacetOutput>::err(
+          ErrorCode::FacetingError,
+          std::string("OCCT BRepMesh failed: ") +
+              (ex.GetMessageString() ? ex.GetMessageString() : "unknown error"));
+    }
+  }
 
   TopTools_IndexedMapOfShape solid_map;
   TopTools_IndexedMapOfShape face_map;
@@ -96,9 +179,11 @@ Result<SharedEdgeFacetOutput> facet_occt_shared_edge(
         ErrorCode::FacetingError, "Shape contains no solids or faces");
   }
 
+  recover_missing_face_triangulations(face_map, imesh);
+
   SharedEdgeFacetOutput out;
   FacetModel& model = out.model;
-  model.faceting_tol = params.linear_deflection;
+  model.faceting_tol = imesh.Deflection;
 
   // 1. Allocate 1 global node per TopoDS_Vertex.
   std::vector<std::uint32_t> vertex_node(vertex_map.Extent() + 1, kUnmapped);
@@ -124,19 +209,22 @@ Result<SharedEdgeFacetOutput> facet_occt_shared_edge(
     }
 
     // Track faces already registered on this solid (avoid duplicates).
+    std::unordered_set<int> seen_faces;
     for (TopExp_Explorer fexp(solid_map(si), TopAbs_FACE); fexp.More(); fexp.Next()) {
       const TopoDS_Face f_in_solid = TopoDS::Face(fexp.Current());
       const int fi = face_map.FindIndex(f_in_solid);
-      if (fi <= 0) {
+      if (fi <= 0 || !seen_faces.insert(fi).second) {
         continue;
       }
       const TopoDS_Face canon_face = TopoDS::Face(face_map(fi));
       const bool same_orient = (f_in_solid.Orientation() == canon_face.Orientation());
       FacetSurface& surf = model.surfaces[fi - 1];
       if (same_orient) {
-        surf.fwd_vol = si - 1;
+        if (surf.fwd_vol < 0) surf.fwd_vol = si - 1;
+        else if (surf.rev_vol < 0 && surf.fwd_vol != si - 1) surf.rev_vol = si - 1;
       } else {
-        surf.rev_vol = si - 1;
+        if (surf.rev_vol < 0) surf.rev_vol = si - 1;
+        else if (surf.fwd_vol < 0 && surf.rev_vol != si - 1) surf.fwd_vol = si - 1;
       }
       vol.surf_indices.push_back(static_cast<std::uint32_t>(fi - 1));
     }
@@ -196,24 +284,8 @@ Result<SharedEdgeFacetOutput> facet_occt_shared_edge(
       if (canon.empty()) {
         // First face to visit this edge defines its canonical node list.
         canon.resize(n);
-        TopoDS_Vertex vf, vl;
-        TopExp::Vertices(edge, vf, vl);
-        const int v_first = vf.IsNull() ? 0 : vertex_map.FindIndex(vf);
-        const int v_last = vl.IsNull() ? 0 : vertex_map.FindIndex(vl);
-
-        // Snap endpoints to their TopoDS_Vertex global nodes.
-        std::uint32_t g_front = kUnmapped;
-        std::uint32_t g_back = kUnmapped;
-        if (v_first > 0 && v_last > 0) {
-          const Vec3 pf = model.nodes[vertex_node[v_first]];
-          const Vec3 pl = model.nodes[vertex_node[v_last]];
-          const double d_same =
-              length_sq(poly_pts.front() - pf) + length_sq(poly_pts.back() - pl);
-          const double d_swap =
-              length_sq(poly_pts.front() - pl) + length_sq(poly_pts.back() - pf);
-          g_front = (d_same <= d_swap) ? vertex_node[v_first] : vertex_node[v_last];
-          g_back = (d_same <= d_swap) ? vertex_node[v_last] : vertex_node[v_first];
-        }
+        const auto [g_front, g_back] =
+            resolve_edge_endpoints(edge, vertex_map, vertex_node, model.nodes, poly_pts);
 
         for (std::size_t k = 0; k < n; ++k) {
           if (k == 0 && g_front != kUnmapped) {
@@ -235,6 +307,26 @@ Result<SharedEdgeFacetOutput> facet_occt_shared_edge(
         }
       } else {
         ++out.edge_mismatches;
+        // Even on mismatched node count, snap endpoints and any coincident nodes to canon.
+        const auto [g_front, g_back] =
+            resolve_edge_endpoints(edge, vertex_map, vertex_node, model.nodes, poly_pts);
+        const double snap_tol = std::max(1e-7, imesh.Deflection * 0.1);
+        const double snap_tol2 = snap_tol * snap_tol;
+        for (std::size_t k = 0; k < n; ++k) {
+          const int ln = pnodes.Value(pnodes.Lower() + static_cast<int>(k));
+          if (k == 0 && g_front != kUnmapped) {
+            local_to_global[ln] = g_front;
+          } else if (k + 1 == n && g_back != kUnmapped) {
+            local_to_global[ln] = g_back;
+          } else {
+            for (std::uint32_t cn : canon) {
+              if (length_sq(poly_pts[k] - model.nodes[cn]) <= snap_tol2) {
+                local_to_global[ln] = cn;
+                break;
+              }
+            }
+          }
+        }
       }
     }
 

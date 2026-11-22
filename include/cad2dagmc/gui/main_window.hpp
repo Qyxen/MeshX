@@ -2,11 +2,13 @@
 #pragma once
 
 #include <QAction>
+#include <QActionGroup>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
+#include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
@@ -49,6 +51,12 @@ class MainWindow : public QMainWindow {
   ~MainWindow() override;
 
   void open_cad_file(const QString& path);
+  void open_python_cad_file(const QString& path,
+                            const QString& target_var = QString(),
+                            const QString& source_unit = QString(),
+                            bool track_recent = true);
+  void run_python_cad_code(const QString& code,
+                           const QString& source_unit = QString());
   void open_project_dir(const QString& dir_path);
   void save_project_dir(const QString& dir_path);
   void execute_command(const QString& raw, bool from_console = true);
@@ -116,6 +124,12 @@ class MainWindow : public QMainWindow {
   void on_imprint();
   void on_facet();
   void on_verify();
+  void on_verify_openmc();
+  void run_openmc_verify_cmd(std::size_t particles,
+                             std::size_t vol_samples,
+                             const QString& python_hint,
+                             const QString& raw_cmd,
+                             bool from_console);
   void on_export_h5m();
   void on_export_volume_mesh();
   void on_save_recipe();
@@ -159,6 +173,11 @@ class MainWindow : public QMainWindow {
   QToolButton* btn_pick_vol_ = nullptr;
   QToolButton* btn_pick_surf_ = nullptr;
   QToolButton* btn_pick_meas_ = nullptr;
+  QToolButton* btn_color_by_ = nullptr;
+  QToolButton* btn_clip_ = nullptr;
+  QActionGroup* color_by_group_ = nullptr;
+  QActionGroup* clip_group_ = nullptr;
+  QActionGroup* measure_plane_group_ = nullptr;
 
   std::array<CollapsibleCard*, 7> step_cards_{};
   SegmentedControl* facet_preset_seg_ = nullptr;
@@ -187,8 +206,12 @@ class MainWindow : public QMainWindow {
   QAction* act_verify_ = nullptr;
   QAction* act_export_ = nullptr;
   QAction* act_fit_ = nullptr;
+  QAction* act_edges_ = nullptr;
+  QAction* act_shaded_ = nullptr;
   QAction* act_wire_ = nullptr;
   QAction* act_xray_ = nullptr;
+  QAction* act_grid_ = nullptr;
+  QAction* act_ortho_ = nullptr;
   QAction* act_theme_ = nullptr;
   QAction* act_cancel_ = nullptr;
 
@@ -203,9 +226,13 @@ class MainWindow : public QMainWindow {
   QDoubleSpinBox* angular_deg_ = nullptr;
   QDoubleSpinBox* min_mesh_size_ = nullptr;
   QDoubleSpinBox* max_mesh_size_ = nullptr;
+  QFormLayout* fac_form_ = nullptr;
   QComboBox* mesher_combo_ = nullptr;
+  QComboBox* gmsh_algo2d_combo_ = nullptr;
+  QComboBox* gmsh_algo3d_combo_ = nullptr;
   QCheckBox* volume_tets_cb_ = nullptr;
   QSpinBox* ray_samples_ = nullptr;
+  QSpinBox* openmc_particles_ = nullptr;
 };
 
 }  // namespace cad2dagmc::gui

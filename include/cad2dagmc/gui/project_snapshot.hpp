@@ -17,11 +17,13 @@ struct PipelineSettings {
   double heal_tol = 1e-6;
   double imprint_fuzzy = 0.0;
   std::string overlaps = "error";
-  double deflection = 0.01;
+  double deflection = 0.0;
   double angular_deg = 15.0;
   double min_size = 0.0;
   double max_size = 0.0;
   std::string mesher = "occt";
+  int gmsh_algo_2d = 5;
+  int gmsh_algo_3d = 10;
   bool volume_tets = false;
   std::size_t ray_samples = 1000;
   bool graveyard = false;
@@ -52,7 +54,7 @@ struct FacetPresetValues {
 inline FacetPresetValues facet_preset_values(int index) {
   if (index == 1) return {0.05, 25.0};
   if (index == 2) return {0.002, 8.0};
-  return {0.01, 15.0};
+  return {0.0, 15.0};
 }
 
 }  // namespace cad2dagmc::gui

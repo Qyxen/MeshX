@@ -29,7 +29,7 @@ target_link_libraries(test_faceting
 
 add_executable(test_h5m_io unit/test_h5m_io.cpp)
 target_link_libraries(test_h5m_io
-  PRIVATE cad2dagmc::dagmc TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
+  PRIVATE cad2dagmc::dagmc HDF5::HDF5 TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
 )
 
 add_executable(test_verify unit/test_verify.cpp)

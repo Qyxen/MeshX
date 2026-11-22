@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include <QAbstractButton>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -49,8 +50,8 @@ void test_theme_and_icons() {
   GUI_REQUIRE(!light.isEmpty());
   GUI_REQUIRE(!dark.isEmpty());
   GUI_REQUIRE(light != dark);
-  GUI_REQUIRE(!light.contains('@'));
-  GUI_REQUIRE(!dark.contains('@'));
+  GUI_REQUIRE(!light.contains('@') && !dark.contains('@'));
+  GUI_REQUIRE(!QString(backdrop_vertex_shader()).contains("clamp("));
 
   // GUI-1.7: WCAG AA contrast check (>= 4.5:1) for all text/surface token pairs
   for (ThemeMode m : {ThemeMode::Light, ThemeMode::Dark}) {
@@ -256,23 +257,16 @@ void test_main_window_smoke() {
   {
     FILE* f = std::fopen(stl_path.string().c_str(), "w");
     GUI_REQUIRE(f != nullptr);
-    std::fputs(
-        "solid tet\n"
-        "facet normal 0 0 -1\n outer loop\n  vertex 0 0 0\n  vertex 0 1 0\n  vertex 1 0 0\n endloop\nendfacet\n"
-        "facet normal 0 -1 0\n outer loop\n  vertex 0 0 0\n  vertex 1 0 0\n  vertex 0 0 1\n endloop\nendfacet\n"
-        "facet normal -1 0 0\n outer loop\n  vertex 0 0 0\n  vertex 0 0 1\n  vertex 0 1 0\n endloop\nendfacet\n"
-        "facet normal 1 1 1\n outer loop\n  vertex 1 0 0\n  vertex 0 1 0\n  vertex 0 0 1\n endloop\nendfacet\n"
-        "endsolid tet\n",
-        f);
+    std::fputs("solid tet\nfacet normal 0 0 -1\n outer loop\n  vertex 0 0 0\n  vertex 0 1 0\n  vertex 1 0 0\n endloop\nendfacet\n"
+               "facet normal 0 -1 0\n outer loop\n  vertex 0 0 0\n  vertex 1 0 0\n  vertex 0 0 1\n endloop\nendfacet\n"
+               "facet normal -1 0 0\n outer loop\n  vertex 0 0 0\n  vertex 0 0 1\n  vertex 0 1 0\n endloop\nendfacet\n"
+               "facet normal 1 1 1\n outer loop\n  vertex 1 0 0\n  vertex 0 1 0\n  vertex 0 0 1\n endloop\nendfacet\nendsolid tet\n", f);
     std::fclose(f);
   }
 
   auto wait_idle = [](MainWindow& win) {
-    QElapsedTimer t;
-    t.start();
-    while (win.is_busy() && t.elapsed() < 10000) {
-      QCoreApplication::processEvents();
-    }
+    QElapsedTimer t; t.start();
+    while (win.is_busy() && t.elapsed() < 10000) QCoreApplication::processEvents();
     GUI_REQUIRE(!win.is_busy());
   };
 
@@ -291,12 +285,10 @@ void test_main_window_smoke() {
   GUI_REQUIRE(win.corner(Qt::BottomRightCorner) == Qt::RightDockWidgetArea);
   win.resize(1020, 640);
   QCoreApplication::processEvents();
-  if (auto* cd = win.findChild<QDockWidget*>("CommandLineDock")) {
-    GUI_REQUIRE(cd->width() <= win.viewport()->width() + 4);
-  }
-  win.resize(1280, 820);
-  QCoreApplication::processEvents();
+  if (auto* cd = win.findChild<QDockWidget*>("CommandLineDock")) GUI_REQUIRE(cd->width() <= win.viewport()->width() + 4);
+  win.resize(1280, 820); QCoreApplication::processEvents();
   const QPixmap grab_light = win.grab();
+  if (auto* cd = win.findChild<QDockWidget*>("CommandLineDock")) GUI_REQUIRE(cd->height() >= 230);
   GUI_REQUIRE(!grab_light.isNull() && grab_light.width() >= 1100);
   win.execute_command("theme dark", false);
   const QPixmap grab_dark = win.grab();
@@ -347,38 +339,75 @@ void test_main_window_smoke() {
   // GUI-2.1 / GUI-2.2 / GUI-2.7 / GUI-4.1: test AppState selection/visibility + zero vertex rebuilds
   const std::size_t rebuilds_before = win.viewport()->geometry_rebuild_count();
   win.app_state()->select_volumes({1});
-  GUI_REQUIRE(win.app_state()->selection().volumes.count(1) == 1);
-  GUI_REQUIRE(win.viewport()->selected_volumes().count(1) == 1);
+  GUI_REQUIRE(win.app_state()->selection().volumes.count(1) == 1 && win.viewport()->selected_volumes().count(1) == 1);
   win.app_state()->set_hidden({1});
-  GUI_REQUIRE(win.app_state()->selection().hidden.count(1) == 1);
-  GUI_REQUIRE(win.viewport()->hidden_volumes().count(1) == 1);
+  GUI_REQUIRE(win.app_state()->selection().hidden.count(1) == 1 && win.viewport()->hidden_volumes().count(1) == 1);
   win.viewport()->set_color_by(ColorByMode::Material);
-  GUI_REQUIRE(win.viewport()->geometry_rebuild_count() == rebuilds_before);
-  GUI_REQUIRE(win.viewport()->color_update_count() >= 3);
+  GUI_REQUIRE(win.viewport()->geometry_rebuild_count() == rebuilds_before && win.viewport()->color_update_count() >= 3);
   win.execute_command("colorby quality", false);
   GUI_REQUIRE(win.viewport()->color_update_count() >= 4);
 
   win.execute_command("meshsize 0.125 2.5", false);
-  GUI_REQUIRE(std::abs(win.pipeline_settings().min_size - 0.125) < 1e-9);
-  GUI_REQUIRE(std::abs(win.pipeline_settings().max_size - 2.5) < 1e-9);
-  win.execute_command("mesher gmsh", false);
-  GUI_REQUIRE(win.pipeline_settings().mesher == "gmsh");
-  win.execute_command("volumemesh on", false);
-  GUI_REQUIRE(win.pipeline_settings().volume_tets);
-  GUI_REQUIRE(win.pipeline_settings().mesher == "gmsh");
-  win.execute_command("volumemesh off", false);
-  GUI_REQUIRE(!win.pipeline_settings().volume_tets);
-  win.execute_command("mesher occt", false);
-  GUI_REQUIRE(win.pipeline_settings().mesher == "occt");
+  GUI_REQUIRE(std::abs(win.pipeline_settings().min_size - 0.125) < 1e-9 && std::abs(win.pipeline_settings().max_size - 2.5) < 1e-9);
+  win.execute_command("mesher gmsh", false); win.execute_command("volumemesh on", false); win.execute_command("gmshalgo 6 4", false);
+  QComboBox* algo2d_cb = nullptr;
+  for (auto* cb : win.findChildren<QComboBox*>()) if (cb->toolTip().contains("Mesh.Algorithm)")) algo2d_cb = cb;
+  GUI_REQUIRE(algo2d_cb != nullptr && !algo2d_cb->isHidden());
+  GUI_REQUIRE(win.pipeline_settings().volume_tets && win.pipeline_settings().mesher == "gmsh" && win.pipeline_settings().gmsh_algo_2d == 6 && win.pipeline_settings().gmsh_algo_3d == 4);
+  win.execute_command("volumemesh off", false); win.execute_command("mesher occt", false);
+  GUI_REQUIRE(algo2d_cb->isHidden() && !win.pipeline_settings().volume_tets && win.pipeline_settings().mesher == "occt");
 
-  // Verify dynamic clipping (high-res slider, Clip: View mode, and live readout)
+  // Verify dynamic clipping & floating section scrubber visibility
+  auto* hud = win.viewport()->findChild<ViewportHud*>();
+  GUI_REQUIRE(hud != nullptr);
+  GUI_REQUIRE(hud->isHidden());
   win.execute_command("clip x 0.425", false);
   GUI_REQUIRE(win.viewport()->clip_axis() == ClipAxis::X);
   GUI_REQUIRE(std::abs(win.viewport()->clip_position() - 0.425f) < 1e-4f);
+  GUI_REQUIRE(!hud->isHidden());
   win.execute_command("clip view 0.35", false);
   GUI_REQUIRE(win.viewport()->clip_axis() == ClipAxis::View);
   GUI_REQUIRE(std::abs(win.viewport()->clip_position() - 0.35f) < 1e-4f);
   win.execute_command("clip off", false);
+  GUI_REQUIRE(hud->isHidden());
+
+  // Verify MainToolBar has Grid (default off), Ortho, Color By, Clip, Edges, Shaded, Wireframe, X-Ray icons
+  QAction* grid_act = nullptr;
+  QAction* ortho_act = nullptr;
+  for (QAction* a : win.findChildren<QAction*>()) {
+    if (a->text() == "Grid") grid_act = a;
+    else if (a->text() == "Ortho") ortho_act = a;
+  }
+  GUI_REQUIRE(grid_act && !grid_act->isChecked());
+  win.execute_command("ortho on", false);
+  win.execute_command("colorby material", false);
+  GUI_REQUIRE(ortho_act && ortho_act->isChecked());
+  win.execute_command("grid on", false);
+  win.execute_command("ortho off", false);
+  GUI_REQUIRE(grid_act->isChecked() && !ortho_act->isChecked());
+  win.execute_command("grid off", false);
+  GUI_REQUIRE(!grid_act->isChecked());
+  win.viewport()->set_measure_plane(MeasurePlane::XY);
+  GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::XY && ortho_act->isChecked());
+  win.viewport()->set_measure_plane(MeasurePlane::YZ);
+  GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::YZ && ortho_act->isChecked());
+  win.viewport()->set_measure_plane(MeasurePlane::XZ);
+  GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::XZ && ortho_act->isChecked());
+  win.viewport()->set_measure_plane(MeasurePlane::Dist3D);
+  GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::Dist3D && !ortho_act->isChecked());
+  Vec3 p_snap{2.0, 4.4, 9.0};
+  const int sf = snap_measure_plane_point(BBox{{0, 0, 0}, {10, 10, 10}}, 1, 1.0, false, {}, false, p_snap);
+  GUI_REQUIRE(sf == 1 && std::abs(p_snap.y - 5.0) < 1e-9 && std::abs(p_snap.z - 5.0) < 1e-9);
+  const QImage win_img = win.grab().toImage();
+  for (auto* b : win.findChildren<QToolButton*>()) {
+    if (b->accessibleName() != "Measure" || b->width() <= 8) continue;
+    for (int dx = 2; dx <= 12; dx += 2) {
+      for (int y = 4; y < b->height() - 4; y += 3) {
+        const QRgb px = win_img.pixel(b->mapTo(&win, QPoint(b->width() - dx, y)));
+        GUI_REQUIRE(qRed(px) > 15 || qGreen(px) > 15 || qBlue(px) > 15);
+      }
+    }
+  }
 
   const auto proj_dir = tmp_dir / "saved_proj.cad2dagmc";
   std::filesystem::create_directories(proj_dir);
@@ -403,19 +432,14 @@ void test_main_window_smoke() {
   const auto recipe_path = tmp_dir / "roundtrip_recipe.yaml";
   const auto recipe_h5m = tmp_dir / "recipe_out.h5m";
   api::Recipe rec;
-  rec.units = "cm";
-  rec.input_file = stl_path.string();
-  rec.do_heal = false;
-  rec.do_imprint = false;
-  rec.material_globs = {{"*", "steel"}};
-  rec.output_h5m = recipe_h5m.string();
+  rec.units = "cm"; rec.input_file = stl_path.string();
+  rec.do_heal = false; rec.do_imprint = false;
+  rec.material_globs = {{"*", "steel"}}; rec.output_h5m = recipe_h5m.string();
   GUI_REQUIRE(api::save_recipe_file(rec, recipe_path.string()).is_ok());
   auto loaded_rec = api::load_recipe_file(recipe_path.string());
-  GUI_REQUIRE(loaded_rec.is_ok());
-  GUI_REQUIRE(loaded_rec.value().material_globs.size() == 1);
+  GUI_REQUIRE(loaded_rec.is_ok() && loaded_rec.value().material_globs.size() == 1);
   auto run_res = api::run_recipe(loaded_rec.value());
-  GUI_REQUIRE(run_res.is_ok());
-  GUI_REQUIRE(run_res.value().watertight);
+  GUI_REQUIRE(run_res.is_ok() && run_res.value().watertight);
   GUI_REQUIRE(std::filesystem::exists(recipe_h5m));
 }
 
@@ -424,18 +448,14 @@ void test_compact_dialogs() {
   host.setStyleSheet(build_stylesheet(ThemeMode::Light));
   host.resize(1200, 760);
 
-  int w = 0;
-  int h = 0;
-  bool non_native = false;
-  bool detail_view = false;
+  int w = 0, h = 0;
+  bool non_native = false, detail_view = false;
   QTimer::singleShot(30, [&] {
     if (auto* dlg = qobject_cast<QFileDialog*>(QApplication::activeModalWidget())) {
-      w = dlg->width();
-      h = dlg->height();
+      w = dlg->width(); h = dlg->height();
       non_native = dlg->testOption(QFileDialog::DontUseNativeDialog);
       detail_view = (dlg->viewMode() == QFileDialog::Detail);
-      GUI_REQUIRE(!dlg->grab().isNull());
-      dlg->reject();
+      GUI_REQUIRE(!dlg->grab().isNull()); dlg->reject();
     }
   });
   const QStringList res = open_files_dialog(
@@ -446,6 +466,21 @@ void test_compact_dialogs() {
   GUI_REQUIRE(detail_view);
   GUI_REQUIRE(w > 400 && w <= 640);
   GUI_REQUIRE(h > 300 && h <= 420);
+
+  auto unsaved_dlg = create_unsaved_changes_dialog(&host);
+  unsaved_dlg->show();
+  QApplication::processEvents();
+  GUI_REQUIRE(unsaved_dlg->buttons().size() == 3);
+  int sum_btn_w = 0;
+  for (QAbstractButton* btn : unsaved_dlg->buttons()) {
+    const int icon_w = btn->icon().isNull() ? 0 : btn->iconSize().width() + 6;
+    const int needed = btn->fontMetrics().horizontalAdvance(btn->text()) + icon_w + 16;
+    GUI_REQUIRE(btn->width() >= needed);
+    sum_btn_w += btn->width();
+  }
+  GUI_REQUIRE(unsaved_dlg->width() >= sum_btn_w + 16);
+  GUI_REQUIRE(unsaved_dlg->width() <= sum_btn_w + 90);
+  unsaved_dlg->close();
 }
 
 }  // namespace
