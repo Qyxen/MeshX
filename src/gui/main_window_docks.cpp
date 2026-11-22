@@ -402,7 +402,8 @@ void MainWindow::setup_docks() {
 
   // 7. Export
   step_cards_[6] = new CollapsibleCard("7.", "Export DAGMC && Scripts", false, panel);
-  auto* btn_exp = new QPushButton("Export .h5m (Ctrl+E)...", step_cards_[6]);
+  auto* btn_exp = new QPushButton("Export DAGMC", step_cards_[6]);
+  btn_exp->setToolTip("Export DAGMC surface .h5m model and optional companions (Ctrl+E)");
   btn_exp->setProperty("primary", true);
   connect(btn_exp, &QPushButton::clicked, this, &MainWindow::on_export_h5m);
   auto* exp_row = new QHBoxLayout();
@@ -412,7 +413,8 @@ void MainWindow::setup_docks() {
   connect(btn_py, &QPushButton::clicked, this, &MainWindow::on_export_python);
   exp_row->addWidget(btn_rec); exp_row->addWidget(btn_py);
   step_cards_[6]->body_layout()->addWidget(btn_exp);
-  auto* btn_exp_vol = new QPushButton("Export Volume Mesh (.msh/.vtk)...", step_cards_[6]);
+  auto* btn_exp_vol = new QPushButton("Export Volume Mesh", step_cards_[6]);
+  btn_exp_vol->setToolTip("Export conformal 3D volume mesh (.msh, volumetric .h5m, or .vtk)");
   connect(btn_exp_vol, &QPushButton::clicked, this, &MainWindow::on_export_volume_mesh);
   step_cards_[6]->body_layout()->addWidget(btn_exp_vol);
   step_cards_[6]->body_layout()->addLayout(exp_row);
