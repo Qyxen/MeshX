@@ -111,10 +111,8 @@ MainWindow::~MainWindow() {
 
 void MainWindow::closeEvent(QCloseEvent* event) {
   if (isWindowModified() && !qApp->platformName().contains("offscreen")) {
-    const auto ans = QMessageBox::question(
-        this, "Unsaved Project Changes",
-        "Save changes to the current project before closing?",
-        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+    auto dlg = create_unsaved_changes_dialog(this);
+    const int ans = dlg->exec();
     if (ans == QMessageBox::Cancel) {
       event->ignore();
       return;

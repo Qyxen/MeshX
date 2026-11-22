@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include <QAbstractButton>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -446,6 +447,18 @@ void test_compact_dialogs() {
   GUI_REQUIRE(detail_view);
   GUI_REQUIRE(w > 400 && w <= 640);
   GUI_REQUIRE(h > 300 && h <= 420);
+
+  auto unsaved_dlg = create_unsaved_changes_dialog(&host);
+  unsaved_dlg->show();
+  QApplication::processEvents();
+  GUI_REQUIRE(unsaved_dlg->width() >= 480);
+  GUI_REQUIRE(unsaved_dlg->buttons().size() == 3);
+  for (QAbstractButton* btn : unsaved_dlg->buttons()) {
+    const int icon_w = btn->icon().isNull() ? 0 : btn->iconSize().width() + 6;
+    const int needed = btn->fontMetrics().horizontalAdvance(btn->text()) + icon_w + 16;
+    GUI_REQUIRE(btn->width() >= needed);
+  }
+  unsaved_dlg->close();
 }
 
 }  // namespace
