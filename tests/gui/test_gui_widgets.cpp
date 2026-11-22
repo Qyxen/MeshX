@@ -341,29 +341,20 @@ void test_main_window_smoke() {
   // GUI-2.1 / GUI-2.2 / GUI-2.7 / GUI-4.1: test AppState selection/visibility + zero vertex rebuilds
   const std::size_t rebuilds_before = win.viewport()->geometry_rebuild_count();
   win.app_state()->select_volumes({1});
-  GUI_REQUIRE(win.app_state()->selection().volumes.count(1) == 1);
-  GUI_REQUIRE(win.viewport()->selected_volumes().count(1) == 1);
+  GUI_REQUIRE(win.app_state()->selection().volumes.count(1) == 1 && win.viewport()->selected_volumes().count(1) == 1);
   win.app_state()->set_hidden({1});
-  GUI_REQUIRE(win.app_state()->selection().hidden.count(1) == 1);
-  GUI_REQUIRE(win.viewport()->hidden_volumes().count(1) == 1);
+  GUI_REQUIRE(win.app_state()->selection().hidden.count(1) == 1 && win.viewport()->hidden_volumes().count(1) == 1);
   win.viewport()->set_color_by(ColorByMode::Material);
-  GUI_REQUIRE(win.viewport()->geometry_rebuild_count() == rebuilds_before);
-  GUI_REQUIRE(win.viewport()->color_update_count() >= 3);
+  GUI_REQUIRE(win.viewport()->geometry_rebuild_count() == rebuilds_before && win.viewport()->color_update_count() >= 3);
   win.execute_command("colorby quality", false);
   GUI_REQUIRE(win.viewport()->color_update_count() >= 4);
 
   win.execute_command("meshsize 0.125 2.5", false);
-  GUI_REQUIRE(std::abs(win.pipeline_settings().min_size - 0.125) < 1e-9);
-  GUI_REQUIRE(std::abs(win.pipeline_settings().max_size - 2.5) < 1e-9);
-  win.execute_command("mesher gmsh", false);
-  GUI_REQUIRE(win.pipeline_settings().mesher == "gmsh");
-  win.execute_command("volumemesh on", false);
-  GUI_REQUIRE(win.pipeline_settings().volume_tets);
-  GUI_REQUIRE(win.pipeline_settings().mesher == "gmsh");
-  win.execute_command("volumemesh off", false);
-  GUI_REQUIRE(!win.pipeline_settings().volume_tets);
-  win.execute_command("mesher occt", false);
-  GUI_REQUIRE(win.pipeline_settings().mesher == "occt");
+  GUI_REQUIRE(std::abs(win.pipeline_settings().min_size - 0.125) < 1e-9 && std::abs(win.pipeline_settings().max_size - 2.5) < 1e-9);
+  win.execute_command("mesher gmsh", false); win.execute_command("volumemesh on", false);
+  GUI_REQUIRE(win.pipeline_settings().volume_tets && win.pipeline_settings().mesher == "gmsh");
+  win.execute_command("volumemesh off", false); win.execute_command("mesher occt", false);
+  GUI_REQUIRE(!win.pipeline_settings().volume_tets && win.pipeline_settings().mesher == "occt");
 
   // Verify dynamic clipping & floating section scrubber visibility
   auto* hud = win.viewport()->findChild<ViewportHud*>();
@@ -405,6 +396,16 @@ void test_main_window_smoke() {
   Vec3 p_snap{2.0, 4.4, 9.0};
   const int sf = snap_measure_plane_point(BBox{{0, 0, 0}, {10, 10, 10}}, 1, 1.0, false, {}, false, p_snap);
   GUI_REQUIRE(sf == 1 && std::abs(p_snap.y - 5.0) < 1e-9 && std::abs(p_snap.z - 5.0) < 1e-9);
+  const QImage win_img = win.grab().toImage();
+  for (auto* b : win.findChildren<QToolButton*>()) {
+    if (b->accessibleName() != "Measure" || b->width() <= 8) continue;
+    for (int dx = 2; dx <= 12; dx += 2) {
+      for (int y = 4; y < b->height() - 4; y += 3) {
+        const QRgb px = win_img.pixel(b->mapTo(&win, QPoint(b->width() - dx, y)));
+        GUI_REQUIRE(qRed(px) > 15 || qGreen(px) > 15 || qBlue(px) > 15);
+      }
+    }
+  }
 
   const auto proj_dir = tmp_dir / "saved_proj.cad2dagmc";
   std::filesystem::create_directories(proj_dir);
