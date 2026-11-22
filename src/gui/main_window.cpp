@@ -295,7 +295,7 @@ void MainWindow::on_import() {
 void MainWindow::on_export_volume_mesh() {
   const QString path = save_file_dialog(
       this, "Export Conformal 3D Volume Mesh", "model.msh",
-      "Gmsh Mesh (*.msh);;VTK Unstructured Grid (*.vtk)");
+      "Gmsh Mesh (*.msh);;Volumetric H5M (*.h5m);;VTK Unstructured Grid (*.vtk)");
   if (path.isEmpty()) return;
   execute_command("exportmesh " + quote_command_arg(path), false);
 }

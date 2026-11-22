@@ -330,9 +330,11 @@ Result<OpenmcVerifySummary> Project::verify_openmc(std::size_t particles,
 Status Project::export_dagmc(std::string_view h5m_path,
                              std::string_view vtk_path,
                              std::string_view report_json_path,
-                             std::string_view msh_path) {
+                             std::string_view msh_path,
+                             std::string_view tet_h5m_path) {
   if (!impl_->dagmc_model.has_value()) return Status::err(ErrorCode::InvalidArgument, "Run facet() before export_dagmc()");
   if (!h5m_path.empty()) { Status st = write_h5m(*impl_->dagmc_model, h5m_path); if (st.is_err()) return st; }
+  if (!tet_h5m_path.empty()) { Status tst = write_tet_h5m(*impl_->dagmc_model, tet_h5m_path); if (tst.is_err()) return tst; }
   if (!vtk_path.empty()) { Status vst = write_vtk(*impl_->dagmc_model, vtk_path); if (vst.is_err()) return vst; }
   if (!msh_path.empty()) { Status mst = write_gmsh_msh(*impl_->dagmc_model, msh_path); if (mst.is_err()) return mst; }
   if (!report_json_path.empty() && impl_->last_verify.has_value()) {

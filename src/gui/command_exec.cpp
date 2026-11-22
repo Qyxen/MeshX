@@ -30,8 +30,8 @@ constexpr CommandEntry kCommands[] = {
     {"facet", "facet [defl] [ang] [min] [max] [mesher] [tet|surf]", "Run shared-edge watertight faceting", true},
     {"verify", "verify [ray_samples]", "Run watertight/overlap/ray verification", true},
     {"verify_openmc", "verify_openmc [particles] [vol_samples] [python]", "Run OpenMC dummy-material volume + transport check", true},
-    {"export", "export <path.h5m> [--vtk v] [--msh m]", "Export DAGMC .h5m (plus optional .vtk/.msh)", true},
-    {"exportmesh", "exportmesh <path.msh|path.vtk>", "Export conformal .msh or .vtk mesh", true},
+    {"export", "export <path.h5m> [--vtk v] [--msh m] [--tet-h5m t]", "Export DAGMC .h5m (plus .vtk/.msh/volumetric .h5m)", true},
+    {"exportmesh", "exportmesh <path.msh|path.h5m|path.vtk>", "Export conformal .msh, volumetric .h5m, or .vtk mesh", true},
     {"run_all", "run_all", "Run heal -> imprint -> facet -> verify", true},
     {"volumes", "volumes", "List volumes, materials, and volumes", false},
     {"surfaces", "surfaces", "List surface count and boundary conditions", false},
@@ -455,24 +455,26 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     return;
   }
   if (cmd == "export" || cmd == "exportmesh") {
-    if (toks.size() < 2) { finish_sync(false, "Usage: export <path.h5m> [--vtk v] [--msh m]"); return; }
-    QString h5m_p, vtk_p, msh_p;
+    if (toks.size() < 2) { finish_sync(false, "Usage: export <path.h5m> [--vtk v] [--msh m] [--tet-h5m t]"); return; }
+    QString h5m_p, vtk_p, msh_p, tet_p;
     if (cmd == "exportmesh") {
       if (toks[1].endsWith(".vtk", Qt::CaseInsensitive)) vtk_p = toks[1];
+      else if (toks[1].endsWith(".h5m", Qt::CaseInsensitive)) tet_p = toks[1];
       else msh_p = toks[1];
     } else {
       h5m_p = toks[1];
       for (int i = 2; i < toks.size(); ++i) {
         if (toks[i] == "--vtk" && i + 1 < toks.size()) vtk_p = toks[++i];
         else if (toks[i] == "--msh" && i + 1 < toks.size()) msh_p = toks[++i];
+        else if (toks[i] == "--tet-h5m" && i + 1 < toks.size()) tet_p = toks[++i];
       }
     }
-    const QString primary = !h5m_p.isEmpty() ? h5m_p : (!msh_p.isEmpty() ? msh_p : vtk_p);
+    const QString primary = !h5m_p.isEmpty() ? h5m_p : (!msh_p.isEmpty() ? msh_p : (!tet_p.isEmpty() ? tet_p : vtk_p));
     on_step_started(pipeline_state_, StepId::Export); refresh_pipeline_cards();
     auto timer = std::make_shared<QElapsedTimer>(); timer->start();
     run_async_task("Exporting " + primary + "...",
-        [this, h = h5m_p.toStdString(), v = vtk_p.toStdString(), m = msh_p.toStdString()](ProgressSink, CancelToken) -> Status {
-          return project_.export_dagmc(h, v, "", m);
+        [this, h = h5m_p.toStdString(), v = vtk_p.toStdString(), m = msh_p.toStdString(), t = tet_p.toStdString()](ProgressSink, CancelToken) -> Status {
+          return project_.export_dagmc(h, v, "", m, t);
         },
         [this, trimmed, from_console, primary, timer](bool ok, const QString& err) {
           const double secs = static_cast<double>(timer->elapsed()) / 1000.0;

@@ -114,9 +114,11 @@ C2D_TEST("Conformal 3D volume tets share boundary vertices with H5M and export M
   const DagmcModel dm = make_dagmc_model(std::move(fm));
   const auto tmp = std::filesystem::temp_directory_path();
   const auto h5m_out = tmp / "cad2dagmc_vol3d_io.h5m";
+  const auto tet_h5m_out = tmp / "cad2dagmc_vol3d_tet.h5m";
   const auto vtk_out = tmp / "cad2dagmc_vol3d_io.vtk";
   const auto msh_out = tmp / "cad2dagmc_vol3d_io.msh";
   C2D_REQUIRE(write_h5m(dm, h5m_out.string()).is_ok());
+  C2D_REQUIRE(write_tet_h5m(dm, tet_h5m_out.string()).is_ok());
   C2D_REQUIRE(write_vtk(dm, vtk_out.string()).is_ok());
   C2D_REQUIRE(write_gmsh_msh(dm, msh_out.string()).is_ok());
 
@@ -124,6 +126,17 @@ C2D_TEST("Conformal 3D volume tets share boundary vertices with H5M and export M
   C2D_REQUIRE(h5m_read.is_ok());
   C2D_CHECK(h5m_read.value().mesh.nodes.size() == 8);
   C2D_CHECK(count_volume_open_edges(h5m_read.value().mesh, 0) == 0);
+
+  auto tet_h5m_read = read_h5m(tet_h5m_out.string());
+  C2D_REQUIRE(tet_h5m_read.is_ok());
+  C2D_CHECK(tet_h5m_read.value().mesh.nodes.size() == 9);
+  C2D_REQUIRE(tet_h5m_read.value().mesh.volumes.size() == 1);
+  C2D_CHECK(tet_h5m_read.value().mesh.volumes[0].tets.size() == 12);
+  C2D_CHECK(tet_h5m_read.value().mesh.volumes[0].material == "Li4SiO4");
+  C2D_CHECK(count_volume_open_edges(tet_h5m_read.value().mesh, 0) == 0);
+
+  // Error check when writing volumetric .h5m without tets
+  C2D_CHECK(write_tet_h5m(h5m_read.value(), tet_h5m_out.string()).is_err());
 
   auto reparsed = parse_gmsh_msh4(msh_out.string());
   C2D_REQUIRE(reparsed.is_ok());
@@ -137,6 +150,7 @@ C2D_TEST("Conformal 3D volume tets share boundary vertices with H5M and export M
     C2D_CHECK(content.find("CELLS 24") != std::string::npos);
   }
   std::filesystem::remove(h5m_out);
+  std::filesystem::remove(tet_h5m_out);
   std::filesystem::remove(vtk_out);
   std::filesystem::remove(msh_out);
 }

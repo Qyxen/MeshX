@@ -169,7 +169,8 @@ class Project {
   Status export_dagmc(std::string_view h5m_path,
                       std::string_view vtk_path = "",
                       std::string_view report_json_path = "",
-                      std::string_view msh_path = "");
+                      std::string_view msh_path = "",
+                      std::string_view tet_h5m_path = "");
 
   Status save(std::string_view project_dir) const;
   Status load(std::string_view project_dir);
@@ -211,6 +212,7 @@ struct Recipe {
   std::string output_h5m;
   std::string output_vtk;
   std::string output_msh;
+  std::string output_tet_h5m;
   std::string output_report_json;
 };
 

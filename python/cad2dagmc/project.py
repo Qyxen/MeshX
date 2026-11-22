@@ -144,6 +144,8 @@ def _lib() -> ctypes.CDLL:
     lib.c2d_export_dagmc.restype = c_int
     lib.c2d_export_dagmc_ex.argtypes = [c_vp, c_char_p, c_char_p, c_char_p, c_char_p]
     lib.c2d_export_dagmc_ex.restype = c_int
+    lib.c2d_export_tet_h5m.argtypes = [c_vp, c_char_p]
+    lib.c2d_export_tet_h5m.restype = c_int
 
     lib.c2d_volume_count.argtypes = [c_vp]
     lib.c2d_volume_count.restype = c_size
@@ -296,6 +298,7 @@ class Project:
         vtk_path: str | Path | None = None,
         report_json_path: str | Path | None = None,
         msh_path: str | Path | None = None,
+        tet_h5m_path: str | Path | None = None,
     ) -> None:
         self._check(
             self._lib.c2d_export_dagmc_ex(
@@ -306,6 +309,8 @@ class Project:
                 str(msh_path).encode() if msh_path else None,
             )
         )
+        if tet_h5m_path:
+            self._check(self._lib.c2d_export_tet_h5m(self._ptr, str(tet_h5m_path).encode()))
 
     @property
     def tet_count(self) -> int:

@@ -18,7 +18,7 @@ void print_usage() {
                "  cad2dagmc convert <in-cad> <out.h5m> [--material glob=mat] "
                "[--deflection d] [--mesher occt|gmsh] [--gmsh-algo2d N] [--gmsh-algo3d N] [--volume-tets] "
                "[--overlaps error|ignore|priority|split] "
-               "[--graveyard] [--vtk out.vtk] [--msh out.msh] [--report out.json]\n"
+               "[--graveyard] [--vtk out.vtk] [--msh out.msh] [--tet-h5m out_tet.h5m] [--report out.json]\n"
                "  cad2dagmc run <recipe.yaml>\n"
                "  cad2dagmc verify <file.h5m> [--rays N] [--json out.json] "
                "[--openmc] [--particles N] [--vol-samples N] [--openmc-python py]\n"
@@ -83,6 +83,8 @@ int cmd_convert(int argc, char** argv) {
       r.output_vtk = argv[++i];
     } else if (arg == "--msh" && i + 1 < argc) {
       r.output_msh = argv[++i];
+    } else if (arg == "--tet-h5m" && i + 1 < argc) {
+      r.output_tet_h5m = argv[++i];
     } else if (arg == "--report" && i + 1 < argc) {
       r.output_report_json = argv[++i];
     }

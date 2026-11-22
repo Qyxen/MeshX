@@ -87,3 +87,33 @@ C2D_TEST("Phase 9.1 & 9.2: End-to-end Project facade and Recipe pipeline") {
   std::filesystem::remove(rep_path);
   std::filesystem::remove(recipe_path);
 }
+
+C2D_TEST("Volumetric Tet4 .h5m export via Project facade and reload") {
+  if (!is_gmsh_backend_available()) return;
+  const auto tmp = std::filesystem::temp_directory_path();
+  const auto step_p = tmp / "cad2dagmc_tet_h5m_src.step";
+  const auto surf_h5m = tmp / "cad2dagmc_tet_h5m_surf.h5m";
+  const auto tet_h5m = tmp / "cad2dagmc_tet_h5m_vol.h5m";
+
+  STEPControl_Writer w;
+  w.Transfer(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 20, 20, 20).Shape(), STEPControl_AsIs);
+  C2D_REQUIRE(w.Write(step_p.string().c_str()) == IFSelect_RetDone);
+
+  Project p;
+  C2D_REQUIRE(p.import_cad(step_p.string()).is_ok());
+  C2D_CHECK(p.assign_material({1}, "steel") == 1);
+  C2D_REQUIRE(p.facet(0.0, 15.0, {}, {}, 0.8, 1.2, "gmsh", true, 5, 10).is_ok());
+  C2D_REQUIRE(p.tetrahedra_count() > 0);
+  C2D_REQUIRE(p.export_dagmc(surf_h5m.string(), "", "", "", tet_h5m.string()).is_ok());
+
+  Project p_surf, p_vol;
+  C2D_REQUIRE(p_surf.import_cad(surf_h5m.string()).is_ok());
+  C2D_CHECK(p_surf.tetrahedra_count() == 0);
+  C2D_REQUIRE(p_vol.import_cad(tet_h5m.string()).is_ok());
+  C2D_CHECK(p_vol.tetrahedra_count() == p.tetrahedra_count());
+  C2D_CHECK(p_vol.volumes()[0].material == "steel");
+
+  std::filesystem::remove(step_p);
+  std::filesystem::remove(surf_h5m);
+  std::filesystem::remove(tet_h5m);
+}

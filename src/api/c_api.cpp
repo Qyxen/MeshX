@@ -207,6 +207,11 @@ int c2d_export_dagmc_ex(c2d_project* p,
                               msh_path ? msh_path : ""));
 }
 
+int c2d_export_tet_h5m(c2d_project* p, const char* tet_h5m_path) {
+  if (!p) return 1;
+  return record_status(p, p->proj.export_dagmc("", "", "", "", tet_h5m_path ? tet_h5m_path : ""));
+}
+
 size_t c2d_volume_count(const c2d_project* p) {
   return p ? p->proj.volumes().size() : 0;
 }

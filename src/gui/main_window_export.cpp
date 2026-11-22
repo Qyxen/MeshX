@@ -173,15 +173,11 @@ void MainWindow::on_export_h5m() {
   auto* vtk_cb = new QCheckBox("Also export companion .vtk mesh", &dlg);
   auto* msh_cb = new QCheckBox("Also export conformal 3D .msh (Gmsh/MOOSE)", &dlg);
   msh_cb->setChecked(settings_.volume_tets);
-
-  form->addRow("Min mesh size (0=auto):", min_sb);
-  form->addRow("Max mesh size (0=auto):", max_sb);
-  form->addRow("Deflection (0=auto):", defl_sb);
-  form->addRow("Angular (deg):", ang_sb);
-  form->addRow(refacet_cb);
-  form->addRow(vtk_cb);
-  form->addRow(msh_cb);
-
+  auto* tet_h5m_cb = new QCheckBox("Also export volumetric Tet4 .h5m (*_tet.h5m)", &dlg);
+  tet_h5m_cb->setChecked(settings_.volume_tets);
+  form->addRow("Min mesh size (0=auto):", min_sb); form->addRow("Max mesh size (0=auto):", max_sb);
+  form->addRow("Deflection (0=auto):", defl_sb); form->addRow("Angular (deg):", ang_sb);
+  form->addRow(refacet_cb); form->addRow(vtk_cb); form->addRow(msh_cb); form->addRow(tet_h5m_cb);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
   if (auto* ok_btn = buttons->button(QDialogButtonBox::Ok)) {
     ok_btn->setProperty("primary", true); ok_btn->style()->unpolish(ok_btn); ok_btn->style()->polish(ok_btn);
@@ -189,23 +185,18 @@ void MainWindow::on_export_h5m() {
   connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
   form->addRow(buttons);
-  center_compact_dialog(dlg, this, 400, 365);
-
+  center_compact_dialog(dlg, this, 400, 390);
   if (dlg.exec() != QDialog::Accepted) return;
-  settings_.min_size = min_sb->value();
-  settings_.max_size = max_sb->value();
-  settings_.deflection = defl_sb->value();
-  settings_.angular_deg = ang_sb->value();
+  settings_.min_size = min_sb->value(); settings_.max_size = max_sb->value();
+  settings_.deflection = defl_sb->value(); settings_.angular_deg = ang_sb->value();
   sync_widgets_from_settings();
-
-  const QString path =
-      save_file_dialog(this, "Export DAGMC .h5m", "model.h5m", "DAGMC H5M (*.h5m)");
+  const QString path = save_file_dialog(this, "Export DAGMC .h5m", "model.h5m", "DAGMC H5M (*.h5m)");
   if (path.isEmpty()) return;
-
   QString exp_cmd = "export " + quote_command_arg(path);
   const QString stem = path.endsWith(".h5m", Qt::CaseInsensitive) ? path.left(path.size() - 4) : path;
   if (vtk_cb->isChecked()) exp_cmd += " --vtk " + quote_command_arg(stem + ".vtk");
   if (msh_cb->isChecked()) exp_cmd += " --msh " + quote_command_arg(stem + ".msh");
+  if (tet_h5m_cb->isChecked()) exp_cmd += " --tet-h5m " + quote_command_arg(stem + "_tet.h5m");
 
   if (refacet_cb->isChecked() && project_.has_geometry()) {
     QStringList cmds;

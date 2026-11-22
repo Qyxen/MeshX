@@ -92,6 +92,7 @@ int c2d_export_dagmc_ex(c2d_project* p,
                         const char* vtk_path,
                         const char* report_json_path,
                         const char* msh_path);
+int c2d_export_tet_h5m(c2d_project* p, const char* tet_h5m_path);
 
 // Queries
 size_t c2d_volume_count(const c2d_project* p);
