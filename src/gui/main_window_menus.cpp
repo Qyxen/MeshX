@@ -441,7 +441,7 @@ void MainWindow::reset_workspace_layout() {
   if (pipe_dock_) pipe_dock_->show();
   if (cmd_dock_) cmd_dock_->show();
   resizeDocks({tree_dock_, pipe_dock_}, {305, 295}, Qt::Horizontal);
-  resizeDocks({cmd_dock_}, {190}, Qt::Vertical);
+  resizeDocks({cmd_dock_}, {260}, Qt::Vertical);
 }
 
 void MainWindow::setup_status_bar() {

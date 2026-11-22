@@ -490,6 +490,7 @@ void MainWindow::setup_docks() {
   setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
   setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
   resizeDocks({tree_dock_, pipe_dock_}, {305, 295}, Qt::Horizontal);
+  resizeDocks({cmd_dock_}, {260}, Qt::Vertical);
 }
 
 }  // namespace cad2dagmc::gui

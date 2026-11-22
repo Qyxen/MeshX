@@ -285,12 +285,10 @@ void test_main_window_smoke() {
   GUI_REQUIRE(win.corner(Qt::BottomRightCorner) == Qt::RightDockWidgetArea);
   win.resize(1020, 640);
   QCoreApplication::processEvents();
-  if (auto* cd = win.findChild<QDockWidget*>("CommandLineDock")) {
-    GUI_REQUIRE(cd->width() <= win.viewport()->width() + 4);
-  }
-  win.resize(1280, 820);
-  QCoreApplication::processEvents();
+  if (auto* cd = win.findChild<QDockWidget*>("CommandLineDock")) GUI_REQUIRE(cd->width() <= win.viewport()->width() + 4);
+  win.resize(1280, 820); QCoreApplication::processEvents();
   const QPixmap grab_light = win.grab();
+  if (auto* cd = win.findChild<QDockWidget*>("CommandLineDock")) GUI_REQUIRE(cd->height() >= 230);
   GUI_REQUIRE(!grab_light.isNull() && grab_light.width() >= 1100);
   win.execute_command("theme dark", false);
   const QPixmap grab_dark = win.grab();

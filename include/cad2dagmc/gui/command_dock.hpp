@@ -54,6 +54,7 @@ class CommandDockWidget : public QWidget {
   void set_verify_summary(const api::VerifySummary& summary,
                           const std::vector<api::VolumeSummary>& volumes = {});
   void clear_console() { repl_->clear_console(); }
+  QSize sizeHint() const override { return QSize(640, 260); }
 
  signals:
   void command_requested(const QString& command);
