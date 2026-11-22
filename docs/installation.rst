@@ -1,0 +1,110 @@
+Installation
+============
+
+MeshX targets zero-hassle native desktop/CLI usage on Linux as well as full scripted workflows in Python and Conda.
+
+1. Native Ubuntu ``.deb`` Package (Recommended for End Users)
+------------------------------------------------------------
+
+Build and install the native Debian package (uses system OpenCASCADE, HDF5, Gmsh, and Qt6 — no Conda needed):
+
+.. code-block:: bash
+
+   cmake --preset gui
+   cmake --build --preset gui -j"$(nproc)"
+   cpack --config build/gui/CPackConfig.cmake -B build/pkg
+   sudo dpkg -i build/pkg/meshx_0.1.0_amd64.deb
+
+This installs:
+
+- ``meshx`` — headless CLI (`inspect`, `convert`, `run`, `verify`, `retag`)
+- ``meshx-gui`` — Qt6 + OpenGL 3.3 desktop application + desktop launcher
+- ``libmeshx_c.so`` — ABI-stable C library for Python (`import meshx`)
+- ``meshx`` Python package under ``/usr/lib/python3/dist-packages/meshx``
+
+2. Building from Source (CMake Presets)
+---------------------------------------
+
+System prerequisites on Ubuntu 24.04:
+
+.. code-block:: bash
+
+   sudo apt-get update
+   sudo apt-get install -y \
+     cmake ninja-build g++ \
+     libocct-foundation-dev libocct-modeling-data-dev \
+     libocct-modeling-algorithms-dev libocct-data-exchange-dev \
+     libocct-ocaf-dev libhdf5-dev catch2 nlohmann-json3-dev \
+     qt6-base-dev libgl1-mesa-dev libglu1-mesa-dev gmsh
+
+Configure, build, and test using presets in ``CMakePresets.json``:
+
+.. code-block:: bash
+
+   # Headless Debug build + 12 test suites
+   cmake --preset dev
+   cmake --build --preset dev -j"$(nproc)"
+   ctest --preset dev --output-on-failure
+
+   # Release build with Qt6 Desktop GUI + 13 test suites
+   cmake --preset gui
+   cmake --build --preset gui -j"$(nproc)"
+   ctest --test-dir build/gui --output-on-failure
+
+Available CMake options:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 14 58
+
+   * - Option
+     - Default
+     - Purpose
+   * - ``MESHX_WITH_GUI``
+     - ``OFF``
+     - Build Qt6 OpenGL desktop GUI (``meshx-gui``) and widget tests
+   * - ``MESHX_WITH_PYTHON``
+     - ``OFF``
+     - Enable nanobind extension detection (``ctypes`` wrapper builds automatically)
+   * - ``MESHX_WITH_MOAB``
+     - ``OFF``
+     - Optional MOAB/DAGMC oracle integration
+   * - ``MESHX_BUILD_TESTS``
+     - ``ON``
+     - Build C++, Python API, and GUI test suites
+
+3. Python Package & Optional CAD/Physics Integrations
+-----------------------------------------------------
+
+Install the Python facade in editable mode and point ``MESHX_LIB`` (if not installed system-wide):
+
+.. code-block:: bash
+
+   pip install -e ".[all]"
+   export MESHX_LIB=/path/to/build/release/libmeshx_c.so
+
+Optional extras in ``pyproject.toml``:
+
+- ``pip install -e ".[cadquery]"`` — CadQuery ``Workplane``, ``Shape``, and ``Assembly`` import
+- ``pip install -e ".[paramak]"`` — Paramak ``Reactor``, ``tokamak_from_plasma``, and radial-build components
+- ``pip install -e ".[build123d]"`` — build123d ``Shape``, ``Part``, and ``Compound`` import
+- ``pip install -e ".[numpy]"`` — zero-copy ``Project.triangles()`` NumPy arrays
+
+4. Conda Developer / OpenMC Verification Environment
+----------------------------------------------------
+
+To run external DAGMC and OpenMC transport verification locally:
+
+.. code-block:: bash
+
+   conda env create -f environment.yml
+   conda activate meshx
+   cmake --preset dev && cmake --build --preset dev -j
+   ctest --preset dev --output-on-failure
+
+Environment variable overrides recognized at runtime:
+
+- ``MESHX_LIB`` — explicit path to ``libmeshx_c.so``
+- ``MESHX_CAD_PYTHON`` / ``MESHX_PYTHON`` — Python executable used by the GUI/CLI to execute ``.py`` CAD scripts
+- ``MESHX_OPENMC_PYTHON`` — Python executable with ``openmc`` installed for ``verify_openmc``
+- ``MESHX_GMSH_BIN`` — explicit path to the ``gmsh`` binary

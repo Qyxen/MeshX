@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 330" font-family="Inter,Segoe UI,Arial,sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#eef2ff"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="920" height="330" rx="14" fill="url(#bg)" stroke="#cbd5e1"/>
+  <text x="28" y="34" font-size="18" font-weight="700" fill="#0f172a">MeshX Layered C++20 Architecture &amp; Pipeline Flow</text>
+  <!-- Pipeline Boxes -->
+  <g font-size="13" font-weight="600" text-anchor="middle">
+    <rect x="28" y="64" width="132" height="58" rx="8" fill="#dbeafe" stroke="#2563eb"/>
+    <text x="94" y="89" fill="#1e3a8a">1. CAD / Script</text>
+    <text x="94" y="108" font-size="11" font-weight="400" fill="#334155">STEP · BREP · CQ · Paramak</text>
+
+    <rect x="182" y="64" width="124" height="58" rx="8" fill="#e0e7ff" stroke="#4f46e5"/>
+    <text x="244" y="89" fill="#312e81">2. Heal &amp; Imprint</text>
+    <text x="244" y="108" font-size="11" font-weight="400" fill="#334155">OCCT Fuse · Overlaps</text>
+
+    <rect x="328" y="64" width="128" height="58" rx="8" fill="#d1fae5" stroke="#059669"/>
+    <text x="392" y="89" fill="#064e3b">3. Watertight Facet</text>
+    <text x="392" y="108" font-size="11" font-weight="400" fill="#334155">Shared-Edge / Gmsh</text>
+
+    <rect x="478" y="64" width="124" height="58" rx="8" fill="#fef3c7" stroke="#d97706"/>
+    <text x="540" y="89" fill="#78350f">4. Materials &amp; BCs</text>
+    <text x="540" y="108" font-size="11" font-weight="400" fill="#334155">Globs · Graveyard</text>
+
+    <rect x="624" y="64" width="124" height="58" rx="8" fill="#fce7f3" stroke="#db2777"/>
+    <text x="686" y="89" fill="#831843">5. Verify</text>
+    <text x="686" y="108" font-size="11" font-weight="400" fill="#334155">Half-Edge · BVH · OpenMC</text>
+
+    <rect x="770" y="64" width="122" height="58" rx="8" fill="#0f172a" stroke="#0f172a"/>
+    <text x="831" y="89" fill="#f8fafc">6. Export</text>
+    <text x="831" y="108" font-size="11" font-weight="400" fill="#cbd5e1">.h5m · .vtk · .msh · JSON</text>
+  </g>
+  <g stroke="#475569" stroke-width="2" marker-end="url(#arrow)">
+    <line x1="160" y1="93" x2="180" y2="93"/>
+    <line x1="306" y1="93" x2="326" y2="93"/>
+    <line x1="456" y1="93" x2="476" y2="93"/>
+    <line x1="602" y1="93" x2="622" y2="93"/>
+    <line x1="748" y1="93" x2="768" y2="93"/>
+  </g>
+  <!-- Library Layering -->
+  <rect x="28" y="152" width="864" height="152" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="46" y="176" font-size="14" font-weight="700" fill="#0f172a">Enforced One-Way Library DAG (meshx::api::Project Facade)</text>
+  <g font-size="12" font-weight="600" text-anchor="middle">
+    <rect x="46" y="194" width="118" height="36" rx="6" fill="#f1f5f9" stroke="#64748b"/>
+    <text x="105" y="216" fill="#0f172a">meshx_core</text>
+    <rect x="184" y="194" width="118" height="36" rx="6" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="243" y="216" fill="#0c4a6e">meshx_geom</text>
+    <rect x="322" y="194" width="118" height="36" rx="6" fill="#dcfce7" stroke="#16a34a"/>
+    <text x="381" y="216" fill="#14532d">meshx_facet</text>
+    <rect x="460" y="194" width="124" height="36" rx="6" fill="#fef9c3" stroke="#ca8a04"/>
+    <text x="522" y="216" fill="#713f12">meshx_dagmc</text>
+    <rect x="604" y="194" width="124" height="36" rx="6" fill="#fee2e2" stroke="#dc2626"/>
+    <text x="666" y="216" fill="#7f1d1d">meshx_verify</text>
+    <rect x="748" y="194" width="124" height="36" rx="6" fill="#ede9fe" stroke="#7c3aed"/>
+    <text x="810" y="216" fill="#4c1d95">meshx_api</text>
+  </g>
+  <g stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow)">
+    <line x1="164" y1="212" x2="182" y2="212"/>
+    <line x1="302" y1="212" x2="320" y2="212"/>
+    <line x1="440" y1="212" x2="458" y2="212"/>
+    <line x1="584" y1="212" x2="602" y2="212"/>
+    <line x1="728" y1="212" x2="746" y2="212"/>
+  </g>
+  <g font-size="12" font-weight="600" text-anchor="middle">
+    <rect x="190" y="250" width="160" height="36" rx="6" fill="#1e293b"/>
+    <text x="270" y="272" fill="#f8fafc">meshx CLI</text>
+    <rect x="380" y="250" width="200" height="36" rx="6" fill="#2563eb"/>
+    <text x="480" y="272" fill="#ffffff">Python API (libmeshx_c.so)</text>
+    <rect x="610" y="250" width="262" height="36" rx="6" fill="#059669"/>
+    <text x="741" y="272" fill="#ffffff">Qt6 OpenGL GUI (meshx-gui)</text>
+  </g>
+</svg>
