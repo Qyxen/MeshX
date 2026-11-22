@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/api/project.hpp"
+#include "meshx/api/project.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <string>
 
-#include "cad2dagmc/dagmc/h5m_reader.hpp"
-#include "cad2dagmc/facet/gmsh_facet.hpp"
-#include "cad2dagmc/verify/openmc_verify.hpp"
-#include "cad2dagmc/verify/verify.hpp"
+#include "meshx/dagmc/h5m_reader.hpp"
+#include "meshx/facet/gmsh_facet.hpp"
+#include "meshx/verify/openmc_verify.hpp"
+#include "meshx/verify/verify.hpp"
 
-namespace cad2dagmc::api {
+namespace meshx::api {
 namespace {
 
 std::string trim(std::string_view s) {
@@ -214,4 +214,4 @@ Result<OpenmcVerifySummary> verify_h5m_openmc(std::string_view h5m_path,
   return proj.verify_openmc(particles, volume_samples, python_hint);
 }
 
-}  // namespace cad2dagmc::api
+}  // namespace meshx::api

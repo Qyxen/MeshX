@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/dagmc/materials.hpp"
+#include "meshx/dagmc/materials.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
 #include <GeomAbs_SurfaceType.hxx>
@@ -10,9 +10,9 @@
 #include <cctype>
 #include <cmath>
 
-#include "cad2dagmc/geom/queries.hpp"
+#include "meshx/geom/queries.hpp"
 
-namespace cad2dagmc {
+namespace meshx {
 namespace {
 
 constexpr std::size_t kMaxBareMaterialNameLen = 27;  // "mat:" (4) + 27 + NUL = 32
@@ -283,4 +283,4 @@ Status add_graveyard(FacetModel& mesh, const GraveyardOptions& opts) {
   return Status::ok();
 }
 
-}  // namespace cad2dagmc
+}  // namespace meshx

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/geom/cad_import.hpp"
+#include "meshx/geom/cad_import.hpp"
 
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepTools.hxx>
@@ -34,7 +34,7 @@
 #include <string>
 #include <vector>
 
-namespace cad2dagmc::geom {
+namespace meshx::geom {
 namespace {
 
 std::string lower_ext(std::string_view path) {
@@ -375,7 +375,7 @@ Result<Model> import_cad(std::string_view filepath,
     if (hook.extension == ext) {
       namespace fs = std::filesystem;
       const fs::path tmp_out =
-          fs::temp_directory_path() / "cad2dagmc_converted.step";
+          fs::temp_directory_path() / "meshx_converted.step";
       fs::remove(tmp_out);
       const std::string cmd = replace_all(
           replace_all(hook.command_template, "{input}", filepath),
@@ -429,4 +429,4 @@ Result<Model> import_brep_bytes(std::string_view brep_data,
   return Result<Model>::ok(std::move(model));
 }
 
-}  // namespace cad2dagmc::geom
+}  // namespace meshx::geom

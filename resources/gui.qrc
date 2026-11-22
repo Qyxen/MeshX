@@ -2,6 +2,6 @@
 <RCC version="1.0">
   <qresource prefix="/">
     <file>styles/app.qss</file>
-    <file>icons/cad2dagmc.svg</file>
+    <file>icons/meshx.svg</file>
   </qresource>
 </RCC>

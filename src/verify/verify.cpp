@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/verify/verify.hpp"
+#include "meshx/verify/verify.hpp"
 
 #include <algorithm>
 #include <array>
@@ -11,10 +11,10 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#include "cad2dagmc/core/bvh.hpp"
-#include "cad2dagmc/core/predicates.hpp"
+#include "meshx/core/bvh.hpp"
+#include "meshx/core/predicates.hpp"
 
-namespace cad2dagmc::verify {
+namespace meshx::verify {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -352,7 +352,7 @@ VerifyReport verify_dagmc_model(const DagmcModel& model,
 
 std::string format_verify_report_text(const VerifyReport& r) {
   std::ostringstream out;
-  out << "cad2dagmc Verification Report: " << (r.passed ? "PASSED" : "FAILED")
+  out << "MeshX Verification Report: " << (r.passed ? "PASSED" : "FAILED")
       << "\n";
   out << "  Volumes: " << r.total_volumes
       << "  Surfaces: " << r.total_surfaces
@@ -400,4 +400,4 @@ Status write_verify_report_json(const VerifyReport& r,
   return Status::ok();
 }
 
-}  // namespace cad2dagmc::verify
+}  // namespace meshx::verify

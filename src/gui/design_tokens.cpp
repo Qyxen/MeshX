@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/design_tokens.hpp"
+#include "meshx/gui/design_tokens.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 namespace {
 
 ThemeMode g_active_mode = ThemeMode::Light;
@@ -147,4 +147,4 @@ double wcag_contrast_ratio(const QColor& a, const QColor& b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/main_window.hpp"
+#include "meshx/gui/main_window.hpp"
 
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -16,11 +16,11 @@
 #include <QTextStream>
 #include <QToolButton>
 
-#include "cad2dagmc/gui/command_exec.hpp"
-#include "cad2dagmc/gui/icons.hpp"
-#include "cad2dagmc/gui/ui_components.hpp"
+#include "meshx/gui/command_exec.hpp"
+#include "meshx/gui/icons.hpp"
+#include "meshx/gui/ui_components.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 
 void MainWindow::open_project_dir(const QString& dir_path) {
   if (dir_path.isEmpty() || worker_) return;
@@ -109,7 +109,7 @@ void MainWindow::save_project_dir(const QString& dir_path) {
 }
 
 void MainWindow::on_open_project() {
-  const QString dir = choose_dir_dialog(this, "Open cad2dagmc Project Folder");
+  const QString dir = choose_dir_dialog(this, "Open MeshX Project Folder");
   if (!dir.isEmpty()) open_project_dir(dir);
 }
 
@@ -119,7 +119,7 @@ void MainWindow::on_save_project() {
 }
 
 void MainWindow::on_save_project_as() {
-  const QString dir = choose_dir_dialog(this, "Save cad2dagmc Project Folder");
+  const QString dir = choose_dir_dialog(this, "Save MeshX Project Folder");
   if (!dir.isEmpty()) save_project_dir(dir);
 }
 
@@ -289,8 +289,8 @@ void MainWindow::on_export_python() {
     return;
   }
   QTextStream out(&f);
-  out << "#!/usr/bin/env python3\nimport cad2dagmc\n\n";
-  out << "proj = cad2dagmc.Project(units=\"cm\")\n";
+  out << "#!/usr/bin/env python3\nimport meshx\n\n";
+  out << "proj = meshx.Project(units=\"cm\")\n";
   out << "proj.import_cad(\""
       << (last_import_path_.isEmpty() ? "model.step" : last_import_path_) << "\")\n";
   out << "proj.heal(tolerance=" << settings_.heal_tol << ")\n";
@@ -422,4 +422,4 @@ void MainWindow::refresh_pipeline_cards() {
   }
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

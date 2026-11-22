@@ -1,81 +1,81 @@
 # SPDX-License-Identifier: BSD-3-Clause
 add_executable(test_core unit/test_core.cpp)
-target_link_libraries(test_core PRIVATE cad2dagmc::core cad2dagmc_warnings)
+target_link_libraries(test_core PRIVATE meshx::core meshx_warnings)
 
 add_executable(test_geom unit/test_geom.cpp)
 target_link_libraries(test_geom
-  PRIVATE cad2dagmc::geom TKPrim TKBO TKBool TKTopAlgo TKBRep TKMath TKernel cad2dagmc_warnings
+  PRIVATE meshx::geom TKPrim TKBO TKBool TKTopAlgo TKBRep TKMath TKernel meshx_warnings
 )
 
 add_executable(test_import_heal unit/test_import_heal.cpp)
 target_link_libraries(test_import_heal
-  PRIVATE cad2dagmc::facet TKPrim TKSTEP TKIGES TKXSBase TKBRep TKMath TKernel cad2dagmc_warnings
+  PRIVATE meshx::facet TKPrim TKSTEP TKIGES TKXSBase TKBRep TKMath TKernel meshx_warnings
 )
 
 add_executable(test_imprint unit/test_imprint.cpp)
 target_link_libraries(test_imprint
-  PRIVATE cad2dagmc::geom TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
+  PRIVATE meshx::geom TKPrim TKBRep TKMath TKernel meshx_warnings
 )
 
 add_executable(test_materials_tags unit/test_materials_tags.cpp)
 target_link_libraries(test_materials_tags
-  PRIVATE cad2dagmc::dagmc TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
+  PRIVATE meshx::dagmc TKPrim TKBRep TKMath TKernel meshx_warnings
 )
 
 add_executable(test_faceting unit/test_faceting.cpp)
 target_link_libraries(test_faceting
-  PRIVATE cad2dagmc::facet TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
+  PRIVATE meshx::facet TKPrim TKBRep TKMath TKernel meshx_warnings
 )
 
 add_executable(test_h5m_io unit/test_h5m_io.cpp)
 target_link_libraries(test_h5m_io
-  PRIVATE cad2dagmc::dagmc HDF5::HDF5 TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
+  PRIVATE meshx::dagmc HDF5::HDF5 TKPrim TKBRep TKMath TKernel meshx_warnings
 )
 
 add_executable(test_verify unit/test_verify.cpp)
 target_link_libraries(test_verify
-  PRIVATE cad2dagmc::verify TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
+  PRIVATE meshx::verify TKPrim TKBRep TKMath TKernel meshx_warnings
 )
 
 add_executable(test_api_pipeline unit/test_api_pipeline.cpp)
 target_link_libraries(test_api_pipeline
-  PRIVATE cad2dagmc::api TKPrim TKSTEP TKXSBase TKBRep TKMath TKernel cad2dagmc_warnings
+  PRIVATE meshx::api TKPrim TKSTEP TKXSBase TKBRep TKMath TKernel meshx_warnings
 )
 target_include_directories(test_api_pipeline SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
 
 add_executable(test_golden_corpus unit/test_golden_corpus.cpp)
 target_link_libraries(test_golden_corpus
-  PRIVATE cad2dagmc::verify TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
+  PRIVATE meshx::verify TKPrim TKBRep TKMath TKernel meshx_warnings
 )
 
 add_executable(test_phase1_spike unit/test_phase1_spike.cpp)
 target_link_libraries(test_phase1_spike
-  PRIVATE cad2dagmc::facet cad2dagmc::dagmc TKPrim TKBO TKBool TKTopAlgo TKBRep TKMath TKernel cad2dagmc_warnings
+  PRIVATE meshx::facet meshx::dagmc TKPrim TKBO TKBool TKTopAlgo TKBRep TKMath TKernel meshx_warnings
 )
 
 if(Catch2_FOUND)
   target_link_libraries(test_core PRIVATE Catch2::Catch2WithMain)
-  target_compile_definitions(test_core PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_compile_definitions(test_core PRIVATE MESHX_USE_CATCH2=1)
   target_link_libraries(test_geom PRIVATE Catch2::Catch2WithMain)
-  target_compile_definitions(test_geom PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_compile_definitions(test_geom PRIVATE MESHX_USE_CATCH2=1)
   target_link_libraries(test_import_heal PRIVATE Catch2::Catch2WithMain)
-  target_compile_definitions(test_import_heal PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_compile_definitions(test_import_heal PRIVATE MESHX_USE_CATCH2=1)
   target_link_libraries(test_imprint PRIVATE Catch2::Catch2WithMain)
-  target_compile_definitions(test_imprint PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_compile_definitions(test_imprint PRIVATE MESHX_USE_CATCH2=1)
   target_link_libraries(test_materials_tags PRIVATE Catch2::Catch2WithMain)
-  target_compile_definitions(test_materials_tags PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_compile_definitions(test_materials_tags PRIVATE MESHX_USE_CATCH2=1)
   target_link_libraries(test_faceting PRIVATE Catch2::Catch2WithMain)
-  target_compile_definitions(test_faceting PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_compile_definitions(test_faceting PRIVATE MESHX_USE_CATCH2=1)
   target_link_libraries(test_h5m_io PRIVATE Catch2::Catch2WithMain)
-  target_compile_definitions(test_h5m_io PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_compile_definitions(test_h5m_io PRIVATE MESHX_USE_CATCH2=1)
   target_link_libraries(test_verify PRIVATE Catch2::Catch2WithMain)
-  target_compile_definitions(test_verify PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_compile_definitions(test_verify PRIVATE MESHX_USE_CATCH2=1)
   target_link_libraries(test_api_pipeline PRIVATE Catch2::Catch2WithMain)
-  target_compile_definitions(test_api_pipeline PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_compile_definitions(test_api_pipeline PRIVATE MESHX_USE_CATCH2=1)
   target_link_libraries(test_golden_corpus PRIVATE Catch2::Catch2WithMain)
-  target_compile_definitions(test_golden_corpus PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_compile_definitions(test_golden_corpus PRIVATE MESHX_USE_CATCH2=1)
   target_link_libraries(test_phase1_spike PRIVATE Catch2::Catch2WithMain)
-  target_compile_definitions(test_phase1_spike PRIVATE CAD2DAGMC_USE_CATCH2=1)
+  target_compile_definitions(test_phase1_spike PRIVATE MESHX_USE_CATCH2=1)
 endif()
 
 add_test(NAME core_tests COMMAND test_core)
@@ -96,13 +96,13 @@ if(Python3_FOUND)
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/python/test_python_api.py
   )
   set_tests_properties(python_api_tests PROPERTIES
-    ENVIRONMENT "CAD2DAGMC_LIB=$<TARGET_FILE:cad2dagmc_c>"
+    ENVIRONMENT "MESHX_LIB=$<TARGET_FILE:meshx_c>"
   )
 endif()
 
-if(CAD2DAGMC_WITH_GUI)
+if(MESHX_WITH_GUI)
   add_executable(test_gui_widgets gui/test_gui_widgets.cpp)
-  target_link_libraries(test_gui_widgets PRIVATE cad2dagmc_gui_lib cad2dagmc_warnings)
+  target_link_libraries(test_gui_widgets PRIVATE meshx_gui_lib meshx_warnings)
   add_test(NAME gui_widget_tests COMMAND test_gui_widgets)
   set_tests_properties(gui_widget_tests PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"

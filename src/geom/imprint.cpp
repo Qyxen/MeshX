@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/geom/imprint.hpp"
+#include "meshx/geom/imprint.hpp"
 
 #include <BOPAlgo_Builder.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -19,10 +19,10 @@
 #include <cmath>
 #include <vector>
 
-#include "cad2dagmc/core/bvh.hpp"
-#include "cad2dagmc/geom/progress_bridge.hpp"
+#include "meshx/core/bvh.hpp"
+#include "meshx/geom/progress_bridge.hpp"
 
-namespace cad2dagmc::geom {
+namespace meshx::geom {
 namespace {
 
 double solid_volume(const TopoDS_Shape& shape) {
@@ -328,4 +328,4 @@ Result<ImprintReport> imprint_and_merge(Model& model,
   return Result<ImprintReport>::ok(std::move(report));
 }
 
-}  // namespace cad2dagmc::geom
+}  // namespace meshx::geom

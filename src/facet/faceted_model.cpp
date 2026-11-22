@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/facet/faceted_model.hpp"
+#include "meshx/facet/faceted_model.hpp"
 
 #include <algorithm>
 #include <map>
 #include <unordered_map>
 #include <unordered_set>
 
-#include "cad2dagmc/core/predicates.hpp"
+#include "meshx/core/predicates.hpp"
 
-namespace cad2dagmc {
+namespace meshx {
 
 namespace {
 std::uint64_t edge_key(std::uint32_t a, std::uint32_t b) {
@@ -219,4 +219,4 @@ std::size_t weld_volume_open_vertices(FacetModel& mesh,
   return welded;
 }
 
-}  // namespace cad2dagmc
+}  // namespace meshx

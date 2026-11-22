@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/project_tree_model.hpp"
+#include "meshx/gui/project_tree_model.hpp"
 
 #include <QComboBox>
 #include <QPixmap>
@@ -7,9 +7,9 @@
 #include <cstdint>
 #include <functional>
 
-#include "cad2dagmc/gui/design_tokens.hpp"
+#include "meshx/gui/design_tokens.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 namespace {
 
 constexpr std::uintptr_t kTopLevelTag = ~static_cast<std::uintptr_t>(0);
@@ -316,4 +316,4 @@ void MaterialComboDelegate::setModelData(QWidget* editor,
   model->setData(index, cb->currentText().trimmed(), Qt::EditRole);
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

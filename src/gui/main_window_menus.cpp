@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/main_window.hpp"
+#include "meshx/gui/main_window.hpp"
 
 #include <QMenu>
 #include <QMenuBar>
@@ -10,11 +10,11 @@
 #include <QWidget>
 #include <utility>
 
-#include "cad2dagmc/gui/command_exec.hpp"
-#include "cad2dagmc/gui/icons.hpp"
-#include "cad2dagmc/gui/viewport_hud.hpp"
+#include "meshx/gui/command_exec.hpp"
+#include "meshx/gui/icons.hpp"
+#include "meshx/gui/viewport_hud.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 
 void MainWindow::setup_menus_and_toolbar() {
   auto make_act = [this](const QString& text, const QString& key, const QString& tip) {
@@ -26,7 +26,7 @@ void MainWindow::setup_menus_and_toolbar() {
 
   act_import_ = make_act("Import", "Ctrl+I", "Import STEP, IGES, BREP, Python (.py), H5M, VTK, or STL");
   connect(act_import_, &QAction::triggered, this, &MainWindow::on_import);
-  act_open_proj_ = make_act("Open", "Ctrl+O", "Open a saved .cad2dagmc project folder");
+  act_open_proj_ = make_act("Open", "Ctrl+O", "Open a saved .meshx project folder");
   connect(act_open_proj_, &QAction::triggered, this, &MainWindow::on_open_project);
   act_save_proj_ = make_act("Save", "Ctrl+S", "Save current project state and settings");
   connect(act_save_proj_, &QAction::triggered, this, &MainWindow::on_save_project);
@@ -380,9 +380,9 @@ void MainWindow::setup_menus_and_toolbar() {
         "W / X / G : Wireframe / X-Ray / Grid\n"
         "H / Shift+H / I : Hide / Show All / Isolate");
   });
-  help_menu->addAction("About cad2dagmc", this, [this] {
-    QMessageBox::about(this, "About cad2dagmc",
-                       "cad2dagmc 0.1.0<br>CAD to Watertight DAGMC (.h5m) Converter.");
+  help_menu->addAction("About MeshX", this, [this] {
+    QMessageBox::about(this, "About MeshX",
+                       "MeshX 0.1.0<br>CAD to Watertight DAGMC (.h5m) Converter.");
   });
 }
 
@@ -412,7 +412,7 @@ void MainWindow::refresh_icons() {
 
 void MainWindow::add_recent_file(const QString& path) {
   if (path.isEmpty()) return;
-  QSettings settings("cad2dagmc", "cad2dagmc-gui");
+  QSettings settings("meshx", "meshx-gui");
   QStringList list = settings.value("recentFiles").toStringList();
   list.removeAll(path);
   list.prepend(path);
@@ -424,7 +424,7 @@ void MainWindow::add_recent_file(const QString& path) {
 void MainWindow::rebuild_recent_menu() {
   if (!recent_menu_) return;
   recent_menu_->clear();
-  QSettings settings("cad2dagmc", "cad2dagmc-gui");
+  QSettings settings("meshx", "meshx-gui");
   const QStringList list = settings.value("recentFiles").toStringList();
   if (list.isEmpty()) {
     auto* empty = recent_menu_->addAction("(No recent files)");
@@ -497,4 +497,4 @@ void MainWindow::setup_status_bar() {
   statusBar()->addPermanentWidget(cancel_btn_);
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

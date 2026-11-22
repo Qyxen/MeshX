@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/core/bvh.hpp"
+#include "meshx/core/bvh.hpp"
 
 #include <algorithm>
 #include <numeric>
 
-namespace cad2dagmc {
+namespace meshx {
 
 namespace {
 constexpr std::uint32_t kLeafMaxItems = 4;
@@ -131,4 +131,4 @@ std::vector<std::pair<std::uint32_t, std::uint32_t>> Bvh::overlapping_pairs(
   return pairs;
 }
 
-}  // namespace cad2dagmc
+}  // namespace meshx

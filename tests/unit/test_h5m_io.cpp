@@ -12,19 +12,19 @@
 #include <iterator>
 #include <vector>
 
-#include "cad2dagmc/dagmc/companion_io.hpp"
-#include "cad2dagmc/dagmc/dagmc_model.hpp"
-#include "cad2dagmc/dagmc/h5m_reader.hpp"
-#include "cad2dagmc/dagmc/h5m_writer.hpp"
-#include "cad2dagmc/facet/facet_import.hpp"
-#include "cad2dagmc/facet/faceting.hpp"
-#include "cad2dagmc/facet/gmsh_facet.hpp"
-#include "cad2dagmc/geom/imprint.hpp"
-#include "cad2dagmc/geom/model.hpp"
+#include "meshx/dagmc/companion_io.hpp"
+#include "meshx/dagmc/dagmc_model.hpp"
+#include "meshx/dagmc/h5m_reader.hpp"
+#include "meshx/dagmc/h5m_writer.hpp"
+#include "meshx/facet/facet_import.hpp"
+#include "meshx/facet/faceting.hpp"
+#include "meshx/facet/gmsh_facet.hpp"
+#include "meshx/geom/imprint.hpp"
+#include "meshx/geom/model.hpp"
 
-using namespace cad2dagmc;
+using namespace meshx;
 
-C2D_TEST("Phase 7.4, 7.5, 7.6 & 7.7: H5M round-trip, retag, VTK, and binary STL") {
+MESHX_TEST("Phase 7.4, 7.5, 7.6 & 7.7: H5M round-trip, retag, VTK, and binary STL") {
   BRep_Builder b;
   TopoDS_Compound comp;
   b.MakeCompound(comp);
@@ -32,57 +32,57 @@ C2D_TEST("Phase 7.4, 7.5, 7.6 & 7.7: H5M round-trip, retag, VTK, and binary STL"
   b.Add(comp, BRepPrimAPI_MakeBox(gp_Pnt(2, 0, 0), 2, 2, 2).Shape());
 
   geom::Model gm;
-  C2D_REQUIRE(gm.set_shape(comp).is_ok());
+  MESHX_REQUIRE(gm.set_shape(comp).is_ok());
   gm.volumes_mut()[0].material = "fuel";
   gm.volumes_mut()[1].material = "shield";
-  C2D_REQUIRE(geom::imprint_and_merge(gm).is_ok());
+  MESHX_REQUIRE(geom::imprint_and_merge(gm).is_ok());
 
   auto fres = facet_geom_model(gm);
-  C2D_REQUIRE(fres.is_ok());
+  MESHX_REQUIRE(fres.is_ok());
   FacetModel fm = std::move(fres.value().model);
   fm.surfaces[0].bc = "Reflecting";
   DagmcModel dm = make_dagmc_model(std::move(fm), {"0.1.0", "cm", "mm", 0.1});
 
   const auto tmp = std::filesystem::temp_directory_path();
-  const auto h5m_v1 = tmp / "cad2dagmc_p7_v1.h5m";
-  const auto h5m_v2 = tmp / "cad2dagmc_p7_v2.h5m";
-  const auto vtk_p = tmp / "cad2dagmc_p7.vtk";
-  const auto stl_p = tmp / "cad2dagmc_p7_vol0.stl";
+  const auto h5m_v1 = tmp / "meshx_p7_v1.h5m";
+  const auto h5m_v2 = tmp / "meshx_p7_v2.h5m";
+  const auto vtk_p = tmp / "meshx_p7.vtk";
+  const auto stl_p = tmp / "meshx_p7_vol0.stl";
 
   // 1. Write -> read round-trip equality
-  C2D_REQUIRE(write_h5m(dm, h5m_v1.string()).is_ok());
+  MESHX_REQUIRE(write_h5m(dm, h5m_v1.string()).is_ok());
   auto loaded = read_h5m(h5m_v1.string());
-  C2D_REQUIRE(loaded.is_ok());
+  MESHX_REQUIRE(loaded.is_ok());
   const DagmcModel& dm2 = loaded.value();
-  C2D_CHECK(dm2.mesh.nodes.size() == dm.mesh.nodes.size());
-  C2D_CHECK(dm2.mesh.surfaces.size() == dm.mesh.surfaces.size());
-  C2D_CHECK(dm2.mesh.volumes.size() == 2);
-  C2D_CHECK(dm2.mesh.volumes[0].material == "fuel");
-  C2D_CHECK(dm2.mesh.volumes[1].material == "shield");
-  C2D_CHECK(dm2.mesh.surfaces[0].bc == "Reflecting");
-  C2D_CHECK(dm2.provenance.source_unit == "mm");
-  C2D_APPROX(dm2.provenance.unit_scale, 0.1, 1e-12);
-  C2D_CHECK(count_volume_open_edges(dm2.mesh, 0) == 0);
-  C2D_CHECK(count_volume_open_edges(dm2.mesh, 1) == 0);
+  MESHX_CHECK(dm2.mesh.nodes.size() == dm.mesh.nodes.size());
+  MESHX_CHECK(dm2.mesh.surfaces.size() == dm.mesh.surfaces.size());
+  MESHX_CHECK(dm2.mesh.volumes.size() == 2);
+  MESHX_CHECK(dm2.mesh.volumes[0].material == "fuel");
+  MESHX_CHECK(dm2.mesh.volumes[1].material == "shield");
+  MESHX_CHECK(dm2.mesh.surfaces[0].bc == "Reflecting");
+  MESHX_CHECK(dm2.provenance.source_unit == "mm");
+  MESHX_APPROX(dm2.provenance.unit_scale, 0.1, 1e-12);
+  MESHX_CHECK(count_volume_open_edges(dm2.mesh, 0) == 0);
+  MESHX_CHECK(count_volume_open_edges(dm2.mesh, 1) == 0);
 
   // 2. Retag without refaceting
   RetagOptions ropts;
   ropts.rename_materials["fuel"] = "MOX";
   ropts.volume_materials[2] = "EUROFER97";
-  C2D_REQUIRE(retag_h5m(h5m_v1.string(), h5m_v2.string(), ropts).is_ok());
+  MESHX_REQUIRE(retag_h5m(h5m_v1.string(), h5m_v2.string(), ropts).is_ok());
   auto retagged = read_h5m(h5m_v2.string());
-  C2D_REQUIRE(retagged.is_ok());
-  C2D_CHECK(retagged.value().mesh.volumes[0].material == "MOX");
-  C2D_CHECK(retagged.value().mesh.volumes[1].material == "EUROFER97");
-  C2D_CHECK(retagged.value().mesh.nodes.size() == dm.mesh.nodes.size());
+  MESHX_REQUIRE(retagged.is_ok());
+  MESHX_CHECK(retagged.value().mesh.volumes[0].material == "MOX");
+  MESHX_CHECK(retagged.value().mesh.volumes[1].material == "EUROFER97");
+  MESHX_CHECK(retagged.value().mesh.nodes.size() == dm.mesh.nodes.size());
 
   // 3. Companion VTK + binary STL round-trip
-  C2D_REQUIRE(write_vtk(dm, vtk_p.string()).is_ok());
-  C2D_CHECK(std::filesystem::file_size(vtk_p) > 100);
-  C2D_REQUIRE(write_volume_stl(dm.mesh, 0, stl_p.string()).is_ok());
+  MESHX_REQUIRE(write_vtk(dm, vtk_p.string()).is_ok());
+  MESHX_CHECK(std::filesystem::file_size(vtk_p) > 100);
+  MESHX_REQUIRE(write_volume_stl(dm.mesh, 0, stl_p.string()).is_ok());
   auto stl_back = import_faceted_file(stl_p.string());
-  C2D_REQUIRE(stl_back.is_ok());
-  C2D_APPROX(volume_signed_volume(stl_back.value(), 0), 8.0, 1e-5);
+  MESHX_REQUIRE(stl_back.is_ok());
+  MESHX_APPROX(volume_signed_volume(stl_back.value(), 0), 8.0, 1e-5);
 
   std::filesystem::remove(h5m_v1);
   std::filesystem::remove(h5m_v2);
@@ -90,7 +90,7 @@ C2D_TEST("Phase 7.4, 7.5, 7.6 & 7.7: H5M round-trip, retag, VTK, and binary STL"
   std::filesystem::remove(stl_p);
 }
 
-C2D_TEST("Conformal 3D volume tets share boundary vertices with H5M and export MSH/VTK") {
+MESHX_TEST("Conformal 3D volume tets share boundary vertices with H5M and export MSH/VTK") {
   FacetModel fm;
   fm.nodes = {
       {0, 0, 0}, {10, 0, 0}, {10, 10, 0}, {0, 10, 0},
@@ -113,41 +113,41 @@ C2D_TEST("Conformal 3D volume tets share boundary vertices with H5M and export M
 
   const DagmcModel dm = make_dagmc_model(std::move(fm));
   const auto tmp = std::filesystem::temp_directory_path();
-  const auto h5m_out = tmp / "cad2dagmc_vol3d_io.h5m";
-  const auto tet_h5m_out = tmp / "cad2dagmc_vol3d_tet.h5m";
-  const auto vtk_out = tmp / "cad2dagmc_vol3d_io.vtk";
-  const auto msh_out = tmp / "cad2dagmc_vol3d_io.msh";
-  C2D_REQUIRE(write_h5m(dm, h5m_out.string()).is_ok());
-  C2D_REQUIRE(write_tet_h5m(dm, tet_h5m_out.string()).is_ok());
-  C2D_REQUIRE(write_vtk(dm, vtk_out.string()).is_ok());
-  C2D_REQUIRE(write_gmsh_msh(dm, msh_out.string()).is_ok());
+  const auto h5m_out = tmp / "meshx_vol3d_io.h5m";
+  const auto tet_h5m_out = tmp / "meshx_vol3d_tet.h5m";
+  const auto vtk_out = tmp / "meshx_vol3d_io.vtk";
+  const auto msh_out = tmp / "meshx_vol3d_io.msh";
+  MESHX_REQUIRE(write_h5m(dm, h5m_out.string()).is_ok());
+  MESHX_REQUIRE(write_tet_h5m(dm, tet_h5m_out.string()).is_ok());
+  MESHX_REQUIRE(write_vtk(dm, vtk_out.string()).is_ok());
+  MESHX_REQUIRE(write_gmsh_msh(dm, msh_out.string()).is_ok());
 
   auto h5m_read = read_h5m(h5m_out.string());
-  C2D_REQUIRE(h5m_read.is_ok());
-  C2D_CHECK(h5m_read.value().mesh.nodes.size() == 8);
-  C2D_CHECK(count_volume_open_edges(h5m_read.value().mesh, 0) == 0);
+  MESHX_REQUIRE(h5m_read.is_ok());
+  MESHX_CHECK(h5m_read.value().mesh.nodes.size() == 8);
+  MESHX_CHECK(count_volume_open_edges(h5m_read.value().mesh, 0) == 0);
 
   auto tet_h5m_read = read_h5m(tet_h5m_out.string());
-  C2D_REQUIRE(tet_h5m_read.is_ok());
-  C2D_CHECK(tet_h5m_read.value().mesh.nodes.size() == 9);
-  C2D_REQUIRE(tet_h5m_read.value().mesh.volumes.size() == 1);
-  C2D_CHECK(tet_h5m_read.value().mesh.volumes[0].tets.size() == 12);
-  C2D_CHECK(tet_h5m_read.value().mesh.volumes[0].material == "Li4SiO4");
-  C2D_CHECK(count_volume_open_edges(tet_h5m_read.value().mesh, 0) == 0);
+  MESHX_REQUIRE(tet_h5m_read.is_ok());
+  MESHX_CHECK(tet_h5m_read.value().mesh.nodes.size() == 9);
+  MESHX_REQUIRE(tet_h5m_read.value().mesh.volumes.size() == 1);
+  MESHX_CHECK(tet_h5m_read.value().mesh.volumes[0].tets.size() == 12);
+  MESHX_CHECK(tet_h5m_read.value().mesh.volumes[0].material == "Li4SiO4");
+  MESHX_CHECK(count_volume_open_edges(tet_h5m_read.value().mesh, 0) == 0);
 
   // Error check when writing volumetric .h5m without tets
-  C2D_CHECK(write_tet_h5m(h5m_read.value(), tet_h5m_out.string()).is_err());
+  MESHX_CHECK(write_tet_h5m(h5m_read.value(), tet_h5m_out.string()).is_err());
 
   auto reparsed = parse_gmsh_msh4(msh_out.string());
-  C2D_REQUIRE(reparsed.is_ok());
-  C2D_CHECK(reparsed.value().nodes.size() == 9);
-  C2D_CHECK(reparsed.value().volumes[0].tets.size() == 12);
+  MESHX_REQUIRE(reparsed.is_ok());
+  MESHX_CHECK(reparsed.value().nodes.size() == 9);
+  MESHX_CHECK(reparsed.value().volumes[0].tets.size() == 12);
 
   {
     std::ifstream vf(vtk_out);
     std::string content((std::istreambuf_iterator<char>(vf)), std::istreambuf_iterator<char>());
-    C2D_CHECK(content.find("DATASET UNSTRUCTURED_GRID") != std::string::npos);
-    C2D_CHECK(content.find("CELLS 24") != std::string::npos);
+    MESHX_CHECK(content.find("DATASET UNSTRUCTURED_GRID") != std::string::npos);
+    MESHX_CHECK(content.find("CELLS 24") != std::string::npos);
   }
   std::filesystem::remove(h5m_out);
   std::filesystem::remove(tet_h5m_out);
@@ -155,9 +155,9 @@ C2D_TEST("Conformal 3D volume tets share boundary vertices with H5M and export M
   std::filesystem::remove(msh_out);
 }
 
-C2D_TEST("H5M reader expands MOAB MESHSET_RANGE (0x08) sets and CATEGORY=Group tags") {
+MESHX_TEST("H5M reader expands MOAB MESHSET_RANGE (0x08) sets and CATEGORY=Group tags") {
   const auto tmp = std::filesystem::temp_directory_path();
-  const auto h5m_moab = tmp / "cad2dagmc_moab_range.h5m";
+  const auto h5m_moab = tmp / "meshx_moab_range.h5m";
   {
     FacetModel fm;
     fm.nodes = {
@@ -174,12 +174,12 @@ C2D_TEST("H5M reader expands MOAB MESHSET_RANGE (0x08) sets and CATEGORY=Group t
     };
     fm.surfaces.push_back(std::move(s));
     fm.volumes.push_back(FacetVolume{1, "blk", "steel", {0}, {}});
-    C2D_REQUIRE(write_h5m(make_dagmc_model(std::move(fm)), h5m_moab.string()).is_ok());
+    MESHX_REQUIRE(write_h5m(make_dagmc_model(std::move(fm)), h5m_moab.string()).is_ok());
 
     // Rewrite sets/list + sets/contents to MOAB MESHSET_RANGE (0x08 | 0x02 = 10) [start, count]
     // and clear GEOM_DIMENSION on Group (idx 2) so CATEGORY="Group" fallback is exercised.
     hid_t f = H5Fopen(h5m_moab.string().c_str(), H5F_ACC_RDWR, H5P_DEFAULT);
-    C2D_REQUIRE(f >= 0);
+    MESHX_REQUIRE(f >= 0);
     // Nodes: 1..8, Tris: 9..20 (count 12), Sets: Surf=21, Vol=22, Group=23
     hid_t ds_c = H5Dopen2(f, "/tstt/sets/contents", H5P_DEFAULT);
     hid_t ds_l = H5Dopen2(f, "/tstt/sets/list", H5P_DEFAULT);
@@ -210,17 +210,17 @@ C2D_TEST("H5M reader expands MOAB MESHSET_RANGE (0x08) sets and CATEGORY=Group t
 
   auto loaded = read_h5m(h5m_moab.string());
   std::filesystem::remove(h5m_moab);
-  C2D_REQUIRE(loaded.is_ok());
-  C2D_CHECK(loaded.value().mesh.surfaces.size() == 1);
-  C2D_CHECK(loaded.value().mesh.surfaces[0].tris.size() == 12);
-  C2D_CHECK(loaded.value().mesh.volumes.size() == 1);
-  C2D_CHECK(loaded.value().mesh.volumes[0].material == "steel");
-  C2D_CHECK(count_volume_open_edges(loaded.value().mesh, 0) == 0);
+  MESHX_REQUIRE(loaded.is_ok());
+  MESHX_CHECK(loaded.value().mesh.surfaces.size() == 1);
+  MESHX_CHECK(loaded.value().mesh.surfaces[0].tris.size() == 12);
+  MESHX_CHECK(loaded.value().mesh.volumes.size() == 1);
+  MESHX_CHECK(loaded.value().mesh.volumes[0].material == "steel");
+  MESHX_CHECK(count_volume_open_edges(loaded.value().mesh, 0) == 0);
 }
 
-C2D_TEST("H5M reader loads optional /tstt/elements/Tet4/connectivity into volumes") {
+MESHX_TEST("H5M reader loads optional /tstt/elements/Tet4/connectivity into volumes") {
   const auto tmp = std::filesystem::temp_directory_path();
-  const auto h5m_tet = tmp / "cad2dagmc_tet4_read.h5m";
+  const auto h5m_tet = tmp / "meshx_tet4_read.h5m";
   {
     FacetModel fm;
     fm.nodes = {{0,0,0},{1,0,0},{1,1,0},{0,1,0},{0,0,1},{1,0,1},{1,1,1},{0,1,1}};
@@ -232,7 +232,7 @@ C2D_TEST("H5M reader loads optional /tstt/elements/Tet4/connectivity into volume
               {2,3,7},{2,7,6},{0,4,7},{0,7,3},{1,2,6},{1,6,5}};
     fm.surfaces.push_back(std::move(s));
     fm.volumes.push_back(FacetVolume{1, "Solid_1", "steel", {0}, {}});
-    C2D_REQUIRE(write_h5m(make_dagmc_model(std::move(fm)), h5m_tet.string()).is_ok());
+    MESHX_REQUIRE(write_h5m(make_dagmc_model(std::move(fm)), h5m_tet.string()).is_ok());
 
     hid_t f = H5Fopen(h5m_tet.string().c_str(), H5F_ACC_RDWR, H5P_DEFAULT);
     hid_t g_tet = H5Gcreate2(f, "/tstt/elements/Tet4", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
@@ -267,7 +267,7 @@ C2D_TEST("H5M reader loads optional /tstt/elements/Tet4/connectivity into volume
   }
   auto loaded = read_h5m(h5m_tet.string());
   std::filesystem::remove(h5m_tet);
-  C2D_REQUIRE(loaded.is_ok());
-  C2D_REQUIRE(loaded.value().mesh.volumes.size() == 1);
-  C2D_CHECK(loaded.value().mesh.volumes[0].tets.size() == 2);
+  MESHX_REQUIRE(loaded.is_ok());
+  MESHX_REQUIRE(loaded.value().mesh.volumes.size() == 1);
+  MESHX_CHECK(loaded.value().mesh.volumes[0].tets.size() == 2);
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/dagmc/h5m_writer.hpp"
+#include "meshx/dagmc/h5m_writer.hpp"
 
 #include <hdf5.h>
 
@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace cad2dagmc {
+namespace meshx {
 namespace {
 
 template <typename T>
@@ -417,8 +417,8 @@ Status write_h5m_impl(const DagmcModel& model, std::string_view filepath, bool i
   H5Tclose(elemtypes_dt);
   H5Gclose(g_tstt);
 
-  // 5. Provenance metadata under /cad2dagmc (ignored by MOAB/DAGMC).
-  hid_t g_prov = H5Gcreate2(file, "/cad2dagmc", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  // 5. Provenance metadata under /meshx (ignored by MOAB/DAGMC).
+  hid_t g_prov = H5Gcreate2(file, "/meshx", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
   if (g_prov >= 0) {
     auto write_str_attr = [&](const char* attr_name, const std::string& val) {
       hid_t stype = H5Tcopy(H5T_C_S1);
@@ -453,4 +453,4 @@ Status write_tet_h5m(const DagmcModel& model, std::string_view filepath) {
   return write_h5m_impl(model, filepath, true);
 }
 
-}  // namespace cad2dagmc
+}  // namespace meshx

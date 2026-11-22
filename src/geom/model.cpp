@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/geom/model.hpp"
+#include "meshx/geom/model.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
@@ -19,7 +19,7 @@
 #include <cmath>
 #include <unordered_set>
 
-namespace cad2dagmc::geom {
+namespace meshx::geom {
 namespace {
 
 BBox shape_bbox(const TopoDS_Shape& shape) {
@@ -344,4 +344,4 @@ const SurfaceInfo* Model::find_surface(SurfaceId id) const {
   return it != surf_index_.end() ? &surfaces_[it->second] : nullptr;
 }
 
-}  // namespace cad2dagmc::geom
+}  // namespace meshx::geom

@@ -1,15 +1,15 @@
-# cad2dagmc User Guide
+# MeshX User Guide
 
-`cad2dagmc` turns CAD assemblies (STEP, IGES, BREP, STL, OBJ, PLY, OFF) into **watertight DAGMC `.h5m` models** for OpenMC, DAG-MCNP, FLUKA, and Geant4 — with zero conda or MOAB runtime dependency.
+`meshx` turns CAD assemblies (STEP, IGES, BREP, STL, OBJ, PLY, OFF) into **watertight DAGMC `.h5m` models** for OpenMC, DAG-MCNP, FLUKA, and Geant4 — with zero conda or MOAB runtime dependency.
 
 ## 1. CLI Quick Start
 
 ```bash
 # Inspect a CAD or faceted file
-cad2dagmc inspect model.step
+meshx inspect model.step
 
 # Convert STEP -> watertight DAGMC .h5m with materials, graveyard, VTK & JSON report
-cad2dagmc convert model.step model.h5m \
+meshx convert model.step model.h5m \
   --material "breeder*=Li4SiO4" \
   --material "shield*=EUROFER97" \
   --deflection 1e-3 \
@@ -19,21 +19,21 @@ cad2dagmc convert model.step model.h5m \
   --report report.json
 
 # Run a declarative recipe file
-cad2dagmc run recipe.yaml
+meshx run recipe.yaml
 
 # Verify an existing .h5m file (watertight + BVH ray-parity + overlaps)
-cad2dagmc verify model.h5m --rays 10000 --json verify.json
+meshx verify model.h5m --rays 10000 --json verify.json
 
 # Retag materials in an existing .h5m without refaceting
-cad2dagmc retag model.h5m -o model_v2.h5m --rename fuel=MOX --vol 2=water
+meshx retag model.h5m -o model_v2.h5m --rename fuel=MOX --vol 2=water
 ```
 
 ## 2. Python API
 
 ```python
-import cad2dagmc
+import meshx
 
-p = cad2dagmc.Project(units="cm")
+p = meshx.Project(units="cm")
 p.import_cad("blanket.step")
 p.heal(tolerance=1e-6)
 p.imprint(fuzzy=0.0, overlaps="error")  # error | ignore | priority | split
@@ -75,12 +75,12 @@ output_vtk: blanket.vtk
 output_report: report.json
 ```
 
-## 4. Desktop GUI (`cad2dagmc-gui`)
+## 4. Desktop GUI (`meshx-gui`)
 
 Launch the production engineering desktop workspace:
 
 ```bash
-cad2dagmc-gui [optional_model.step|.h5m|.vtk|.stl]
+meshx-gui [optional_model.step|.h5m|.vtk|.stl]
 ```
 
 ### Workspace Layout & Golden Path
@@ -96,7 +96,7 @@ cad2dagmc-gui [optional_model.step|.h5m|.vtk|.stl]
    - **7-Step Pipeline Stepper**: `1. Import` -> `2. Heal` -> `3. Imprint & Merge` -> `4. Materials, BCs & Graveyard` -> `5. Faceting & Mesh Size` (`Medium | Coarse | Fine | Custom` + removable local override chips) -> `6. Verify` -> `7. Export` with live status badges (`Blocked`, `Ready`, `Preview`, `Running`, `Done`, `Warning`, `Failed`, `Stale`), timings, and `Run From Here`.
    - **Context Inspector**: Automatically switches between *Project Summary*, *Single Volume*, *Multi-Volume*, and *Surface* views.
 5. **Bottom Console & Diagnostics Dock (`F12`)**:
-   - Collapsed by default; auto-opens on verification or error. Includes `Console` (`cad2dagmc>` REPL with `Tab` completion, `Replay:` history, `Copy/Save Log`), `Problems` (severity filter + one-click `Quick Fix` buttons), `Script`, and `Report` (executive KPI tiles + per-volume status table + JSON/HTML/TXT export).
+   - Collapsed by default; auto-opens on verification or error. Includes `Console` (`meshx>` REPL with `Tab` completion, `Replay:` history, `Copy/Save Log`), `Problems` (severity filter + one-click `Quick Fix` buttons), `Script`, and `Report` (executive KPI tiles + per-volume status table + JSON/HTML/TXT export).
 
 ### Keyboard Shortcuts
 | Shortcut | Action |
@@ -113,5 +113,5 @@ cad2dagmc-gui [optional_model.step|.h5m|.vtk|.stl]
 | `H` / `Shift+H` / `I` | Hide Selected / Show All / Isolate Selected |
 
 ### Configuration & Settings
-- User preferences (theme, window geometry, dock state, recent files) are stored via `QSettings("cad2dagmc", "cad2dagmc-gui")` (`~/.config/cad2dagmc/cad2dagmc-gui.conf` on Linux).
-- Saved project folders (`.cad2dagmc`) store B-Rep/faceted geometry alongside a `gui_state.ini` sidecar preserving pipeline settings and hidden volumes.
+- User preferences (theme, window geometry, dock state, recent files) are stored via `QSettings("meshx", "meshx-gui")` (`~/.config/meshx/meshx-gui.conf` on Linux).
+- Saved project folders (`.meshx`) store B-Rep/faceted geometry alongside a `gui_state.ini` sidecar preserving pipeline settings and hidden volumes.

@@ -7,8 +7,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python"))
-import cad2dagmc
-from cad2dagmc.cad_extract import (
+import meshx
+from meshx.cad_extract import (
     ExtractedSolid,
     apply_material_tags,
     extract_solids,
@@ -31,7 +31,7 @@ def test_end_to_end():
         h5m_v2 = tmp_dir / "cube_v2.h5m"
         vtk_path = tmp_dir / "cube.vtk"
 
-        p = cad2dagmc.Project(units="cm")
+        p = meshx.Project(units="cm")
         p.import_cad(off_path)
         rep = p.verify(ray_samples=500, require_materials=False)
         assert rep.watertight and rep.total_open_edges == 0
@@ -39,11 +39,11 @@ def test_end_to_end():
         assert h5m_v1.exists() and vtk_path.exists()
 
         # Verify standalone H5M and retag
-        rep2 = cad2dagmc.verify_h5m(h5m_v1, ray_samples=500)
+        rep2 = meshx.verify_h5m(h5m_v1, ray_samples=500)
         assert rep2.watertight and rep2.total_volumes == 1
 
-        cad2dagmc.retag(h5m_v1, h5m_v2, "vacuum", "steel")
-        rep3 = cad2dagmc.verify_h5m(h5m_v2, ray_samples=500)
+        meshx.retag(h5m_v1, h5m_v2, "vacuum", "steel")
+        rep3 = meshx.verify_h5m(h5m_v2, ray_samples=500)
         assert rep3.passed and rep3.watertight
         print("Phase 10 Python API test PASSED!")
 
@@ -61,7 +61,7 @@ def test_cad_extract_and_unit_scaling():
             "4 2 3 7 6\n4 0 4 7 3\n4 1 2 6 5\n",
             encoding="utf-8",
         )
-        p = cad2dagmc.Project(units="cm").import_cad(off_path)
+        p = meshx.Project(units="cm").import_cad(off_path)
         assert p.rename_volume(1, "blanket")
         p.assign_material([1], "Li4SiO4")
         assert p.volumes[0].name == "blanket"

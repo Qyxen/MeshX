@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/geom/healer.hpp"
+#include "meshx/geom/healer.hpp"
 
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
@@ -16,7 +16,7 @@
 #include <cmath>
 #include <vector>
 
-namespace cad2dagmc::geom {
+namespace meshx::geom {
 namespace {
 
 struct SolidSignature {
@@ -146,4 +146,4 @@ Result<HealReport> heal_model(Model& model, const HealOptions& opts) {
   return Result<HealReport>::ok(std::move(report));
 }
 
-}  // namespace cad2dagmc::geom
+}  // namespace meshx::geom

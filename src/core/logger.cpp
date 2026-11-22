@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/core/logger.hpp"
+#include "meshx/core/logger.hpp"
 
 #include <cstdio>
 
-namespace cad2dagmc {
+namespace meshx {
 
 const char* log_level_name(LogLevel level) {
   switch (level) {
@@ -36,4 +36,4 @@ void Logger::log(LogLevel level, std::string_view message) const {
   }
 }
 
-}  // namespace cad2dagmc
+}  // namespace meshx

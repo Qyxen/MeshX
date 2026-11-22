@@ -11,11 +11,11 @@
 
 #include <cmath>
 
-#include "cad2dagmc/geom/imprint.hpp"
-#include "cad2dagmc/geom/model.hpp"
+#include "meshx/geom/imprint.hpp"
+#include "meshx/geom/model.hpp"
 
-using namespace cad2dagmc;
-using namespace cad2dagmc::geom;
+using namespace meshx;
+using namespace meshx::geom;
 
 namespace {
 Model make_two_solid_model(const TopoDS_Shape& a, const TopoDS_Shape& b) {
@@ -34,7 +34,7 @@ Model make_two_solid_model(const TopoDS_Shape& a, const TopoDS_Shape& b) {
 }
 }  // namespace
 
-C2D_TEST("Phase 4.1 & 4.2: Two touching cubes merge 1 shared face and keep IDs") {
+MESHX_TEST("Phase 4.1 & 4.2: Two touching cubes merge 1 shared face and keep IDs") {
   TopoDS_Shape a = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 2.0, 2.0, 2.0).Shape();
   TopoDS_Shape b = BRepPrimAPI_MakeBox(gp_Pnt(2, 0, 0), 2.0, 2.0, 2.0).Shape();
   Model m = make_two_solid_model(a, b);
@@ -42,20 +42,20 @@ C2D_TEST("Phase 4.1 & 4.2: Two touching cubes merge 1 shared face and keep IDs")
   const VolumeId id_b = m.volumes()[1].id;
 
   auto res = imprint_and_merge(m);
-  C2D_REQUIRE(res.is_ok());
+  MESHX_REQUIRE(res.is_ok());
   const ImprintReport& rep = res.value();
-  C2D_CHECK(rep.volumes_out == 2);
-  C2D_CHECK(rep.shared_surfaces == 1);
-  C2D_CHECK(m.surfaces().size() == 11);  // 6 + 6 - 1 shared face
-  C2D_CHECK(rep.overlaps.empty());
-  C2D_CHECK(rep.near_miss_gaps.empty());
+  MESHX_CHECK(rep.volumes_out == 2);
+  MESHX_CHECK(rep.shared_surfaces == 1);
+  MESHX_CHECK(m.surfaces().size() == 11);  // 6 + 6 - 1 shared face
+  MESHX_CHECK(rep.overlaps.empty());
+  MESHX_CHECK(rep.near_miss_gaps.empty());
 
-  C2D_REQUIRE(m.find_volume(id_a) != nullptr && m.find_volume(id_b) != nullptr);
-  C2D_CHECK(m.find_volume(id_a)->material == "steel");
-  C2D_CHECK(m.find_volume(id_b)->material == "water");
+  MESHX_REQUIRE(m.find_volume(id_a) != nullptr && m.find_volume(id_b) != nullptr);
+  MESHX_CHECK(m.find_volume(id_a)->material == "steel");
+  MESHX_CHECK(m.find_volume(id_b)->material == "water");
 }
 
-C2D_TEST("Phase 4.7: Concentric cylinder-in-cube merges curved interface") {
+MESHX_TEST("Phase 4.7: Concentric cylinder-in-cube merges curved interface") {
   TopoDS_Shape cube = BRepPrimAPI_MakeBox(gp_Pnt(-5, -5, -5), 10.0, 10.0, 10.0).Shape();
   TopoDS_Shape cyl =
       BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -5), gp_Dir(0, 0, 1)), 2.0, 10.0)
@@ -66,12 +66,12 @@ C2D_TEST("Phase 4.7: Concentric cylinder-in-cube merges curved interface") {
   ImprintOptions opts;
   opts.overlaps = OverlapPolicy::Priority;
   auto res = imprint_and_merge(m, opts);
-  C2D_REQUIRE(res.is_ok());
-  C2D_CHECK(res.value().volumes_out == 2);
-  C2D_CHECK(res.value().shared_surfaces >= 1);
+  MESHX_REQUIRE(res.is_ok());
+  MESHX_CHECK(res.value().volumes_out == 2);
+  MESHX_CHECK(res.value().shared_surfaces >= 1);
 }
 
-C2D_TEST("Phase 4.3: 20% overlap policies (Error, Priority, Split)") {
+MESHX_TEST("Phase 4.3: 20% overlap policies (Error, Priority, Split)") {
   TopoDS_Shape a = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 10.0, 10.0, 10.0).Shape();
   TopoDS_Shape b = BRepPrimAPI_MakeBox(gp_Pnt(8, 0, 0), 10.0, 10.0, 10.0).Shape();
 
@@ -79,12 +79,12 @@ C2D_TEST("Phase 4.3: 20% overlap policies (Error, Priority, Split)") {
   {
     Model m = make_two_solid_model(a, b);
     auto ovs = detect_overlaps(m);
-    C2D_REQUIRE(ovs.size() == 1);
-    C2D_APPROX(ovs[0].overlap_volume, 200.0, 1e-4);
+    MESHX_REQUIRE(ovs.size() == 1);
+    MESHX_APPROX(ovs[0].overlap_volume, 200.0, 1e-4);
 
     ImprintOptions opts;
     opts.overlaps = OverlapPolicy::Error;
-    C2D_CHECK(imprint_and_merge(m, opts).is_err());
+    MESHX_CHECK(imprint_and_merge(m, opts).is_err());
   }
 
   // 2. Priority policy: vol_A keeps 1000, vol_B cut to 800, 1 shared face
@@ -93,10 +93,10 @@ C2D_TEST("Phase 4.3: 20% overlap policies (Error, Priority, Split)") {
     ImprintOptions opts;
     opts.overlaps = OverlapPolicy::Priority;
     auto res = imprint_and_merge(m, opts);
-    C2D_REQUIRE(res.is_ok());
-    C2D_REQUIRE(m.volumes().size() == 2);
-    C2D_CHECK(res.value().shared_surfaces == 1);
-    C2D_APPROX(m.volumes()[0].volume + m.volumes()[1].volume, 1800.0, 1e-4);
+    MESHX_REQUIRE(res.is_ok());
+    MESHX_REQUIRE(m.volumes().size() == 2);
+    MESHX_CHECK(res.value().shared_surfaces == 1);
+    MESHX_APPROX(m.volumes()[0].volume + m.volumes()[1].volume, 1800.0, 1e-4);
   }
 
   // 3. Split policy: 3 non-overlapping volumes (800, 200, 800)
@@ -105,13 +105,13 @@ C2D_TEST("Phase 4.3: 20% overlap policies (Error, Priority, Split)") {
     ImprintOptions opts;
     opts.overlaps = OverlapPolicy::Split;
     auto res = imprint_and_merge(m, opts);
-    C2D_REQUIRE(res.is_ok());
-    C2D_CHECK(m.volumes().size() == 3);
-    C2D_CHECK(res.value().shared_surfaces == 2);
+    MESHX_REQUIRE(res.is_ok());
+    MESHX_CHECK(m.volumes().size() == 3);
+    MESHX_CHECK(res.value().shared_surfaces == 2);
   }
 }
 
-C2D_TEST("Phase 4.4 & 4.5: 1e-5 gap is reported as a near-miss interface") {
+MESHX_TEST("Phase 4.4 & 4.5: 1e-5 gap is reported as a near-miss interface") {
   TopoDS_Shape a = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 2.0, 2.0, 2.0).Shape();
   TopoDS_Shape b = BRepPrimAPI_MakeBox(gp_Pnt(2.0 + 1e-5, 0, 0), 2.0, 2.0, 2.0).Shape();
   Model m = make_two_solid_model(a, b);
@@ -120,8 +120,8 @@ C2D_TEST("Phase 4.4 & 4.5: 1e-5 gap is reported as a near-miss interface") {
   opts.fuzzy = 1e-7;
   opts.gap_tol = 1e-4;
   auto res = imprint_and_merge(m, opts);
-  C2D_REQUIRE(res.is_ok());
-  C2D_CHECK(res.value().shared_surfaces == 0);
-  C2D_REQUIRE(!res.value().near_miss_gaps.empty());
-  C2D_APPROX(res.value().near_miss_gaps.front().distance, 1e-5, 1e-7);
+  MESHX_REQUIRE(res.is_ok());
+  MESHX_CHECK(res.value().shared_surfaces == 0);
+  MESHX_REQUIRE(!res.value().near_miss_gaps.empty());
+  MESHX_APPROX(res.value().near_miss_gaps.front().distance, 1e-5, 1e-7);
 }

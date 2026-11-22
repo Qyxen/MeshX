@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/facet/shared_edge_facet.hpp"
+#include "meshx/facet/shared_edge_facet.hpp"
 
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepTools.hxx>
@@ -27,7 +27,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace cad2dagmc {
+namespace meshx {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -360,4 +360,4 @@ Result<SharedEdgeFacetOutput> facet_occt_shared_edge(
   return Result<SharedEdgeFacetOutput>::ok(std::move(out));
 }
 
-}  // namespace cad2dagmc
+}  // namespace meshx

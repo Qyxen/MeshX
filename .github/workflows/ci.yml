@@ -71,7 +71,7 @@ jobs:
         with:
           auto-update-conda: true
           environment-file: environment.yml
-          activate-environment: cad2dagmc
+          activate-environment: meshx
       - name: Configure & build (conda)
         shell: bash -el {0}
         run: |

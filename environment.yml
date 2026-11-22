@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-name: cad2dagmc
+name: meshx
 channels:
   - conda-forge
 dependencies:

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/viewport_overlay.hpp"
-#include "cad2dagmc/gui/viewport_scene.hpp"
+#include "meshx/gui/viewport_overlay.hpp"
+#include "meshx/gui/viewport_scene.hpp"
 
 #include <QFont>
 #include <QMatrix4x4>
@@ -12,9 +12,9 @@
 #include <cmath>
 #include <vector>
 
-#include "cad2dagmc/gui/design_tokens.hpp"
+#include "meshx/gui/design_tokens.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 namespace {
 
 struct CubeFaceDef {
@@ -473,4 +473,4 @@ std::vector<float> build_clip_gizmo_quad(const BBox& bbox, int axis, float norma
   return out;
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

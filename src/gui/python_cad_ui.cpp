@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/main_window.hpp"
+#include "meshx/gui/main_window.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -21,17 +21,17 @@
 #include <QTemporaryFile>
 #include <QVBoxLayout>
 
-#include "cad2dagmc/api/python_cad.hpp"
-#include "cad2dagmc/gui/command_exec.hpp"
-#include "cad2dagmc/gui/ui_components.hpp"
+#include "meshx/api/python_cad.hpp"
+#include "meshx/gui/command_exec.hpp"
+#include "meshx/gui/ui_components.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 
 void MainWindow::open_python_cad_file(const QString& path,
                                       const QString& target_var,
                                       const QString& source_unit,
                                       bool track_recent) {
-  QSettings app_cfg("cad2dagmc", "cad2dagmc-gui");
+  QSettings app_cfg("meshx", "meshx-gui");
   const QString py_hint = app_cfg.value("pythonCadExecutable").toString().trimmed();
   const QString unit = !source_unit.isEmpty()
                            ? source_unit
@@ -99,7 +99,7 @@ void MainWindow::run_python_cad_code(const QString& code, const QString& source_
     command_dock_->log_error("Another operation is already running.");
     return;
   }
-  auto* tmp = new QTemporaryFile(QDir::tempPath() + "/cad2dagmc_inline_XXXXXX.py", this);
+  auto* tmp = new QTemporaryFile(QDir::tempPath() + "/meshx_inline_XXXXXX.py", this);
   if (!tmp->open()) {
     command_dock_->log_error("Failed to create temporary Python script file.");
     delete tmp;
@@ -114,7 +114,7 @@ void MainWindow::run_python_cad_code(const QString& code, const QString& source_
 
 void MainWindow::on_preferences() {
   QDialog dlg(this);
-  dlg.setWindowTitle("cad2dagmc — Preferences");
+  dlg.setWindowTitle("MeshX — Preferences");
   auto* lay = new QVBoxLayout(&dlg);
   lay->setContentsMargins(8, 8, 8, 8);
   lay->setSpacing(6);
@@ -158,7 +158,7 @@ void MainWindow::on_preferences() {
   pf->addRow("Default Verify Rays:", rays_sb);
   tabs->addTab(pipe, "Pipeline Defaults");
 
-  QSettings app_cfg("cad2dagmc", "cad2dagmc-gui");
+  QSettings app_cfg("meshx", "meshx-gui");
   auto* py_tab = new QWidget(tabs);
   auto* py_form = new QFormLayout(py_tab);
   py_form->setContentsMargins(8, 8, 8, 8);
@@ -259,4 +259,4 @@ void MainWindow::on_preferences() {
   }
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

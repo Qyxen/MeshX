@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/verify/openmc_verify.hpp"
+#include "meshx/verify/openmc_verify.hpp"
 
 #include <fcntl.h>
 #include <sys/types.h>
@@ -18,10 +18,10 @@
 #include <thread>
 #include <vector>
 
-#include "cad2dagmc/dagmc/h5m_writer.hpp"
-#include "cad2dagmc/dagmc/materials.hpp"
+#include "meshx/dagmc/h5m_writer.hpp"
+#include "meshx/dagmc/materials.hpp"
 
-namespace cad2dagmc::verify {
+namespace meshx::verify {
 namespace {
 
 struct TempDirGuard {
@@ -132,7 +132,7 @@ std::string find_openmc_python(std::string_view hint) {
     if (probe_python_openmc(p)) return p.string();
     return {};
   }
-  if (const char* env = std::getenv("CAD2DAGMC_OPENMC_PYTHON")) {
+  if (const char* env = std::getenv("MESHX_OPENMC_PYTHON")) {
     if (*env != '\0') {
       const std::filesystem::path p(env);
       if (probe_python_openmc(p)) return p.string();
@@ -225,7 +225,7 @@ std::string build_openmc_validation_script(const std::string& h5m_filename,
      << "    for nm in mat_names:\n"
      << "        xs = openmc.XSdata(nm, groups)\n"
      << "        xs.order = 0\n"
-     << "        if nm == 'cad2dagmc_comp':\n"
+     << "        if nm == 'meshx_comp':\n"
      << "            xs.set_total([1e-6])\n"
      << "            xs.set_absorption([0.0])\n"
      << "            xs.set_scatter_matrix(np.array([[[1e-6]]]))\n"
@@ -245,7 +245,7 @@ std::string build_openmc_validation_script(const std::string& h5m_filename,
      << "    geom = openmc.Geometry(dag_univ.bounded_universe())\n"
      << "    lo = (" << inner_lo.x << ", " << inner_lo.y << ", " << inner_lo.z << ")\n"
      << "    hi = (" << inner_hi.x << ", " << inner_hi.y << ", " << inner_hi.z << ")\n"
-     << "    vol_mats = [m for nm, m in mat_objs.items() if nm != 'cad2dagmc_comp'] or mats_list\n"
+     << "    vol_mats = [m for nm, m in mat_objs.items() if nm != 'meshx_comp'] or mats_list\n"
      << "    vol_calc = openmc.VolumeCalculation(vol_mats, samples=" << std::max<std::size_t>(1000, opts.volume_samples)
      << ", lower_left=lo, upper_right=hi)\n"
      << "    vset = openmc.Settings()\n"
@@ -256,7 +256,7 @@ std::string build_openmc_validation_script(const std::string& h5m_filename,
      << "    openmc.calculate_volumes(cwd='.', openmc_exec=openmc_exec, output=False)\n"
      << "    vol_calc.load_results('volume_1.h5')\n"
      << "    for nm, m in mat_objs.items():\n"
-     << "        if nm == 'cad2dagmc_comp' and m.id not in vol_calc.volumes:\n"
+     << "        if nm == 'meshx_comp' and m.id not in vol_calc.volumes:\n"
      << "            continue\n"
      << "        val = vol_calc.volumes[m.id]\n"
      << "        lines.append(f'VOL|{nm}|{float(val.nominal_value):.6g}|{float(val.std_dev):.6g}')\n";
@@ -360,7 +360,7 @@ Status prepare_openmc_test_h5m(const DagmcModel& model,
     if (lm == "graveyard" || ln == "graveyard") {
       temp_dm.groups.push_back(DagmcGroup{
           static_cast<std::uint32_t>(temp_dm.groups.size() + 1),
-          "mat:cad2dagmc_comp_comp", {vi}, {}});
+          "mat:meshx_comp_comp", {vi}, {}});
       break;
     }
   }
@@ -379,14 +379,14 @@ Result<OpenmcVerifyReport> verify_with_openmc(const DagmcModel& model,
     missing.openmc_available = false;
     missing.text_report =
         "OpenMC Python environment not found.\n"
-        "Install OpenMC in a Conda/Python environment and set CAD2DAGMC_OPENMC_PYTHON "
+        "Install OpenMC in a Conda/Python environment and set MESHX_OPENMC_PYTHON "
         "(or pass --openmc-python /path/to/python).";
     return Result<OpenmcVerifyReport>::err(ErrorCode::InternalError, missing.text_report);
   }
 
   const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
   TempDirGuard tmp{std::filesystem::temp_directory_path() /
-                   ("cad2dagmc_openmc_" + std::to_string(::getpid()) + "_" + std::to_string(stamp))};
+                   ("meshx_openmc_" + std::to_string(::getpid()) + "_" + std::to_string(stamp))};
   std::error_code ec;
   std::filesystem::create_directories(tmp.dir, ec);
   if (ec) return Result<OpenmcVerifyReport>::err(ErrorCode::IoError, "Failed to create OpenMC temp dir");
@@ -471,4 +471,4 @@ Result<OpenmcVerifyReport> verify_with_openmc(const DagmcModel& model,
   return Result<OpenmcVerifyReport>::ok(std::move(rep));
 }
 
-}  // namespace cad2dagmc::verify
+}  // namespace meshx::verify

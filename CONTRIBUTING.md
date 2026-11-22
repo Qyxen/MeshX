@@ -1,6 +1,6 @@
-# Contributing to cad2dagmc
+# Contributing to MeshX
 
-Thank you for contributing to `cad2dagmc`.
+Thank you for contributing to `meshx`.
 
 ## Guiding Principles
 1. **Always keep it simple (coding style, not algorithms)**: write plain, readable C++20 and Python. Prefer simple structs and free functions over deep class hierarchies or heavy template tricks.

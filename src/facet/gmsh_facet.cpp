@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/facet/gmsh_facet.hpp"
+#include "meshx/facet/gmsh_facet.hpp"
 
 #include <BRepTools.hxx>
 #include <fcntl.h>
@@ -20,7 +20,7 @@
 #include <sstream>
 #include <thread>
 
-namespace cad2dagmc {
+namespace meshx {
 namespace {
 
 struct TempDirGuard {
@@ -157,7 +157,7 @@ Status run_gmsh_process(const std::string& gmsh_bin,
 }  // namespace
 
 std::string find_gmsh_executable() {
-  if (const char* env_bin = std::getenv("CAD2DAGMC_GMSH_BIN")) {
+  if (const char* env_bin = std::getenv("MESHX_GMSH_BIN")) {
     if (is_executable_file(env_bin)) return env_bin;
   }
   for (const char* candidate : {"/usr/bin/gmsh", "/usr/local/bin/gmsh"}) {
@@ -407,7 +407,7 @@ Result<FacetModel> facet_gmsh_subprocess(const geom::Model& model,
       std::chrono::steady_clock::now().time_since_epoch().count();
   TempDirGuard tmp{
       std::filesystem::temp_directory_path() /
-      ("cad2dagmc_gmsh_" + std::to_string(::getpid()) + "_" +
+      ("meshx_gmsh_" + std::to_string(::getpid()) + "_" +
        std::to_string(stamp))};
   std::error_code ec;
   std::filesystem::create_directories(tmp.dir, ec);
@@ -465,4 +465,4 @@ Result<FacetModel> facet_gmsh_subprocess(const geom::Model& model,
   return build_facet_model_from_gmsh_msh(model, msh_res.value());
 }
 
-}  // namespace cad2dagmc
+}  // namespace meshx

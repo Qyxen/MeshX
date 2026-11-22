@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <string>
 
-namespace cad2dagmc::api::detail {
+namespace meshx::api::detail {
 
 std::string build_cad_extractor_py() {
   return R"PY(
@@ -291,10 +291,10 @@ if not entries and primary_obj is not None:
             pass
     if not entries:
         for fn_name, fname, msg in (
-            ("export_step", "model.step", "C2D_EXPORTED_STEP"),
-            ("export_stp", "model.step", "C2D_EXPORTED_STEP"),
-            ("save", "model.step", "C2D_EXPORTED_STEP"),
-            ("export_brep", "model.brep", "C2D_EXPORTED_BREP"),
+            ("export_step", "model.step", "MESHX_EXPORTED_STEP"),
+            ("export_stp", "model.step", "MESHX_EXPORTED_STEP"),
+            ("save", "model.step", "MESHX_EXPORTED_STEP"),
+            ("export_brep", "model.brep", "MESHX_EXPORTED_BREP"),
         ):
             fn = getattr(primary_obj, fn_name, None)
             if callable(fn):
@@ -372,8 +372,8 @@ else:
         else:
             BRepTools.Write(comp, str(brep_file))
 (out_dir / "manifest.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-print(f"C2D_EXTRACTED|{len(entries)}")
+print(f"MESHX_EXTRACTED|{len(entries)}")
 )PY";
 }
 
-}  // namespace cad2dagmc::api::detail
+}  // namespace meshx::api::detail

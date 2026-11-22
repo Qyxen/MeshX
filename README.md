@@ -1,6 +1,6 @@
-# cad2dagmc
+# MeshX
 
-`cad2dagmc` converts CAD assemblies into **watertight DAGMC `.h5m` models** for Monte Carlo particle transport (OpenMC, MCNP via DAG-MCNP, FLUKA, Geant4, etc.).
+`meshx` converts CAD assemblies into **watertight DAGMC `.h5m` models** for Monte Carlo particle transport (OpenMC, MCNP via DAG-MCNP, FLUKA, Geant4, etc.).
 
 - **Core**: C++20 (OpenCASCADE + HDF5)
 - **Interfaces**: Python API (nanobind), CLI, and Qt6 desktop GUI

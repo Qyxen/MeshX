@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/viewport_scene.hpp"
+#include "meshx/gui/viewport_scene.hpp"
 
 #include <algorithm>
 #include <array>
@@ -8,10 +8,10 @@
 #include <functional>
 #include <limits>
 
-#include "cad2dagmc/core/predicates.hpp"
-#include "cad2dagmc/gui/design_tokens.hpp"
+#include "meshx/core/predicates.hpp"
+#include "meshx/gui/design_tokens.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 namespace {
 
 Rgb palette_color(std::size_t idx) {
@@ -479,4 +479,4 @@ int snap_measure_plane_point(const BBox& bbox,
   return (snap_v ? 1 : 0) | (snap_u ? 2 : 0);
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

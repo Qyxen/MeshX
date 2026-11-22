@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/viewport_widget.hpp"
+#include "meshx/gui/viewport_widget.hpp"
 
 #include <QKeyEvent>
 #include <QMatrix4x4>
@@ -10,10 +10,10 @@
 
 #include <cmath>
 
-#include "cad2dagmc/gui/viewport_hud.hpp"
-#include "cad2dagmc/gui/viewport_overlay.hpp"
+#include "meshx/gui/viewport_hud.hpp"
+#include "meshx/gui/viewport_overlay.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 
 void ViewportWidget::set_selected_volumes(const std::set<std::uint32_t>& vols) {
   if (selected_volumes_ == vols && selected_surface_ == 0) return;
@@ -493,4 +493,4 @@ void ViewportWidget::keyPressEvent(QKeyEvent* event) {
   QOpenGLWidget::keyPressEvent(event);
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

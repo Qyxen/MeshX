@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
-#ifdef CAD2DAGMC_USE_CATCH2
+#ifdef MESHX_USE_CATCH2
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#define C2D_TEST(name) TEST_CASE(name)
-#define C2D_CHECK(expr) CHECK(expr)
-#define C2D_REQUIRE(expr) REQUIRE(expr)
-#define C2D_APPROX(a, b, tol) CHECK(std::abs((a) - (b)) <= (tol))
+#define MESHX_TEST(name) TEST_CASE(name)
+#define MESHX_CHECK(expr) CHECK(expr)
+#define MESHX_REQUIRE(expr) REQUIRE(expr)
+#define MESHX_APPROX(a, b, tol) CHECK(std::abs((a) - (b)) <= (tol))
 #else
 #include <cmath>
 #include <cstdio>
@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace cad2dagmc_test {
+namespace meshx_test {
 
 struct Case {
   std::string name;
@@ -38,44 +38,44 @@ struct Registrar {
   }
 };
 
-}  // namespace cad2dagmc_test
+}  // namespace meshx_test
 
-#define C2D_CONCAT_IMPL(a, b) a##b
-#define C2D_CONCAT(a, b) C2D_CONCAT_IMPL(a, b)
-#define C2D_TEST(name)                                                         \
-  static void C2D_CONCAT(c2d_test_fn_, __LINE__)();                            \
-  static cad2dagmc_test::Registrar C2D_CONCAT(c2d_reg_, __LINE__)(             \
-      name, C2D_CONCAT(c2d_test_fn_, __LINE__));                               \
-  static void C2D_CONCAT(c2d_test_fn_, __LINE__)()
+#define MESHX_CONCAT_IMPL(a, b) a##b
+#define MESHX_CONCAT(a, b) MESHX_CONCAT_IMPL(a, b)
+#define MESHX_TEST(name)                                                         \
+  static void MESHX_CONCAT(meshx_test_fn_, __LINE__)();                            \
+  static meshx_test::Registrar MESHX_CONCAT(meshx_reg_, __LINE__)(             \
+      name, MESHX_CONCAT(meshx_test_fn_, __LINE__));                               \
+  static void MESHX_CONCAT(meshx_test_fn_, __LINE__)()
 
-#define C2D_CHECK(expr)                                                        \
+#define MESHX_CHECK(expr)                                                        \
   do {                                                                         \
     if (!(expr)) {                                                             \
       std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);     \
-      ++cad2dagmc_test::failures();                                            \
+      ++meshx_test::failures();                                            \
     }                                                                          \
   } while (false)
 
-#define C2D_REQUIRE(expr)                                                      \
+#define MESHX_REQUIRE(expr)                                                      \
   do {                                                                         \
     if (!(expr)) {                                                             \
       std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);     \
-      ++cad2dagmc_test::failures();                                            \
+      ++meshx_test::failures();                                            \
       return;                                                                  \
     }                                                                          \
   } while (false)
 
-#define C2D_APPROX(a, b, tol) C2D_CHECK(std::abs((a) - (b)) <= (tol))
+#define MESHX_APPROX(a, b, tol) MESHX_CHECK(std::abs((a) - (b)) <= (tol))
 
 int main() {
-  for (const auto& c : cad2dagmc_test::registry()) {
+  for (const auto& c : meshx_test::registry()) {
     c.fn();
   }
-  if (cad2dagmc_test::failures() > 0) {
-    std::fprintf(stderr, "%d check(s) failed.\n", cad2dagmc_test::failures());
+  if (meshx_test::failures() > 0) {
+    std::fprintf(stderr, "%d check(s) failed.\n", meshx_test::failures());
     return 1;
   }
-  std::printf("All %zu test case(s) passed.\n", cad2dagmc_test::registry().size());
+  std::printf("All %zu test case(s) passed.\n", meshx_test::registry().size());
   return 0;
 }
 #endif

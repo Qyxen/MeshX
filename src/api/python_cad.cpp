@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/api/python_cad.hpp"
+#include "meshx/api/python_cad.hpp"
 
 #include <fcntl.h>
 #include <sys/types.h>
@@ -17,9 +17,9 @@
 #include <thread>
 #include <vector>
 
-#include "cad2dagmc/api/project.hpp"
+#include "meshx/api/project.hpp"
 
-namespace cad2dagmc::api {
+namespace meshx::api {
 namespace detail {
 std::string build_cad_extractor_py();
 }
@@ -115,7 +115,7 @@ Status run_python_args(const std::string& py_bin,
 const char* kProbeCode =
     "import importlib.util, sys\n"
     "h = lambda n: 1 if importlib.util.find_spec(n) is not None else 0\n"
-    "print(f'C2D_PROBE|{sys.version.split()[0]}|{h(\"cadquery\")}|{h(\"paramak\")}|{h(\"build123d\")}')\n";
+    "print(f'MESHX_PROBE|{sys.version.split()[0]}|{h(\"cadquery\")}|{h(\"paramak\")}|{h(\"build123d\")}')\n";
 
 }  // namespace
 
@@ -136,7 +136,7 @@ PythonCadEnv inspect_cad_python_env(std::string_view python_executable,
   std::istringstream iss(out);
   std::string line;
   while (std::getline(iss, line)) {
-    if (line.rfind("C2D_PROBE|", 0) == 0) {
+    if (line.rfind("MESHX_PROBE|", 0) == 0) {
       const auto f = split_pipe(line);
       if (f.size() >= 5) {
         env.version = f[1];
@@ -160,7 +160,7 @@ std::vector<PythonCadEnv> discover_cad_python_envs(std::string_view extra_hint) 
   };
 
   if (!extra_hint.empty()) push_if(std::filesystem::path(std::string(extra_hint)));
-  for (const char* ev : {"CAD2DAGMC_CAD_PYTHON", "CAD2DAGMC_PYTHON"}) {
+  for (const char* ev : {"MESHX_CAD_PYTHON", "MESHX_PYTHON"}) {
     if (const char* v = std::getenv(ev); v && *v) push_if(std::filesystem::path(v));
   }
   for (const char* ev : {"VIRTUAL_ENV", "CONDA_PREFIX"}) {
@@ -263,7 +263,7 @@ Status import_python_cad_script(Project& project,
         ErrorCode::InternalError,
         "No Python environment with CadQuery / Paramak / build123d was found. "
         "Install cadquery/paramak in Conda/venv and configure it in Edit -> Preferences -> Python CAD "
-        "(or set CAD2DAGMC_CAD_PYTHON).");
+        "(or set MESHX_CAD_PYTHON).");
   }
   if (mentions_paramak) {
     const PythonCadEnv env = inspect_cad_python_env(py_bin, script_dir);
@@ -279,7 +279,7 @@ Status import_python_cad_script(Project& project,
 
   const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
   TempDirGuard tmp{fs::temp_directory_path() /
-                   ("cad2dagmc_pycad_" + std::to_string(::getpid()) + "_" + std::to_string(stamp))};
+                   ("meshx_pycad_" + std::to_string(::getpid()) + "_" + std::to_string(stamp))};
   std::error_code ec;
   fs::create_directories(tmp.dir, ec);
   if (ec) return Status::err(ErrorCode::IoError, "Failed to create Python CAD temp dir");
@@ -356,4 +356,4 @@ Status import_python_cad_script(Project& project,
   return Status::ok();
 }
 
-}  // namespace cad2dagmc::api
+}  // namespace meshx::api

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/facet/facet_import.hpp"
-#include "cad2dagmc/facet/gmsh_facet.hpp"
+#include "meshx/facet/facet_import.hpp"
+#include "meshx/facet/gmsh_facet.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,7 +16,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace cad2dagmc {
+namespace meshx {
 namespace {
 
 struct QuantKey {
@@ -468,4 +468,4 @@ Result<FacetModel> import_faceted_file(std::string_view filepath,
   return Result<FacetModel>::ok(std::move(model));
 }
 
-}  // namespace cad2dagmc
+}  // namespace meshx

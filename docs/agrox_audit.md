@@ -46,8 +46,8 @@ ctest --test-dir /home/hridoy/Drive/AGroX/build -R "geom|phase11|phase15|phase16
 
 ### C. `imprint_occt.cpp` (497 lines) — History Gap
 - Uses `BOPAlgo_Builder` with `SetFuzzyValue`, `SetRunParallel`, and `SetNonDestructive` (good).
-- **Gap**: restores volume names only by index (`orig_names[i] -> new_vols[i]`), which breaks if a solid splits or reorders during fuse. `cad2dagmc` must use `BRepTools_History` (Step 2.1 / 4.2).
-- Also tightly coupled to AGroX's dual `GeometryDatabase`; writing `cad2dagmc_geom` directly on `TopoDS_Shape` will be much simpler and shorter.
+- **Gap**: restores volume names only by index (`orig_names[i] -> new_vols[i]`), which breaks if a solid splits or reorders during fuse. `meshx` must use `BRepTools_History` (Step 2.1 / 4.2).
+- Also tightly coupled to AGroX's dual `GeometryDatabase`; writing `meshx_geom` directly on `TopoDS_Shape` will be much simpler and shorter.
 
 ## 4. Conclusion
-AGroX's code compiles and passes its own tests, and its `dagmc_watertight.cpp`, `cad_step_occt.cpp`, and `render/` modules are valuable references. However, `dagmc_h5m_write.cpp` has concrete MOAB/DAGMC schema issues that **confirm Phase 1 (De-risk Spike against real MOAB/DAGMC/OpenMC)** is essential before building the rest of `cad2dagmc`.
+AGroX's code compiles and passes its own tests, and its `dagmc_watertight.cpp`, `cad_step_occt.cpp`, and `render/` modules are valuable references. However, `dagmc_h5m_write.cpp` has concrete MOAB/DAGMC schema issues that **confirm Phase 1 (De-risk Spike against real MOAB/DAGMC/OpenMC)** is essential before building the rest of `meshx`.

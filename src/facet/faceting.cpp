@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/facet/faceting.hpp"
+#include "meshx/facet/faceting.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,11 +7,11 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#include "cad2dagmc/core/predicates.hpp"
-#include "cad2dagmc/facet/gmsh_facet.hpp"
-#include "cad2dagmc/facet/shared_edge_facet.hpp"
+#include "meshx/core/predicates.hpp"
+#include "meshx/facet/gmsh_facet.hpp"
+#include "meshx/facet/shared_edge_facet.hpp"
 
-namespace cad2dagmc {
+namespace meshx {
 namespace {
 
 constexpr double kRadToDeg = 180.0 / 3.14159265358979323846;
@@ -493,4 +493,4 @@ Result<FacetingResult> facet_geom_model(const geom::Model& model,
   return Result<FacetingResult>::ok(std::move(out));
 }
 
-}  // namespace cad2dagmc
+}  // namespace meshx

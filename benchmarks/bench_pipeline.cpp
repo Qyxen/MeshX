@@ -10,14 +10,14 @@
 #include <cstdio>
 #include <filesystem>
 
-#include "cad2dagmc/dagmc/dagmc_model.hpp"
-#include "cad2dagmc/dagmc/h5m_writer.hpp"
-#include "cad2dagmc/facet/faceting.hpp"
-#include "cad2dagmc/geom/imprint.hpp"
-#include "cad2dagmc/geom/model.hpp"
-#include "cad2dagmc/verify/verify.hpp"
+#include "meshx/dagmc/dagmc_model.hpp"
+#include "meshx/dagmc/h5m_writer.hpp"
+#include "meshx/facet/faceting.hpp"
+#include "meshx/geom/imprint.hpp"
+#include "meshx/geom/model.hpp"
+#include "meshx/verify/verify.hpp"
 
-using namespace cad2dagmc;
+using namespace meshx;
 
 int main() {
   using Clock = std::chrono::steady_clock;
@@ -64,12 +64,12 @@ int main() {
   auto vrep = verify::verify_dagmc_model(dm, {500, 200, 42, true, {}, {}});
   const auto t3 = Clock::now();
 
-  const auto out_h5m = std::filesystem::temp_directory_path() / "cad2dagmc_bench.h5m";
+  const auto out_h5m = std::filesystem::temp_directory_path() / "meshx_bench.h5m";
   (void)write_h5m(dm, out_h5m.string());
   const auto t4 = Clock::now();
   std::filesystem::remove(out_h5m);
 
-  std::printf("cad2dagmc 5x5 Pin-Lattice Benchmark (%zu volumes, %zu surfaces, %zu tris):\n",
+  std::printf("MeshX 5x5 Pin-Lattice Benchmark (%zu volumes, %zu surfaces, %zu tris):\n",
               vrep.total_volumes, vrep.total_surfaces, vrep.total_triangles);
   std::printf("  Imprint: %.1f ms | Facet: %.1f ms | Verify: %.1f ms | H5M Write: %.1f ms | Total: %.1f ms\n",
               ms(t1 - t0), ms(t2 - t1), ms(t3 - t2), ms(t4 - t3), ms(t4 - t0));

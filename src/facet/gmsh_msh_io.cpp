@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/facet/gmsh_facet.hpp"
+#include "meshx/facet/gmsh_facet.hpp"
 
 #include <sys/wait.h>
 #include <unistd.h>
@@ -15,7 +15,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace cad2dagmc {
+namespace meshx {
 namespace {
 
 constexpr std::uint32_t kInvalidNode = std::numeric_limits<std::uint32_t>::max();
@@ -112,7 +112,7 @@ Result<std::filesystem::path> convert_msh_via_gmsh_to_ascii_v4(const std::filesy
   const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
   const std::filesystem::path dst =
       std::filesystem::temp_directory_path() /
-      ("cad2dagmc_conv_" + std::to_string(::getpid()) + "_" + std::to_string(stamp) + ".msh");
+      ("meshx_conv_" + std::to_string(::getpid()) + "_" + std::to_string(stamp) + ".msh");
   const pid_t pid = ::fork();
   if (pid < 0) return Result<std::filesystem::path>::err(ErrorCode::IoError, "Fork failed for gmsh .msh conversion");
   if (pid == 0) {
@@ -486,4 +486,4 @@ Result<GmshMshData> parse_gmsh_msh4(std::string_view msh_path) {
   return Result<GmshMshData>::ok(std::move(data));
 }
 
-}  // namespace cad2dagmc
+}  // namespace meshx

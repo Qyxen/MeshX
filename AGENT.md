@@ -1,4 +1,4 @@
-# AGENT.md — cad2dagmc Engineering Rules
+# AGENT.md — MeshX Engineering Rules
 
 ## 1. Core Philosophy: Always Keep It Simple
 "Simple" means **simple coding style, never simple/dumbed-down algorithms**.
@@ -12,23 +12,23 @@
 - **Line limit**: every `.hpp` and `.cpp` file must be `<= 500` lines.
 - **SPDX header**: every source file starts with `SPDX-License-Identifier: BSD-3-Clause`.
 - **Flat structure**: avoid deep nested folders; keep one clear responsibility per file.
-- **Error handling**: use `cad2dagmc::Result<T>` across module boundaries instead of throwing exceptions.
+- **Error handling**: use `meshx::Result<T>` across module boundaries instead of throwing exceptions.
 - **No mutable globals**: pass state, tolerances, and sinks explicitly.
 - **Check before committing**: run `python3 tools/check_repo_hygiene.py`.
 
 ## 3. Architecture & Layering (Enforced One-Way DAG)
 Dependencies only flow downward:
 ```text
-cad2dagmc_core
-  -> cad2dagmc_geom
-       -> cad2dagmc_facet
-            -> cad2dagmc_dagmc
-                 -> cad2dagmc_verify
-                      -> cad2dagmc_api
-                           -> cad2dagmc_py | cad2dagmc_cli | cad2dagmc_gui
+meshx_core
+  -> meshx_geom
+       -> meshx_facet
+            -> meshx_dagmc
+                 -> meshx_verify
+                      -> meshx_api
+                           -> meshx_py | meshx_cli | meshx_gui
 ```
-- `cad2dagmc_render` may depend on `cad2dagmc_core`, `cad2dagmc_geom`, and `cad2dagmc_facet` only.
-- **OCCT handles never cross `cad2dagmc_api`** (`cad2dagmc::Project` is the only facade used by Python, CLI, and GUI).
+- `meshx_render` may depend on `meshx_core`, `meshx_geom`, and `meshx_facet` only.
+- **OCCT handles never cross `meshx_api`** (`meshx::Project` is the only facade used by Python, CLI, and GUI).
 
 ## 4. Domain Rules
 - **Watertight by construction first**: shared-edge tessellation is the primary path; geometric weld/seal is the fallback and faceted-input path.
