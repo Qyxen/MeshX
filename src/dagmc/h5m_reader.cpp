@@ -407,7 +407,11 @@ Result<DagmcModel> read_h5m(std::string_view filepath) {
         if (auto vit = handle_to_vidx.find(member); vit != handle_to_vidx.end()) {
           grp.vol_indices.push_back(vit->second);
           if (gname.rfind("mat:", 0) == 0 && gname.size() > 4) {
-            model.mesh.volumes[vit->second].material = gname.substr(4);
+            const bool is_comp_tag =
+                (gname.size() > 9 && gname.compare(gname.size() - 5, 5, "_comp") == 0);
+            if (!is_comp_tag || model.mesh.volumes[vit->second].material.empty()) {
+              model.mesh.volumes[vit->second].material = gname.substr(4);
+            }
           }
         } else if (auto sit = handle_to_sidx.find(member); sit != handle_to_sidx.end()) {
           grp.surf_indices.push_back(sit->second);

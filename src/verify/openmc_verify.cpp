@@ -203,7 +203,7 @@ std::string build_openmc_validation_script(const std::string& h5m_filename,
                                            const OpenmcVerifyOptions& opts) {
   std::ostringstream py;
   py << std::setprecision(10);
-  py << "import contextlib, io, os, re, shutil, sys\n"
+  py << "import os, re, shutil, subprocess, sys\n"
      << "from pathlib import Path\n"
      << "import numpy as np\n"
      << "import openmc\n\n"
@@ -225,9 +225,14 @@ std::string build_openmc_validation_script(const std::string& h5m_filename,
      << "    for nm in mat_names:\n"
      << "        xs = openmc.XSdata(nm, groups)\n"
      << "        xs.order = 0\n"
-     << "        xs.set_total([0.05])\n"
-     << "        xs.set_absorption([0.01])\n"
-     << "        xs.set_scatter_matrix(np.array([[[0.04]]]))\n"
+     << "        if nm == 'cad2dagmc_comp':\n"
+     << "            xs.set_total([1e-6])\n"
+     << "            xs.set_absorption([0.0])\n"
+     << "            xs.set_scatter_matrix(np.array([[[1e-6]]]))\n"
+     << "        else:\n"
+     << "            xs.set_total([0.05])\n"
+     << "            xs.set_absorption([0.01])\n"
+     << "            xs.set_scatter_matrix(np.array([[[0.04]]]))\n"
      << "        mgxs.add_xsdata(xs)\n"
      << "        m = openmc.Material(name=nm)\n"
      << "        m.add_macroscopic(nm)\n"
@@ -240,7 +245,8 @@ std::string build_openmc_validation_script(const std::string& h5m_filename,
      << "    geom = openmc.Geometry(dag_univ.bounded_universe())\n"
      << "    lo = (" << inner_lo.x << ", " << inner_lo.y << ", " << inner_lo.z << ")\n"
      << "    hi = (" << inner_hi.x << ", " << inner_hi.y << ", " << inner_hi.z << ")\n"
-     << "    vol_calc = openmc.VolumeCalculation(mats_list, samples=" << std::max<std::size_t>(1000, opts.volume_samples)
+     << "    vol_mats = [m for nm, m in mat_objs.items() if nm != 'cad2dagmc_comp'] or mats_list\n"
+     << "    vol_calc = openmc.VolumeCalculation(vol_mats, samples=" << std::max<std::size_t>(1000, opts.volume_samples)
      << ", lower_left=lo, upper_right=hi)\n"
      << "    vset = openmc.Settings()\n"
      << "    vset.energy_mode = 'multi-group'\n"
@@ -250,6 +256,8 @@ std::string build_openmc_validation_script(const std::string& h5m_filename,
      << "    openmc.calculate_volumes(cwd='.', openmc_exec=openmc_exec, output=False)\n"
      << "    vol_calc.load_results('volume_1.h5')\n"
      << "    for nm, m in mat_objs.items():\n"
+     << "        if nm == 'cad2dagmc_comp' and m.id not in vol_calc.volumes:\n"
+     << "            continue\n"
      << "        val = vol_calc.volumes[m.id]\n"
      << "        lines.append(f'VOL|{nm}|{float(val.nominal_value):.6g}|{float(val.std_dev):.6g}')\n";
 
@@ -270,26 +278,21 @@ std::string build_openmc_validation_script(const std::string& h5m_filename,
        << "        energy=openmc.stats.Discrete([1.0e6], [1.0]),\n"
        << "    )\n"
        << "    tset.export_to_xml('.')\n"
-       << "    buf = io.StringIO()\n"
-       << "    trans_err = ''\n"
-       << "    try:\n"
-       << "        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):\n"
-       << "            openmc.run(cwd='.', openmc_exec=openmc_exec, output=True)\n"
-       << "    except Exception as exc:\n"
-       << "        trans_err = str(exc)\n"
-       << "    tlog = buf.getvalue() + ('\\n' + trans_err if trans_err else '')\n"
+       << "    proc = subprocess.run([openmc_exec], capture_output=True, text=True)\n"
+       << "    tlog = (proc.stdout or '') + '\\n' + (proc.stderr or '')\n"
        << "    lost_pts = []\n"
        << "    for ln in tlog.splitlines():\n"
        << "        if 'lost' in ln.lower():\n"
        << "            m = re.search(r'\\(([+-]?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?),\\s*([+-]?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?),\\s*([+-]?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\)', ln)\n"
        << "            if m:\n"
        << "                lost_pts.append((float(m.group(1)), float(m.group(2)), float(m.group(3)), ln.strip().replace('|', ';')))\n"
-       << "    mlost = re.search(r'Maximum number of lost particles has been reached|(\\d+)\\s+lost particles?', tlog, re.I)\n"
+       << "    mlost = re.search(r'(\\d+)\\s+lost particles?', tlog, re.I)\n"
        << "    lost_cnt = len(lost_pts)\n"
-       << "    if mlost and mlost.group(1):\n"
+       << "    if mlost:\n"
        << "        lost_cnt = max(lost_cnt, int(mlost.group(1)))\n"
-       << "    if trans_err and lost_cnt == 0:\n"
-       << "        lines.append('ERR|' + trans_err.replace('\\n', ' ').replace('|', ';'))\n"
+       << "    if proc.returncode != 0 and lost_cnt == 0:\n"
+       << "        tail = ' | '.join([l.strip() for l in tlog.splitlines() if l.strip()][-6:])\n"
+       << "        lines.append('ERR|' + f'rc={proc.returncode}: {tail}'.replace('|', ';'))\n"
        << "    lines.append(f'TRANS|" << total_sim << "|{lost_cnt}')\n"
        << "    for x, y, z, msg in lost_pts[:50]:\n"
        << "        lines.append(f'LOST|{x}|{y}|{z}|{msg}')\n";
@@ -348,6 +351,19 @@ Status prepare_openmc_test_h5m(const DagmcModel& model,
     if (gst.is_err()) return gst;
   }
   DagmcModel temp_dm = make_dagmc_model(std::move(mesh), model.provenance);
+  // Assign a non-void dummy material to DAGMC's implicit complement via the
+  // graveyard volume ("mat:<name>_comp") so OpenMC 0.15 multi-group transport
+  // does not crash when particles traverse plasma/void cavities.
+  for (std::uint32_t vi = 0; vi < temp_dm.mesh.volumes.size(); ++vi) {
+    const std::string lm = lower_ascii(temp_dm.mesh.volumes[vi].material);
+    const std::string ln = lower_ascii(temp_dm.mesh.volumes[vi].name);
+    if (lm == "graveyard" || ln == "graveyard") {
+      temp_dm.groups.push_back(DagmcGroup{
+          static_cast<std::uint32_t>(temp_dm.groups.size() + 1),
+          "mat:cad2dagmc_comp_comp", {vi}, {}});
+      break;
+    }
+  }
   return write_h5m(temp_dm, out_h5m_path);
 }
 

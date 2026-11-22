@@ -150,6 +150,11 @@ C2D_TEST("OpenMC validator: dummy-material H5M prep, script generation, and subp
   C2D_CHECK(reloaded.value().mesh.volumes[0].material == "cad2dagmc_dummy");
   C2D_CHECK(reloaded.value().mesh.volumes[1].material == "cad2dagmc_dummy");
   C2D_CHECK(reloaded.value().mesh.volumes[2].material == "Graveyard");
+  bool has_comp_grp = false;
+  for (const auto& g : reloaded.value().groups) {
+    if (g.name == "mat:cad2dagmc_comp_comp") has_comp_grp = true;
+  }
+  C2D_CHECK(has_comp_grp);
 
   const std::string py = build_openmc_validation_script("test_model.h5m", "result.txt", lo, hi, opts);
   C2D_CHECK(py.find("openmc.DAGMCUniverse") != std::string::npos);
