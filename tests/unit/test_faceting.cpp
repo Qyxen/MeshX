@@ -29,7 +29,8 @@ MESHX_TEST("Phase 6.1 & 6.6: Sphere volume converges from Coarse to Fine preset"
 
   auto r_coarse = facet_geom_model(m, coarse);
   auto r_fine = facet_geom_model(m, fine);
-  MESHX_REQUIRE(r_coarse.is_ok() && r_fine.is_ok());
+  MESHX_REQUIRE(r_coarse.is_ok());
+  MESHX_REQUIRE(r_fine.is_ok());
 
   MESHX_CHECK(count_volume_open_edges(r_coarse.value().model, 0) == 0);
   MESHX_CHECK(count_volume_open_edges(r_fine.value().model, 0) == 0);

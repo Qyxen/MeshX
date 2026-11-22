@@ -63,7 +63,8 @@ MESHX_TEST("Phase 9.1 & 9.2: End-to-end Project facade and Recipe pipeline") {
   // Verify exported .h5m standalone
   auto hv = verify_h5m_file(h5m_path.string(), 500);
   MESHX_REQUIRE(hv.is_ok());
-  MESHX_CHECK(hv.value().passed && hv.value().watertight);
+  MESHX_CHECK(hv.value().passed);
+  MESHX_CHECK(hv.value().watertight);
 
   // 2. Declarative Recipe file -> run_recipe
   {
@@ -195,7 +196,8 @@ MESHX_TEST("Python CAD script import (Paramak/CadQuery bridge, units, materials,
   MESHX_REQUIRE(p.facet(0.02, 15.0).is_ok());
   auto v = p.verify(400, 100, true);
   MESHX_REQUIRE(v.is_ok());
-  MESHX_CHECK(v.value().passed && v.value().watertight);
+  MESHX_CHECK(v.value().passed);
+  MESHX_CHECK(v.value().watertight);
 
   fs::remove_all(work);
 }

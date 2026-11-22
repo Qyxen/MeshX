@@ -66,7 +66,8 @@ MESHX_TEST("Phase 12.1: Concentric cylinders (shared curved seam interface)") {
 
   auto rep = run_full_pipeline(gm, geom::OverlapPolicy::Priority,
                                make_faceting_spec(FacetPreset::Medium, gm.bbox().diagonal()));
-  MESHX_CHECK(rep.passed && rep.watertight);
+  MESHX_CHECK(rep.passed);
+  MESHX_CHECK(rep.watertight);
   MESHX_CHECK(rep.total_volumes == 2);
   MESHX_APPROX(rep.volumes[0].signed_volume + rep.volumes[1].signed_volume,
              kPi * 16.0 * 10.0, 2.0);
@@ -80,7 +81,8 @@ MESHX_TEST("Phase 12.2: Torus analytic volume convergence") {
   const double exact_vol = 2.0 * kPi * kPi * 5.0 * 1.5 * 1.5;
   auto rep = run_full_pipeline(gm, geom::OverlapPolicy::Error,
                                make_faceting_spec(FacetPreset::Fine, gm.bbox().diagonal()));
-  MESHX_CHECK(rep.passed && rep.watertight);
+  MESHX_CHECK(rep.passed);
+  MESHX_CHECK(rep.watertight);
   MESHX_APPROX(rep.volumes[0].signed_volume, exact_vol, exact_vol * 0.01);
 }
 
@@ -121,7 +123,8 @@ MESHX_TEST("Phase 12.7: 3x3 fission-pin lattice cell with reflecting plane BCs")
   MESHX_REQUIRE(fres.is_ok());
   DagmcModel dm = make_dagmc_model(std::move(fres.value().model));
   auto rep = verify::verify_dagmc_model(dm, {300, 200, 42, true, {}, {}});
-  MESHX_CHECK(rep.passed && rep.watertight);
+  MESHX_CHECK(rep.passed);
+  MESHX_CHECK(rep.watertight);
   MESHX_CHECK(rep.total_volumes == 10);
 }
 
@@ -145,7 +148,8 @@ MESHX_TEST("Phase 12.7: Multi-layer fusion blanket model with graveyard") {
   auto rep = run_full_pipeline(gm, geom::OverlapPolicy::Priority,
                                make_faceting_spec(FacetPreset::Medium, gm.bbox().diagonal()),
                                /*add_gy=*/true);
-  MESHX_CHECK(rep.passed && rep.watertight);
+  MESHX_CHECK(rep.passed);
+  MESHX_CHECK(rep.watertight);
   MESHX_CHECK(rep.total_volumes == 5);  // 4 layers + graveyard
 }
 
@@ -156,6 +160,7 @@ MESHX_TEST("Phase 12.5: Extreme scale robustness (1e-4 and 1e4 models)") {
     gm.volumes_mut()[0].material = "steel";
     auto rep = run_full_pipeline(gm, geom::OverlapPolicy::Error,
                                  make_faceting_spec(FacetPreset::Medium, gm.bbox().diagonal()));
-    MESHX_CHECK(rep.passed && rep.watertight);
+    MESHX_CHECK(rep.passed);
+  MESHX_CHECK(rep.watertight);
   }
 }

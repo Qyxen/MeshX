@@ -60,8 +60,10 @@ MESHX_TEST("Phase 2.2: Units scaling mm -> cm") {
 MESHX_TEST("Phase 2.3: ToleranceContext scales cleanly across 1e-6..1e6") {
   const ToleranceContext tiny = auto_tolerances(1e-6);
   const ToleranceContext huge = auto_tolerances(1e6);
-  MESHX_CHECK(tiny.fuzzy > 0.0 && tiny.fuzzy < huge.fuzzy);
-  MESHX_CHECK(tiny.deflection > 0.0 && tiny.deflection < huge.deflection);
+  MESHX_CHECK(tiny.fuzzy > 0.0);
+  MESHX_CHECK(tiny.fuzzy < huge.fuzzy);
+  MESHX_CHECK(tiny.deflection > 0.0);
+  MESHX_CHECK(tiny.deflection < huge.deflection);
 }
 
 MESHX_TEST("Phase 2.1: Persistent IDs and materials survive BOPAlgo_Builder fuse") {
@@ -96,9 +98,12 @@ MESHX_TEST("Phase 2.1: Persistent IDs and materials survive BOPAlgo_Builder fuse
 
   const VolumeInfo* v0 = model.find_volume(id0);
   const VolumeInfo* v1 = model.find_volume(id1);
-  MESHX_REQUIRE(v0 != nullptr && v1 != nullptr);
-  MESHX_CHECK(v0->name == "shield_box" && v0->material == "steel");
-  MESHX_CHECK(v1->name == "fuel_box" && v1->material == "UO2");
+  MESHX_REQUIRE(v0 != nullptr);
+  MESHX_REQUIRE(v1 != nullptr);
+  MESHX_CHECK(v0->name == "shield_box");
+  MESHX_CHECK(v0->material == "steel");
+  MESHX_CHECK(v1->name == "fuel_box");
+  MESHX_CHECK(v1->material == "UO2");
   MESHX_APPROX(v0->volume, 936.0, 1e-6);
   MESHX_APPROX(v1->volume, 64.0, 1e-6);
 }
@@ -128,11 +133,14 @@ MESHX_TEST("Phase 2.4: Adjacency, point classification, distance, and selection"
   MESHX_CHECK(classify_point(model, {3.5, 1.0, 1.0}).empty());
 
   auto glob_hits = select_volumes_by_glob(model, "breeder*");
-  MESHX_REQUIRE(glob_hits.size() == 1 && glob_hits[0] == v0);
+  MESHX_REQUIRE(glob_hits.size() == 1);
+  MESHX_CHECK(glob_hits[0] == v0);
   auto re_hits = select_volumes_by_regex(model, ".*right$");
-  MESHX_REQUIRE(re_hits.size() == 1 && re_hits[0] == v1);
+  MESHX_REQUIRE(re_hits.size() == 1);
+  MESHX_CHECK(re_hits[0] == v1);
   auto color_hits = select_volumes_by_color(model, {0.2f, 0.2f, 0.8f});
-  MESHX_REQUIRE(color_hits.size() == 1 && color_hits[0] == v1);
+  MESHX_REQUIRE(color_hits.size() == 1);
+  MESHX_CHECK(color_hits[0] == v1);
 }
 
 MESHX_TEST("Phase 2.5 & 2.6: Project persistence round-trip and progress bridge") {

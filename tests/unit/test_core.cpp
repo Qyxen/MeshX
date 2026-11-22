@@ -149,8 +149,10 @@ MESHX_TEST("BVH box query, ray query, and overlapping pairs") {
 
   auto pairs = bvh.overlapping_pairs(boxes);
   MESHX_REQUIRE(pairs.size() == 2);
-  MESHX_CHECK(pairs[0].first == 2 && pairs[0].second == 16);
-  MESHX_CHECK(pairs[1].first == 3 && pairs[1].second == 16);
+  MESHX_CHECK(pairs[0].first == 2);
+  MESHX_CHECK(pairs[0].second == 16);
+  MESHX_CHECK(pairs[1].first == 3);
+  MESHX_CHECK(pairs[1].second == 16);
 
   // Degenerate case: empty BVH.
   Bvh empty_bvh;

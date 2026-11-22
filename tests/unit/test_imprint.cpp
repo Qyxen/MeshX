@@ -50,7 +50,8 @@ MESHX_TEST("Phase 4.1 & 4.2: Two touching cubes merge 1 shared face and keep IDs
   MESHX_CHECK(rep.overlaps.empty());
   MESHX_CHECK(rep.near_miss_gaps.empty());
 
-  MESHX_REQUIRE(m.find_volume(id_a) != nullptr && m.find_volume(id_b) != nullptr);
+  MESHX_REQUIRE(m.find_volume(id_a) != nullptr);
+  MESHX_REQUIRE(m.find_volume(id_b) != nullptr);
   MESHX_CHECK(m.find_volume(id_a)->material == "steel");
   MESHX_CHECK(m.find_volume(id_b)->material == "water");
 }
