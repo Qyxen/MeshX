@@ -56,10 +56,10 @@ const Tokens& light_tokens() {
       QColor(22, 163, 74),
       QColor(37, 99, 235),
       QColor(100, 116, 139),
-      Rgb{0.855f, 0.922f, 0.988f},  // viewport_bottom (luminous ice-sky horizon)
-      Rgb{0.345f, 0.576f, 0.878f},  // viewport_top (rich CAD cerulean sky gradient)
-      Rgb{0.70f, 0.80f, 0.91f},
-      Rgb{0.44f, 0.58f, 0.76f},
+      Rgb{0.5882f, 0.5882f, 0.6667f},  // viewport_bottom (#9696aa classic CAD horizon)
+      Rgb{0.2039f, 0.2039f, 0.4000f},  // viewport_top (#343466 classic CAD top)
+      Rgb{0.48f, 0.50f, 0.60f},
+      Rgb{0.34f, 0.36f, 0.48f},
       Rgb{0.18f, 0.22f, 0.28f},
   };
   return kLight;
