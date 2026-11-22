@@ -286,7 +286,7 @@ void MainWindow::setup_docks() {
   step_cards_[4] = new CollapsibleCard("5.", "Faceting && Mesh Size", false, panel);
   facet_preset_seg_ = new SegmentedControl({"Medium", "Coarse", "Fine", "Custom"}, step_cards_[4]);
   step_cards_[4]->body_layout()->addWidget(facet_preset_seg_);
-  auto* fac_form = new QFormLayout();
+  fac_form_ = new QFormLayout();
   auto mark_fac_dirty = [this] { on_settings_changed(pipeline_state_, StepId::Facet); refresh_pipeline_cards(); mark_dirty(); };
   mesher_combo_ = new QComboBox(step_cards_[4]);
   mesher_combo_->addItem("OCCT TKMesh (Fast)", "occt");
@@ -300,7 +300,7 @@ void MainWindow::setup_docks() {
     sync_widgets_from_settings();
     mark_fac_dirty();
   });
-  fac_form->addRow("Mesher:", mesher_combo_);
+  fac_form_->addRow("Mesher:", mesher_combo_);
   gmsh_algo2d_combo_ = new QComboBox(step_cards_[4]);
   for (const auto& [lbl, id] : std::initializer_list<std::pair<const char*, int>>{
            {"Delaunay (5)", 5}, {"Frontal-Delaunay (6)", 6}, {"MeshAdapt (1)", 1}, {"Automatic (2)", 2}, {"BAMG (7)", 7}}) {
@@ -311,7 +311,7 @@ void MainWindow::setup_docks() {
   connect(gmsh_algo2d_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, mark_fac_dirty](int) {
     settings_.gmsh_algo_2d = gmsh_algo2d_combo_->currentData().toInt(); mark_fac_dirty();
   });
-  fac_form->addRow("Gmsh 2D Algo:", gmsh_algo2d_combo_);
+  fac_form_->addRow("Gmsh 2D Algo:", gmsh_algo2d_combo_);
   gmsh_algo3d_combo_ = new QComboBox(step_cards_[4]);
   for (const auto& [lbl, id] : std::initializer_list<std::pair<const char*, int>>{
            {"HXT (10)", 10}, {"Delaunay (1)", 1}, {"Frontal (4)", 4}, {"MMG3D (7)", 7}, {"R-tree (9)", 9}}) {
@@ -322,7 +322,7 @@ void MainWindow::setup_docks() {
   connect(gmsh_algo3d_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, mark_fac_dirty](int) {
     settings_.gmsh_algo_3d = gmsh_algo3d_combo_->currentData().toInt(); mark_fac_dirty();
   });
-  fac_form->addRow("Gmsh 3D Algo:", gmsh_algo3d_combo_);
+  fac_form_->addRow("Gmsh 3D Algo:", gmsh_algo3d_combo_);
   volume_tets_cb_ = new QCheckBox("Generate 3D Volume Mesh (Tet)", step_cards_[4]);
   volume_tets_cb_->setToolTip(
       "Run Gmsh Mesh 3 to produce conformal 3D tetrahedra sharing exact surface nodes with DAGMC .h5m.");
@@ -347,11 +347,13 @@ void MainWindow::setup_docks() {
   connect(facet_preset_seg_, &SegmentedControl::current_index_changed, this, [this](int idx) {
     if (idx <= 2) { const auto p = facet_preset_values(idx); deflection_->setValue(p.deflection); angular_deg_->setValue(p.angular_deg); }
   });
-  fac_form->addRow("Deflection:", deflection_);
-  fac_form->addRow("Angular (deg):", angular_deg_);
-  fac_form->addRow("Min size:", min_mesh_size_);
-  fac_form->addRow("Max size:", max_mesh_size_);
-  step_cards_[4]->body_layout()->addLayout(fac_form);
+  fac_form_->addRow("Deflection:", deflection_);
+  fac_form_->addRow("Angular (deg):", angular_deg_);
+  fac_form_->addRow("Min size:", min_mesh_size_);
+  fac_form_->addRow("Max size:", max_mesh_size_);
+  fac_form_->setRowVisible(gmsh_algo2d_combo_, settings_.mesher == "gmsh");
+  fac_form_->setRowVisible(gmsh_algo3d_combo_, settings_.mesher == "gmsh");
+  step_cards_[4]->body_layout()->addLayout(fac_form_);
 
   local_override_lbl_ = new QLabel("0 active override(s) — edit in Inspector", step_cards_[4]);
   local_override_lbl_->setProperty("role", "muted");

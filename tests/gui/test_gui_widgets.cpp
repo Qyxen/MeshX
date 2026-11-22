@@ -351,12 +351,13 @@ void test_main_window_smoke() {
 
   win.execute_command("meshsize 0.125 2.5", false);
   GUI_REQUIRE(std::abs(win.pipeline_settings().min_size - 0.125) < 1e-9 && std::abs(win.pipeline_settings().max_size - 2.5) < 1e-9);
-  win.execute_command("mesher gmsh", false); win.execute_command("volumemesh on", false);
-  win.execute_command("gmshalgo 6 4", false);
-  GUI_REQUIRE(win.pipeline_settings().volume_tets && win.pipeline_settings().mesher == "gmsh");
-  GUI_REQUIRE(win.pipeline_settings().gmsh_algo_2d == 6 && win.pipeline_settings().gmsh_algo_3d == 4);
+  win.execute_command("mesher gmsh", false); win.execute_command("volumemesh on", false); win.execute_command("gmshalgo 6 4", false);
+  QComboBox* algo2d_cb = nullptr;
+  for (auto* cb : win.findChildren<QComboBox*>()) if (cb->toolTip().contains("Mesh.Algorithm)")) algo2d_cb = cb;
+  GUI_REQUIRE(algo2d_cb != nullptr && !algo2d_cb->isHidden());
+  GUI_REQUIRE(win.pipeline_settings().volume_tets && win.pipeline_settings().mesher == "gmsh" && win.pipeline_settings().gmsh_algo_2d == 6 && win.pipeline_settings().gmsh_algo_3d == 4);
   win.execute_command("volumemesh off", false); win.execute_command("mesher occt", false);
-  GUI_REQUIRE(!win.pipeline_settings().volume_tets && win.pipeline_settings().mesher == "occt");
+  GUI_REQUIRE(algo2d_cb->isHidden() && !win.pipeline_settings().volume_tets && win.pipeline_settings().mesher == "occt");
 
   // Verify dynamic clipping & floating section scrubber visibility
   auto* hud = win.viewport()->findChild<ViewportHud*>();

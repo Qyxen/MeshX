@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
+#include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
@@ -219,6 +220,7 @@ class MainWindow : public QMainWindow {
   QDoubleSpinBox* angular_deg_ = nullptr;
   QDoubleSpinBox* min_mesh_size_ = nullptr;
   QDoubleSpinBox* max_mesh_size_ = nullptr;
+  QFormLayout* fac_form_ = nullptr;
   QComboBox* mesher_combo_ = nullptr;
   QComboBox* gmsh_algo2d_combo_ = nullptr;
   QComboBox* gmsh_algo3d_combo_ = nullptr;

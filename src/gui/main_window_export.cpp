@@ -412,8 +412,13 @@ void MainWindow::sync_widgets_from_settings() {
     const int idx = cb->findData(val);
     if (idx >= 0) { cb->blockSignals(true); cb->setCurrentIndex(idx); cb->blockSignals(false); }
   };
-  sync_algo(gmsh_algo2d_combo_, settings_.gmsh_algo_2d, settings_.mesher == "gmsh");
-  sync_algo(gmsh_algo3d_combo_, settings_.gmsh_algo_3d, settings_.mesher == "gmsh" && settings_.volume_tets);
+  const bool is_gmsh = (settings_.mesher == "gmsh");
+  sync_algo(gmsh_algo2d_combo_, settings_.gmsh_algo_2d, is_gmsh);
+  sync_algo(gmsh_algo3d_combo_, settings_.gmsh_algo_3d, is_gmsh && settings_.volume_tets);
+  if (fac_form_) {
+    fac_form_->setRowVisible(gmsh_algo2d_combo_, is_gmsh);
+    fac_form_->setRowVisible(gmsh_algo3d_combo_, is_gmsh);
+  }
   if (volume_tets_cb_) {
     volume_tets_cb_->blockSignals(true); volume_tets_cb_->setChecked(settings_.volume_tets); volume_tets_cb_->blockSignals(false);
   }
