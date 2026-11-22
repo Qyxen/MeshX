@@ -143,7 +143,7 @@ Result<VerifySummary> run_recipe(const Recipe& r,
     proj.enable_graveyard(r.graveyard_margin, 0.0, r.graveyard_thickness);
   }
 
-  if (proj.has_geometry() || proj.has_facets()) {
+  if (proj.has_geometry()) {
     st = proj.facet(r.deflection, r.angular_deg, progress, cancel, 0.0, 0.0,
                     r.mesher, r.volume_tets, r.gmsh_algorithm_2d, r.gmsh_algorithm_3d);
     if (st.is_err()) return Result<VerifySummary>::err(st.error().code, st.error().message);

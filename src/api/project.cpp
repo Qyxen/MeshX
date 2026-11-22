@@ -17,7 +17,6 @@
 #include "cad2dagmc/dagmc/materials.hpp"
 #include "cad2dagmc/facet/facet_import.hpp"
 #include "cad2dagmc/facet/faceting.hpp"
-#include "cad2dagmc/facet/gmsh_facet.hpp"
 #include "cad2dagmc/geom/cad_import.hpp"
 #include "cad2dagmc/geom/healer.hpp"
 #include "cad2dagmc/geom/imprint.hpp"
@@ -272,18 +271,11 @@ Status Project::facet(double deflection, double angular_deg, ProgressSink progre
   spec.progress = std::move(progress);
   spec.cancel = std::move(cancel);
 
-  FacetModel mesh;
-  if (!impl_->geom_model.empty()) {
-    auto fres = facet_geom_model(impl_->geom_model, spec);
-    if (fres.is_err()) return Status::err(fres.error().code, fres.error().message);
-    mesh = std::move(fres.value().model);
-  } else if (impl_->dagmc_model.has_value()) {
-    auto rres = remesh_facet_model_gmsh(impl_->dagmc_model->mesh, spec);
-    if (rres.is_err()) return Status::err(rres.error().code, rres.error().message);
-    mesh = std::move(rres.value());
-  } else {
-    return Status::err(ErrorCode::InvalidArgument, "Import CAD or mesh before facet()");
+  auto fres = facet_geom_model(impl_->geom_model, spec);
+  if (fres.is_err()) {
+    return Status::err(fres.error().code, fres.error().message);
   }
+  FacetModel mesh = std::move(fres.value().model);
   if (impl_->want_graveyard) {
     Status gst = add_graveyard(mesh, impl_->graveyard_opts);
     if (gst.is_err()) return gst;

@@ -169,7 +169,7 @@ void MainWindow::on_export_h5m() {
 
   auto* refacet_cb = new QCheckBox("Re-facet with these mesh sizes before export", &dlg);
   refacet_cb->setChecked(project_.has_geometry());
-  refacet_cb->setEnabled(project_.has_geometry() || project_.has_facets());
+  refacet_cb->setEnabled(project_.has_geometry());
   auto* vtk_cb = new QCheckBox("Also export companion .vtk mesh", &dlg);
   auto* msh_cb = new QCheckBox("Also export conformal 3D .msh (Gmsh/MOOSE)", &dlg);
   msh_cb->setChecked(settings_.volume_tets);
