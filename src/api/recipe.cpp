@@ -8,6 +8,7 @@
 
 #include "cad2dagmc/dagmc/h5m_reader.hpp"
 #include "cad2dagmc/facet/gmsh_facet.hpp"
+#include "cad2dagmc/verify/openmc_verify.hpp"
 #include "cad2dagmc/verify/verify.hpp"
 
 namespace cad2dagmc::api {
@@ -192,5 +193,19 @@ Status retag_h5m_file(std::string_view in_path,
 }
 
 bool is_gmsh_backend_available() { return is_gmsh_available(); }
+bool is_openmc_validator_available(std::string_view python_hint) {
+  return verify::is_openmc_available(python_hint);
+}
+
+Result<OpenmcVerifySummary> verify_h5m_openmc(std::string_view h5m_path,
+                                              std::size_t particles,
+                                              std::size_t volume_samples,
+                                              std::string_view python_hint) {
+  Project proj;
+  if (Status ist = proj.import_cad(h5m_path); ist.is_err()) {
+    return Result<OpenmcVerifySummary>::err(ist.error().code, ist.error().message);
+  }
+  return proj.verify_openmc(particles, volume_samples, python_hint);
+}
 
 }  // namespace cad2dagmc::api

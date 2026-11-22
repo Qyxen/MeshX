@@ -364,10 +364,22 @@ void MainWindow::setup_docks() {
     on_settings_changed(pipeline_state_, StepId::Verify); refresh_pipeline_cards(); mark_dirty();
   });
   ver_form->addRow("Ray samples:", ray_samples_);
+  openmc_particles_ = new QSpinBox(step_cards_[5]);
+  openmc_particles_->setRange(100, 1000000);
+  openmc_particles_->setSingleStep(5000);
+  openmc_particles_->setValue(10000);
+  ver_form->addRow("OpenMC particles:", openmc_particles_);
   auto* btn_ver = new QPushButton("Run Verify (F7)", step_cards_[5]);
   connect(btn_ver, &QPushButton::clicked, this, &MainWindow::on_verify);
+  auto* btn_openmc = new QPushButton("Run OpenMC Check (Dummy Mat)", step_cards_[5]);
+  const bool omc_ok = api::is_openmc_validator_available();
+  btn_openmc->setToolTip(
+      omc_ok ? "Run OpenMC DAGMC OBB + stochastic volume + lost-particle validation (auto-assigns dummy materials to unassigned volumes)."
+             : "OpenMC Python env not auto-detected. Install OpenMC in Conda or set CAD2DAGMC_OPENMC_PYTHON.");
+  connect(btn_openmc, &QPushButton::clicked, this, &MainWindow::on_verify_openmc);
   step_cards_[5]->body_layout()->addLayout(ver_form);
   step_cards_[5]->body_layout()->addWidget(btn_ver);
+  step_cards_[5]->body_layout()->addWidget(btn_openmc);
   lay->addWidget(step_cards_[5]);
 
   // 7. Export

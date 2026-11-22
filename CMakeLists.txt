@@ -108,9 +108,10 @@ target_link_libraries(cad2dagmc_dagmc
   PRIVATE TKernel TKMath TKBRep TKG3d TKGeomBase HDF5::HDF5 cad2dagmc_warnings
 )
 
-# Verification & reporting (watertight, orientation, ray-parity, overlaps)
+# Verification & reporting (watertight, orientation, ray-parity, overlaps, OpenMC)
 add_library(cad2dagmc_verify STATIC
   src/verify/verify.cpp
+  src/verify/openmc_verify.cpp
 )
 add_library(cad2dagmc::verify ALIAS cad2dagmc_verify)
 target_link_libraries(cad2dagmc_verify

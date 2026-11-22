@@ -116,6 +116,12 @@ class MainWindow : public QMainWindow {
   void on_imprint();
   void on_facet();
   void on_verify();
+  void on_verify_openmc();
+  void run_openmc_verify_cmd(std::size_t particles,
+                             std::size_t vol_samples,
+                             const QString& python_hint,
+                             const QString& raw_cmd,
+                             bool from_console);
   void on_export_h5m();
   void on_export_volume_mesh();
   void on_save_recipe();
@@ -206,6 +212,7 @@ class MainWindow : public QMainWindow {
   QComboBox* mesher_combo_ = nullptr;
   QCheckBox* volume_tets_cb_ = nullptr;
   QSpinBox* ray_samples_ = nullptr;
+  QSpinBox* openmc_particles_ = nullptr;
 };
 
 }  // namespace cad2dagmc::gui

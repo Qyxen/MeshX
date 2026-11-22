@@ -400,6 +400,61 @@ void MainWindow::on_facet() {
                       .arg(settings_.max_size, 0, 'g', 6), false);
 }
 void MainWindow::on_verify() { execute_command("verify " + QString::number(settings_.ray_samples), false); }
+void MainWindow::on_verify_openmc() {
+  const int parts = openmc_particles_ ? openmc_particles_->value() : 10000;
+  execute_command("verify_openmc " + QString::number(parts), false);
+}
+void MainWindow::run_openmc_verify_cmd(std::size_t particles,
+                                       std::size_t vol_samples,
+                                       const QString& python_hint,
+                                       const QString& raw_cmd,
+                                       bool from_console) {
+  auto timer = std::make_shared<QElapsedTimer>();
+  timer->start();
+  auto holder = std::make_shared<api::OpenmcVerifySummary>();
+  const std::string py_s = python_hint.toStdString();
+  run_async_task(
+      "Running OpenMC neutronics validation...",
+      [this, particles, vol_samples, py_s, holder](ProgressSink sink, CancelToken cancel) -> Status {
+        auto res = project_.verify_openmc(particles, vol_samples, py_s, sink, cancel);
+        if (res.is_err()) return Status::err(res.error().code, res.error().message);
+        *holder = std::move(res.value());
+        return Status::ok();
+      },
+      [this, raw_cmd, from_console, holder, timer](bool ok, const QString& err) {
+        const double secs = static_cast<double>(timer->elapsed()) / 1000.0;
+        if (!ok) {
+          command_dock_->log_error(QString("OpenMC validation failed (%1 s): %2").arg(secs, 0, 'f', 2).arg(err));
+          if (!from_console) command_dock_->echo_command(raw_cmd, false);
+          return;
+        }
+        command_dock_->log_info(QString::fromStdString(holder->text_report));
+        if (!holder->issues.empty()) {
+          api::VerifySummary vs;
+          vs.passed = holder->passed;
+          vs.watertight = holder->lost_particles == 0;
+          vs.total_volumes = snapshot_.volumes.size();
+          vs.total_surfaces = snapshot_.surfaces.size();
+          vs.total_triangles = snapshot_.triangle_count;
+          vs.total_ray_leaks = holder->lost_particles;
+          vs.text_report = holder->text_report;
+          vs.issues = holder->issues;
+          command_dock_->set_verify_summary(vs, snapshot_.volumes);
+        }
+        refresh_viewport(false);
+        if (cmd_dock_) cmd_dock_->show();
+        if (toast_) {
+          toast_->show_message(holder->passed
+                                   ? QString("OpenMC validation passed (%1 particles, 0 lost)")
+                                         .arg(holder->particles_simulated)
+                                   : QString("OpenMC validation failed (%1 lost particles)")
+                                         .arg(holder->lost_particles),
+                               !holder->passed);
+        }
+        if (!from_console) command_dock_->echo_command(raw_cmd, true);
+      },
+      true, false);
+}
 void MainWindow::on_run_all() {
   if (!snapshot_.has_geometry && !snapshot_.has_facets) on_import();
   else execute_command("run_all", false);

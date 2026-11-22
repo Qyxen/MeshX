@@ -28,6 +28,7 @@ constexpr CommandEntry kCommands[] = {
     {"volumemesh", "volumemesh <on|off>", "Toggle 3D conformal tetrahedral volume mesh (Gmsh)", true},
     {"facet", "facet [defl] [ang] [min] [max] [mesher] [tet|surf]", "Run shared-edge watertight faceting", true},
     {"verify", "verify [ray_samples]", "Run watertight/overlap/ray verification", true},
+    {"verify_openmc", "verify_openmc [particles] [vol_samples] [python]", "Run OpenMC dummy-material volume + transport check", true},
     {"export", "export <path.h5m> [--vtk v] [--msh m]", "Export DAGMC .h5m (plus optional .vtk/.msh)", true},
     {"exportmesh", "exportmesh <path.msh|path.vtk>", "Export conformal .msh or .vtk mesh", true},
     {"run_all", "run_all", "Run heal -> imprint -> facet -> verify", true},
@@ -174,8 +175,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     finish_sync(true); return;
   }
   if (cmd == "select") {
-    std::set<std::uint32_t> sel;
-    for (int i = 1; i < toks.size(); ++i) sel.insert(toks[i].toUInt());
+    std::set<std::uint32_t> sel; for (int i = 1; i < toks.size(); ++i) sel.insert(toks[i].toUInt());
     app_state_.select_volumes(sel); finish_sync(true); return;
   }
   if (cmd == "hide") {
@@ -186,26 +186,18 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     } else viewport_->hide_selected();
     finish_sync(true); return;
   }
-  if (cmd == "isolate") {
-    if (toks.size() >= 2) app_state_.select_volumes({toks[1].toUInt()});
-    viewport_->isolate_selected(); finish_sync(true); return;
-  }
+  if (cmd == "isolate") { if (toks.size() >= 2) app_state_.select_volumes({toks[1].toUInt()}); viewport_->isolate_selected(); finish_sync(true); return; }
   if (cmd == "show") { app_state_.set_hidden({}); finish_sync(true); return; }
   if (cmd == "volumes") {
     QString out = QString("Volumes (%1):").arg(snapshot_.volumes.size());
-    for (const auto& v : snapshot_.volumes) {
+    for (const auto& v : snapshot_.volumes)
       out += QString("\n  #%1  %2  mat=%3  vol=%4").arg(v.id).arg(QString::fromStdString(v.name))
-                 .arg(v.material.empty() ? "<unassigned>" : QString::fromStdString(v.material))
-                 .arg(v.volume, 0, 'g', 5);
-    }
-    finish_sync(true, out);
-    return;
+                 .arg(v.material.empty() ? "<unassigned>" : QString::fromStdString(v.material)).arg(v.volume, 0, 'g', 5);
+    finish_sync(true, out); return;
   }
   if (cmd == "surfaces") {
-    int with_bc = 0;
-    for (const auto& s : snapshot_.surfaces) if (!s.bc.empty()) ++with_bc;
-    finish_sync(true, QString("Surfaces: %1 total (%2 with boundary conditions)")
-                          .arg(snapshot_.surfaces.size()).arg(with_bc));
+    int with_bc = 0; for (const auto& s : snapshot_.surfaces) if (!s.bc.empty()) ++with_bc;
+    finish_sync(true, QString("Surfaces: %1 total (%2 with boundary conditions)").arg(snapshot_.surfaces.size()).arg(with_bc));
     return;
   }
   if (cmd == "material") {
@@ -451,6 +443,13 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
           if (toast_) toast_->show_message(summary_holder->watertight ? "Verification passed: Watertight" : "Verification found issues — check Diagnostics", !summary_holder->watertight);
           if (!from_console) command_dock_->echo_command(trimmed, true);
         });
+    return;
+  }
+  if (cmd == "verify_openmc") {
+    const std::size_t parts = (toks.size() >= 2) ? static_cast<std::size_t>(toks[1].toULongLong()) : 10000ULL;
+    const std::size_t vsamp = (toks.size() >= 3) ? static_cast<std::size_t>(toks[2].toULongLong()) : 50000ULL;
+    const QString py_hint = (toks.size() >= 4) ? toks[3] : QString();
+    run_openmc_verify_cmd(parts, vsamp, py_hint, trimmed, from_console);
     return;
   }
   if (cmd == "export" || cmd == "exportmesh") {

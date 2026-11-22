@@ -20,7 +20,8 @@ void print_usage() {
                "[--overlaps error|ignore|priority|split] "
                "[--graveyard] [--vtk out.vtk] [--msh out.msh] [--report out.json]\n"
                "  cad2dagmc run <recipe.yaml>\n"
-               "  cad2dagmc verify <file.h5m> [--rays N] [--json out.json]\n"
+               "  cad2dagmc verify <file.h5m> [--rays N] [--json out.json] "
+               "[--openmc] [--particles N] [--vol-samples N] [--openmc-python py]\n"
                "  cad2dagmc retag <in.h5m> -o <out.h5m> [--rename old=new] "
                "[--vol id=mat]\n");
 }
@@ -111,12 +112,17 @@ int cmd_verify(int argc, char** argv) {
     print_usage();
     return 2;
   }
-  std::size_t rays = 1000;
-  std::string json_out;
+  std::size_t rays = 1000, particles = 10000, vol_samples = 50000;
+  std::string json_out, openmc_py;
+  bool run_openmc = false;
   for (int i = 3; i < argc; ++i) {
     const std::string_view arg(argv[i]);
     if (arg == "--rays" && i + 1 < argc) rays = std::stoull(argv[++i]);
     else if (arg == "--json" && i + 1 < argc) json_out = argv[++i];
+    else if (arg == "--openmc") run_openmc = true;
+    else if (arg == "--particles" && i + 1 < argc) particles = std::stoull(argv[++i]);
+    else if (arg == "--vol-samples" && i + 1 < argc) vol_samples = std::stoull(argv[++i]);
+    else if (arg == "--openmc-python" && i + 1 < argc) { openmc_py = argv[++i]; run_openmc = true; }
   }
   auto res = verify_h5m_file(argv[2], rays, json_out);
   if (res.is_err()) {
@@ -124,7 +130,17 @@ int cmd_verify(int argc, char** argv) {
     return 1;
   }
   std::printf("%s", res.value().text_report.c_str());
-  return res.value().passed ? 0 : 1;
+  bool ok = res.value().passed;
+  if (run_openmc) {
+    auto ores = verify_h5m_openmc(argv[2], particles, vol_samples, openmc_py);
+    if (ores.is_err()) {
+      std::fprintf(stderr, "OpenMC Validation Error: %s\n", ores.error().message.c_str());
+      return 1;
+    }
+    std::printf("%s", ores.value().text_report.c_str());
+    ok = ok && ores.value().passed;
+  }
+  return ok ? 0 : 1;
 }
 
 int cmd_retag(int argc, char** argv) {

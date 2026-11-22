@@ -56,6 +56,24 @@ struct VerifySummary {
   std::vector<IssueSummary> issues;
 };
 
+struct OpenmcVolumeSummary {
+  std::string material;
+  double volume_cm3 = 0.0;
+  double uncertainty_cm3 = 0.0;
+};
+
+struct OpenmcVerifySummary {
+  bool openmc_available = false;
+  bool passed = false;
+  std::string openmc_version;
+  std::string python_used;
+  std::size_t particles_simulated = 0;
+  std::size_t lost_particles = 0;
+  std::vector<OpenmcVolumeSummary> volumes;
+  std::vector<IssueSummary> issues;
+  std::string text_report;
+};
+
 struct MeshSizeOverride {
   double min_size = 0.0;
   double max_size = 0.0;
@@ -141,6 +159,11 @@ class Project {
   Result<VerifySummary> verify(std::size_t ray_samples = 1000,
                                std::size_t overlap_samples = 500,
                                bool require_materials = true);
+  Result<OpenmcVerifySummary> verify_openmc(std::size_t particles = 10000,
+                                            std::size_t volume_samples = 50000,
+                                            std::string_view python_hint = "",
+                                            ProgressSink progress = {},
+                                            CancelToken cancel = {});
   Status export_dagmc(std::string_view h5m_path,
                       std::string_view vtk_path = "",
                       std::string_view report_json_path = "",
@@ -188,6 +211,7 @@ struct Recipe {
 };
 
 bool is_gmsh_backend_available();
+bool is_openmc_validator_available(std::string_view python_hint = "");
 
 Result<Recipe> load_recipe_file(std::string_view filepath);
 Status save_recipe_file(const Recipe& recipe, std::string_view filepath);
@@ -199,6 +223,10 @@ Result<VerifySummary> run_recipe(const Recipe& recipe,
 Result<VerifySummary> verify_h5m_file(std::string_view h5m_path,
                                       std::size_t ray_samples = 1000,
                                       std::string_view report_json_path = "");
+Result<OpenmcVerifySummary> verify_h5m_openmc(std::string_view h5m_path,
+                                              std::size_t particles = 10000,
+                                              std::size_t volume_samples = 50000,
+                                              std::string_view python_hint = "");
 Status retag_h5m_file(std::string_view in_path,
                       std::string_view out_path,
                       const std::map<std::string, std::string>& rename_materials,
