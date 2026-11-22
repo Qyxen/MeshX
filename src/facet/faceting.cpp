@@ -229,7 +229,7 @@ std::size_t seal_volume_tjunctions(FacetModel& mesh,
                                    std::uint32_t vol_idx,
                                    double edge_tol,
                                    int max_passes) {
-  std::size_t total_splits = 0;
+  std::size_t total_splits = weld_volume_open_vertices(mesh, vol_idx, edge_tol);
   const double tol2 = edge_tol * edge_tol;
 
   for (int pass = 0; pass < max_passes; ++pass) {

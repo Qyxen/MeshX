@@ -51,4 +51,9 @@ std::vector<std::pair<Vec3, Vec3>> collect_open_edge_segments(const FacetModel& 
 // Derive conformal boundary + shared interface FacetSurfaces directly from volume tets.
 void skin_tet_volumes_to_surfaces(FacetModel& model);
 
+// Weld coincident vertices strictly along open boundary edges of `vol_idx`.
+std::size_t weld_volume_open_vertices(FacetModel& mesh,
+                                      std::uint32_t vol_idx,
+                                      double edge_tol);
+
 }  // namespace cad2dagmc
