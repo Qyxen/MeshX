@@ -85,6 +85,7 @@ add_library(cad2dagmc_facet STATIC
   src/facet/gmsh_facet.cpp
   src/facet/gmsh_remesh.cpp
   src/facet/gmsh_msh_io.cpp
+  src/facet/gmsh_msh_write.cpp
   src/facet/facet_import.cpp
   src/facet/faceting.cpp
 )

@@ -9,8 +9,10 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <numeric>
 #include <set>
 #include <sstream>
+#include <thread>
 
 namespace cad2dagmc {
 namespace {
@@ -23,6 +25,11 @@ struct RemeshTempGuard {
       std::filesystem::remove_all(dir, ec);
     }
   }
+};
+
+struct MeshTopoHint {
+  bool needs_classify = false;
+  bool has_smooth_closed = false;
 };
 
 BBox facet_model_bbox(const FacetModel& mesh) {
@@ -44,6 +51,74 @@ BBox volume_bbox_of(const FacetModel& mesh, std::size_t vi) {
     }
   }
   return b;
+}
+
+// Detect closed (sphere/torus) or multi-loop (cylinder/hole) patches in O(T)
+// so Gmsh can skip doomed non-classified CreateGeometry attempts.
+MeshTopoHint analyze_mesh_topology(const FacetModel& mesh) {
+  MeshTopoHint hint;
+  for (const auto& s : mesh.surfaces) {
+    if (s.tris.empty()) continue;
+    std::unordered_map<std::uint64_t, int> edge_cnt;
+    edge_cnt.reserve(s.tris.size() * 2);
+    for (const auto& t : s.tris) {
+      for (int k = 0; k < 3; ++k) {
+        std::uint32_t a = t[static_cast<std::size_t>(k)];
+        std::uint32_t b = t[static_cast<std::size_t>((k + 1) % 3)];
+        if (a > b) std::swap(a, b);
+        ++edge_cnt[(static_cast<std::uint64_t>(a) << 32) | b];
+      }
+    }
+    std::unordered_map<std::uint32_t, std::pair<std::uint32_t, std::uint32_t>> adj;
+    std::unordered_map<std::uint32_t, int> deg;
+    std::size_t bedges = 0;
+    for (const auto& [ek, cnt] : edge_cnt) {
+      if (cnt != 1) continue;
+      ++bedges;
+      const auto u = static_cast<std::uint32_t>(ek >> 32);
+      const auto v = static_cast<std::uint32_t>(ek & 0xFFFFFFFFULL);
+      if (++deg[u] > 2 || ++deg[v] > 2) hint.needs_classify = true;
+      auto add_nbr = [&](std::uint32_t p, std::uint32_t q) {
+        auto& e = adj[p];
+        if (deg[p] == 1) e.first = q;
+        else e.second = q;
+      };
+      add_nbr(u, v); add_nbr(v, u);
+    }
+    if (bedges == 0) {
+      hint.needs_classify = true;
+      bool any_sharp = false;
+      std::unordered_map<std::uint64_t, Vec3> edge_nrm;
+      edge_nrm.reserve(s.tris.size() * 2);
+      for (const auto& t : s.tris) {
+        const Vec3 n = normalized(cross(mesh.nodes[t[1]] - mesh.nodes[t[0]],
+                                        mesh.nodes[t[2]] - mesh.nodes[t[0]]));
+        for (int k = 0; k < 3 && !any_sharp; ++k) {
+          std::uint32_t a = t[static_cast<std::size_t>(k)];
+          std::uint32_t b = t[static_cast<std::size_t>((k + 1) % 3)];
+          if (a > b) std::swap(a, b);
+          const auto [it, ins] = edge_nrm.emplace((static_cast<std::uint64_t>(a) << 32) | b, n);
+          if (!ins && dot(it->second, n) < 0.7660444) any_sharp = true;  // > 40 deg crease
+        }
+      }
+      if (!any_sharp && s.tris.size() >= 16) hint.has_smooth_closed = true;
+      continue;
+    }
+    if (hint.needs_classify) continue;
+    std::set<std::uint32_t> vis;
+    int loops = 0;
+    for (const auto& [start, _] : adj) {
+      if (!vis.insert(start).second) continue;
+      if (++loops > 1) { hint.needs_classify = true; break; }
+      std::uint32_t prev = start, cur = adj[start].first;
+      while (cur != start && vis.insert(cur).second) {
+        const auto& nb = adj[cur];
+        const std::uint32_t nxt = (nb.first == prev) ? nb.second : nb.first;
+        prev = cur; cur = nxt;
+      }
+    }
+  }
+  return hint;
 }
 
 Result<FacetModel> build_remeshed_facet_model(const FacetModel& orig,
@@ -136,98 +211,15 @@ Result<FacetModel> build_remeshed_facet_model(const FacetModel& orig,
   return Result<FacetModel>::ok(std::move(out));
 }
 
-}  // namespace
-
-Status write_facet_model_msh(
-    const FacetModel& mesh,
-    std::string_view filepath,
-    bool include_tets,
-    const std::vector<std::pair<int, std::string>>& extra_phys_surfs,
-    const std::unordered_map<std::size_t, int>& surf_phys_tag) {
-  if (mesh.nodes.empty() || mesh.surfaces.empty()) {
-    return Status::err(ErrorCode::InvalidArgument, "FacetModel has no mesh to export");
-  }
-  std::ofstream out{std::string(filepath)};
-  if (!out) return Status::err(ErrorCode::IoError, "Cannot create Gmsh .msh file");
-  out << std::setprecision(12);
-  out << "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n";
-
-  out << "$PhysicalNames\n" << (extra_phys_surfs.size() + mesh.volumes.size()) << "\n";
-  for (const auto& [tag, nm] : extra_phys_surfs) out << "2 " << tag << " \"" << nm << "\"\n";
-  for (std::size_t vi = 0; vi < mesh.volumes.size(); ++vi) {
-    const auto& v = mesh.volumes[vi];
-    const std::string label = !v.material.empty() ? v.material
-                                                  : (v.name.empty() ? ("vol_" + std::to_string(v.global_id)) : v.name);
-    out << "3 " << (vi + 1) << " \"" << label << "\"\n";
-  }
-  out << "$EndPhysicalNames\n";
-
-  out << "$Entities\n0 0 " << mesh.surfaces.size() << " " << mesh.volumes.size() << "\n";
-  std::vector<BBox> sbboxes(mesh.surfaces.size());
-  for (std::size_t si = 0; si < mesh.surfaces.size(); ++si) {
-    for (const auto& t : mesh.surfaces[si].tris) {
-      sbboxes[si].expand(mesh.nodes[t[0]]); sbboxes[si].expand(mesh.nodes[t[1]]); sbboxes[si].expand(mesh.nodes[t[2]]);
-    }
-    const BBox& b = sbboxes[si];
-    out << (si + 1) << " " << b.lo.x << " " << b.lo.y << " " << b.lo.z << " "
-        << b.hi.x << " " << b.hi.y << " " << b.hi.z;
-    if (auto it = surf_phys_tag.find(si); it != surf_phys_tag.end()) out << " 1 " << it->second << " 0\n";
-    else out << " 0 0\n";
-  }
-  for (std::size_t vi = 0; vi < mesh.volumes.size(); ++vi) {
-    const auto& v = mesh.volumes[vi];
-    BBox vb;
-    for (std::uint32_t si : v.surf_indices) vb.expand_box(sbboxes[si]);
-    out << (vi + 1) << " " << vb.lo.x << " " << vb.lo.y << " " << vb.lo.z << " "
-        << vb.hi.x << " " << vb.hi.y << " " << vb.hi.z << " 1 " << (vi + 1) << " " << v.surf_indices.size();
-    for (std::uint32_t si : v.surf_indices) {
-      const int sign = (mesh.surfaces[si].rev_vol == static_cast<std::int32_t>(vi)) ? -1 : 1;
-      out << " " << (sign * static_cast<int>(si + 1));
-    }
-    out << "\n";
-  }
-  out << "$EndEntities\n";
-
-  const std::size_t nn = mesh.nodes.size();
-  out << "$Nodes\n1 " << nn << " 1 " << nn << "\n3 1 0 " << nn << "\n";
-  for (std::size_t i = 1; i <= nn; ++i) out << i << "\n";
-  for (const Vec3& p : mesh.nodes) out << p.x << " " << p.y << " " << p.z << "\n";
-  out << "$EndNodes\n";
-
-  std::size_t nblocks = 0, nelems = 0;
-  for (const auto& s : mesh.surfaces) if (!s.tris.empty()) { ++nblocks; nelems += s.tris.size(); }
-  if (include_tets) for (const auto& v : mesh.volumes) if (!v.tets.empty()) { ++nblocks; nelems += v.tets.size(); }
-  out << "$Elements\n" << nblocks << " " << nelems << " 1 " << std::max<std::size_t>(1, nelems) << "\n";
-  std::size_t eid = 1;
-  for (std::size_t si = 0; si < mesh.surfaces.size(); ++si) {
-    const auto& s = mesh.surfaces[si];
-    if (s.tris.empty()) continue;
-    out << "2 " << (si + 1) << " 2 " << s.tris.size() << "\n";
-    for (const auto& t : s.tris) out << eid++ << " " << (t[0] + 1) << " " << (t[1] + 1) << " " << (t[2] + 1) << "\n";
-  }
-  if (include_tets) {
-    for (std::size_t vi = 0; vi < mesh.volumes.size(); ++vi) {
-      const auto& v = mesh.volumes[vi];
-      if (v.tets.empty()) continue;
-      out << "3 " << (vi + 1) << " 4 " << v.tets.size() << "\n";
-      for (const auto& tet : v.tets) out << eid++ << " " << (tet[0] + 1) << " " << (tet[1] + 1) << " " << (tet[2] + 1) << " " << (tet[3] + 1) << "\n";
-    }
-  }
-  out << "$EndElements\n";
-  return Status::ok();
-}
-
-Result<FacetModel> remesh_facet_model_gmsh(const FacetModel& in_mesh, const FacetingSpec& spec) {
-  const std::string gmsh_bin = find_gmsh_executable();
-  if (gmsh_bin.empty()) {
-    return Result<FacetModel>::err(ErrorCode::FacetingError,
-                                   "Gmsh executable not found on PATH or /usr/bin/gmsh. Install 'gmsh' to remesh .h5m/discrete models.");
-  }
-  if (in_mesh.nodes.empty() || in_mesh.surfaces.empty()) {
-    return Result<FacetModel>::err(ErrorCode::InvalidArgument, "Cannot remesh an empty FacetModel");
-  }
+Result<FacetModel> remesh_single_batch_gmsh(const std::string& gmsh_bin,
+                                          const FacetModel& in_mesh,
+                                          const FacetingSpec& spec,
+                                          const BBox& global_bbox,
+                                          int worker_threads) {
   const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-  RemeshTempGuard tmp{std::filesystem::temp_directory_path() / ("cad2dagmc_remesh_" + std::to_string(::getpid()) + "_" + std::to_string(stamp))};
+  RemeshTempGuard tmp{std::filesystem::temp_directory_path() /
+                      ("cad2dagmc_remesh_" + std::to_string(::getpid()) + "_" +
+                       std::to_string(stamp) + "_" + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())))};
   std::error_code ec;
   std::filesystem::create_directories(tmp.dir, ec);
   if (ec) return Result<FacetModel>::err(ErrorCode::IoError, "Failed to create Gmsh remesh temp directory");
@@ -235,11 +227,10 @@ Result<FacetModel> remesh_facet_model_gmsh(const FacetModel& in_mesh, const Face
   const std::filesystem::path in_msh = tmp.dir / "in.msh";
   const std::filesystem::path geo_path = tmp.dir / "remesh.geo";
   const std::filesystem::path out_msh = tmp.dir / "out.msh";
-  if (Status wst = write_facet_model_msh(in_mesh, in_msh.string(), false); wst.is_err()) {
+  if (Status wst = write_facet_model_msh(in_mesh, in_msh.string(), false, {}, {}, true); wst.is_err()) {
     return Result<FacetModel>::err(wst.error().code, wst.error().message);
   }
 
-  const BBox model_bbox = facet_model_bbox(in_mesh);
   std::vector<std::pair<BBox, FacetingOverride>> overrides;
   for (const auto& [vid, ov] : spec.per_volume) {
     for (std::size_t vi = 0; vi < in_mesh.volumes.size(); ++vi) {
@@ -256,39 +247,202 @@ Result<FacetModel> remesh_facet_model_gmsh(const FacetModel& in_mesh, const Face
     }
   }
 
-  auto write_geo = [&](bool classify, bool safe_fallback) -> Status {
-    std::ofstream geo_out(geo_path);
-    if (!geo_out) return Status::err(ErrorCode::IoError, "Failed to write Gmsh remesh .geo");
-    const int nthreads = safe_fallback ? 1 : detail::resolve_gmsh_threads(spec);
-    std::ostringstream out;
-    out << std::setprecision(12)
-        << "General.NumThreads = " << nthreads << ";\nMesh.MaxNumThreads1D = 1;\nMesh.MaxNumThreads2D = 1;\n"
-        << "Mesh.MaxNumThreads3D = " << nthreads << ";\nMerge \"in.msh\";\nCreateTopology;\n";
-    if (classify) out << "ClassifySurfaces{40 * Pi / 180, 1, 0, 180 * Pi / 180};\n";
-    out << "CreateGeometry;\n";
-    detail::append_gmsh_sizing_and_solve(out, model_bbox, spec, overrides, safe_fallback, false, "out.msh");
-    geo_out << out.str();
-    return Status::ok();
-  };
+  const MeshTopoHint hint = analyze_mesh_topology(in_mesh);
+  struct AttemptPlan { bool classify; int reparam; bool safe_fallback; };
+  std::vector<AttemptPlan> plans;
+  if (!hint.needs_classify) {
+    plans.push_back({false, 0, false});
+    plans.push_back({true, hint.has_smooth_closed ? 1 : 0, false});
+    plans.push_back({true, 0, true});
+  } else {
+    plans.push_back({true, hint.has_smooth_closed ? 1 : 0, false});
+    if (!hint.has_smooth_closed) plans.push_back({true, 1, false});
+    plans.push_back({true, 0, true});
+  }
 
   bool classified = false;
-  if (Status wst = write_geo(false, false); wst.is_err()) return Result<FacetModel>::err(wst.error().code, wst.error().message);
-  std::string gmsh_log;
-  Status rst = detail::run_gmsh_process(gmsh_bin, tmp.dir, geo_path, detail::resolve_gmsh_threads(spec), spec.cancel, gmsh_log);
-  if (rst.is_err() && rst.error().code != ErrorCode::Cancelled) {
+  Status last_err = Status::ok();
+  for (const AttemptPlan& p : plans) {
     std::filesystem::remove(out_msh, ec);
-    classified = true;
-    if (Status wst = write_geo(true, true); wst.is_err()) return Result<FacetModel>::err(wst.error().code, wst.error().message);
-    std::string fb_log;
-    Status fb_rst = detail::run_gmsh_process(gmsh_bin, tmp.dir, geo_path, 1, spec.cancel, fb_log);
-    if (fb_rst.is_err()) return Result<FacetModel>::err(fb_rst.error().code, fb_rst.error().message);
-  } else if (rst.is_err()) {
-    return Result<FacetModel>::err(rst.error().code, rst.error().message);
+    classified = p.classify;
+    const int nthreads = p.safe_fallback ? 1 : std::max(1, worker_threads);
+    std::ofstream geo_out(geo_path);
+    if (!geo_out) return Result<FacetModel>::err(ErrorCode::IoError, "Failed to write Gmsh remesh .geo");
+    std::ostringstream out;
+    out << std::setprecision(12)
+        << "General.NumThreads = " << nthreads << ";\nMesh.MaxNumThreads1D = " << nthreads << ";\n"
+        << "Mesh.MaxNumThreads2D = " << nthreads << ";\nMesh.MaxNumThreads3D = " << nthreads << ";\n"
+        << "Merge \"in.msh\";\nCreateTopology;\n";
+    if (p.classify) out << "ClassifySurfaces{40 * Pi / 180, 1, " << p.reparam << ", 180 * Pi / 180};\n";
+    out << "CreateGeometry;\n";
+    detail::append_gmsh_sizing_and_solve(out, global_bbox, spec, overrides, p.safe_fallback, false, "out.msh");
+    geo_out << out.str();
+    geo_out.close();
+
+    std::string gmsh_log;
+    last_err = detail::run_gmsh_process(gmsh_bin, tmp.dir, geo_path, nthreads, spec.cancel, gmsh_log);
+    if (last_err.is_ok()) break;
+    if (last_err.error().code == ErrorCode::Cancelled) {
+      return Result<FacetModel>::err(last_err.error().code, last_err.error().message);
+    }
   }
+  if (last_err.is_err()) return Result<FacetModel>::err(last_err.error().code, last_err.error().message);
 
   auto parsed = parse_gmsh_msh4(out_msh.string());
   if (parsed.is_err()) return Result<FacetModel>::err(parsed.error().code, parsed.error().message);
   return build_remeshed_facet_model(in_mesh, parsed.value(), spec, classified);
+}
+
+struct BatchData {
+  FacetModel mesh;
+  std::vector<std::size_t> orig_vol_indices;
+  std::size_t tri_count = 0;
+};
+
+std::vector<BatchData> build_parallel_batches(const FacetModel& in_mesh, int max_batches) {
+  const std::size_t V = in_mesh.volumes.size();
+  const std::size_t S = in_mesh.surfaces.size();
+  std::vector<int> parent(V);
+  std::iota(parent.begin(), parent.end(), 0);
+  auto find_root = [&](int x) {
+    while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+    return x;
+  };
+  for (const auto& s : in_mesh.surfaces) {
+    if (s.fwd_vol >= 0 && s.rev_vol >= 0 && s.fwd_vol != s.rev_vol) {
+      const int ra = find_root(s.fwd_vol), rb = find_root(s.rev_vol);
+      if (ra != rb) parent[rb] = ra;
+    }
+  }
+  std::unordered_map<int, std::size_t> comp_slot;
+  struct Comp { std::vector<std::size_t> vols; std::size_t tris = 0; };
+  std::vector<Comp> comps;
+  for (std::size_t vi = 0; vi < V; ++vi) {
+    const int r = find_root(static_cast<int>(vi));
+    auto [it, ins] = comp_slot.emplace(r, comps.size());
+    if (ins) comps.emplace_back();
+    comps[it->second].vols.push_back(vi);
+  }
+  for (const auto& s : in_mesh.surfaces) {
+    if (s.fwd_vol >= 0) comps[comp_slot[find_root(s.fwd_vol)]].tris += s.tris.size();
+    else if (s.rev_vol >= 0) comps[comp_slot[find_root(s.rev_vol)]].tris += s.tris.size();
+  }
+  for (const auto& s : in_mesh.surfaces) {
+    if (s.fwd_vol < 0 && s.rev_vol < 0) return {};  // orphan surfaces fall back to single batch
+  }
+  if (comps.size() <= 1 || max_batches <= 1) return {};
+
+  std::sort(comps.begin(), comps.end(), [](const Comp& a, const Comp& b) { return a.tris > b.tris; });
+  const std::size_t W = std::min<std::size_t>(comps.size(), static_cast<std::size_t>(max_batches));
+  std::vector<std::size_t> load(W, 0);
+  std::vector<std::vector<std::size_t>> bin_vols(W);
+  for (const auto& c : comps) {
+    const std::size_t bi = static_cast<std::size_t>(std::min_element(load.begin(), load.end()) - load.begin());
+    load[bi] += c.tris;
+    bin_vols[bi].insert(bin_vols[bi].end(), c.vols.begin(), c.vols.end());
+  }
+
+  std::vector<int> vol_to_bin(V, 0);
+  for (std::size_t bi = 0; bi < W; ++bi) {
+    for (std::size_t vi : bin_vols[bi]) vol_to_bin[vi] = static_cast<int>(bi);
+  }
+  std::vector<BatchData> out(W);
+  std::vector<std::unordered_map<std::uint32_t, std::uint32_t>> g2l_vol(W);
+  for (std::size_t bi = 0; bi < W; ++bi) {
+    out[bi].mesh.faceting_tol = in_mesh.faceting_tol;
+    out[bi].mesh.geometry_resabs = in_mesh.geometry_resabs;
+    out[bi].orig_vol_indices = bin_vols[bi];
+    out[bi].tri_count = load[bi];
+    out[bi].mesh.volumes.reserve(bin_vols[bi].size());
+    for (std::size_t vi : bin_vols[bi]) {
+      g2l_vol[bi][static_cast<std::uint32_t>(vi)] = static_cast<std::uint32_t>(out[bi].mesh.volumes.size());
+      FacetVolume v = in_mesh.volumes[vi];
+      v.surf_indices.clear(); v.tets.clear();
+      out[bi].mesh.volumes.push_back(std::move(v));
+    }
+  }
+  for (std::size_t si = 0; si < S; ++si) {
+    const FacetSurface& src = in_mesh.surfaces[si];
+    const int bi = (src.fwd_vol >= 0) ? vol_to_bin[src.fwd_vol] : vol_to_bin[src.rev_vol];
+    FacetSurface dst = src;
+    const auto lsi = static_cast<std::uint32_t>(out[bi].mesh.surfaces.size());
+    if (src.fwd_vol >= 0) {
+      const std::uint32_t lvi = g2l_vol[bi][static_cast<std::uint32_t>(src.fwd_vol)];
+      dst.fwd_vol = static_cast<std::int32_t>(lvi);
+      out[bi].mesh.volumes[lvi].surf_indices.push_back(lsi);
+    }
+    if (src.rev_vol >= 0) {
+      const std::uint32_t lvi = g2l_vol[bi][static_cast<std::uint32_t>(src.rev_vol)];
+      dst.rev_vol = static_cast<std::int32_t>(lvi);
+      out[bi].mesh.volumes[lvi].surf_indices.push_back(lsi);
+    }
+    out[bi].mesh.surfaces.push_back(std::move(dst));
+  }
+  for (auto& b : out) {
+    b.mesh.nodes = detail::compact_referenced_nodes(in_mesh.nodes, b.mesh.surfaces, b.mesh.volumes);
+  }
+  return out;
+}
+
+}  // namespace
+
+Result<FacetModel> remesh_facet_model_gmsh(const FacetModel& in_mesh, const FacetingSpec& spec) {
+  const std::string gmsh_bin = find_gmsh_executable();
+  if (gmsh_bin.empty()) {
+    return Result<FacetModel>::err(ErrorCode::FacetingError,
+                                   "Gmsh executable not found on PATH or /usr/bin/gmsh. Install 'gmsh' to remesh .h5m/discrete models.");
+  }
+  if (in_mesh.nodes.empty() || in_mesh.surfaces.empty()) {
+    return Result<FacetModel>::err(ErrorCode::InvalidArgument, "Cannot remesh an empty FacetModel");
+  }
+  const BBox global_bbox = facet_model_bbox(in_mesh);
+  const int total_threads = detail::resolve_gmsh_threads(spec);
+  std::vector<BatchData> batches = build_parallel_batches(in_mesh, spec.parallel ? total_threads : 1);
+  if (batches.size() <= 1) {
+    return remesh_single_batch_gmsh(gmsh_bin, in_mesh, spec, global_bbox, total_threads);
+  }
+
+  const int per_worker_threads = std::max(1, total_threads / static_cast<int>(batches.size()));
+  std::vector<Result<FacetModel>> results;
+  results.reserve(batches.size());
+  for (std::size_t i = 0; i < batches.size(); ++i) {
+    results.push_back(Result<FacetModel>::err(ErrorCode::FacetingError, "Not run"));
+  }
+  std::vector<std::thread> workers;
+  workers.reserve(batches.size());
+  for (std::size_t bi = 0; bi < batches.size(); ++bi) {
+    workers.emplace_back([&, bi]() {
+      results[bi] = remesh_single_batch_gmsh(gmsh_bin, batches[bi].mesh, spec, global_bbox, per_worker_threads);
+    });
+  }
+  for (auto& w : workers) w.join();
+
+  FacetModel merged;
+  merged.faceting_tol = in_mesh.faceting_tol;
+  merged.geometry_resabs = in_mesh.geometry_resabs;
+  merged.volumes.resize(in_mesh.volumes.size());
+  for (std::size_t bi = 0; bi < batches.size(); ++bi) {
+    if (results[bi].is_err()) return Result<FacetModel>::err(results[bi].error().code, results[bi].error().message);
+    FacetModel& sub = results[bi].value();
+    const auto node_off = static_cast<std::uint32_t>(merged.nodes.size());
+    const auto surf_off = static_cast<std::uint32_t>(merged.surfaces.size());
+    merged.nodes.insert(merged.nodes.end(), sub.nodes.begin(), sub.nodes.end());
+    for (std::size_t lvi = 0; lvi < sub.volumes.size(); ++lvi) {
+      const std::size_t ovi = batches[bi].orig_vol_indices[lvi];
+      FacetVolume mv = std::move(sub.volumes[lvi]);
+      for (std::uint32_t& si : mv.surf_indices) si += surf_off;
+      for (auto& tet : mv.tets) for (int k = 0; k < 4; ++k) tet[static_cast<std::size_t>(k)] += node_off;
+      merged.volumes[ovi] = std::move(mv);
+    }
+    for (auto& s : sub.surfaces) {
+      s.global_id = static_cast<std::uint32_t>(merged.surfaces.size() + 1);
+      for (auto& t : s.tris) for (int k = 0; k < 3; ++k) t[static_cast<std::size_t>(k)] += node_off;
+      if (s.fwd_vol >= 0) s.fwd_vol = static_cast<std::int32_t>(batches[bi].orig_vol_indices[static_cast<std::size_t>(s.fwd_vol)]);
+      if (s.rev_vol >= 0) s.rev_vol = static_cast<std::int32_t>(batches[bi].orig_vol_indices[static_cast<std::size_t>(s.rev_vol)]);
+      merged.surfaces.push_back(std::move(s));
+    }
+  }
+  return Result<FacetModel>::ok(std::move(merged));
 }
 
 }  // namespace cad2dagmc

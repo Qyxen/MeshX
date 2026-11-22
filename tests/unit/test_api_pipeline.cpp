@@ -2,6 +2,8 @@
 #include "test_runner.hpp"
 
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRep_Builder.hxx>
 #include <STEPControl_Writer.hxx>
 #include <TopoDS_Compound.hxx>
@@ -160,4 +162,44 @@ C2D_TEST("H5M import -> discrete Gmsh remesh (Tri3 + Tet4) -> export -> Tet4 rea
   std::filesystem::remove(h5m_in);
   std::filesystem::remove(h5m_out);
   std::filesystem::remove(msh_out);
+}
+
+C2D_TEST("H5M multi-component curved (cylinder + torus) parallel discrete Gmsh remesh") {
+  if (!is_gmsh_backend_available()) return;
+
+  const auto tmp = std::filesystem::temp_directory_path();
+  const auto step_path = tmp / "cad2dagmc_curved_remesh.step";
+  const auto h5m_in = tmp / "cad2dagmc_curved_remesh_in.h5m";
+
+  BRep_Builder b;
+  TopoDS_Compound comp;
+  b.MakeCompound(comp);
+  b.Add(comp, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 15.0, 30.0).Shape());
+  b.Add(comp, BRepPrimAPI_MakeTorus(gp_Ax2(gp_Pnt(80, 0, 0), gp_Dir(0, 0, 1)), 20.0, 6.0).Shape());
+  STEPControl_Writer w;
+  w.Transfer(comp, STEPControl_AsIs);
+  C2D_REQUIRE(w.Write(step_path.string().c_str()) == IFSelect_RetDone);
+
+  {
+    Project src;
+    C2D_REQUIRE(src.import_cad(step_path.string()).is_ok());
+    C2D_CHECK(src.assign_material({1}, "steel") == 1);
+    C2D_CHECK(src.assign_material({2}, "copper") == 1);
+    C2D_REQUIRE(src.facet(0.05, 10.0).is_ok());
+    C2D_REQUIRE(src.export_dagmc(h5m_in.string()).is_ok());
+  }
+
+  Project p;
+  C2D_REQUIRE(p.import_cad(h5m_in.string()).is_ok());
+  C2D_REQUIRE(p.volumes().size() == 2);
+  C2D_REQUIRE(p.facet(0.0, 15.0, {}, {}, 0.15, 0.30, "gmsh", false, 5, 10).is_ok());
+  C2D_CHECK(p.volumes()[0].material == "steel");
+  C2D_CHECK(p.volumes()[1].material == "copper");
+  auto vr = p.verify(500, 200, true);
+  C2D_REQUIRE(vr.is_ok());
+  C2D_CHECK(vr.value().watertight);
+  C2D_CHECK(vr.value().total_open_edges == 0);
+
+  std::filesystem::remove(step_path);
+  std::filesystem::remove(h5m_in);
 }

@@ -64,13 +64,14 @@ Result<FacetModel> build_facet_model_from_gmsh_msh(const geom::Model& model,
 Result<FacetModel> facet_gmsh_subprocess(const geom::Model& model,
                                          const FacetingSpec& spec);
 
-// Export a FacetModel to ASCII Gmsh .msh v4.1 (optionally omitting existing tets).
+// Export a FacetModel to Gmsh .msh v4.1 (ASCII or binary; optionally omitting existing tets).
 Status write_facet_model_msh(
     const FacetModel& mesh,
     std::string_view filepath,
     bool include_tets = true,
     const std::vector<std::pair<int, std::string>>& extra_phys_surfs = {},
-    const std::unordered_map<std::size_t, int>& surf_phys_tag = {});
+    const std::unordered_map<std::size_t, int>& surf_phys_tag = {},
+    bool binary = false);
 
 // Remesh a discrete FacetModel (e.g. imported .h5m/.stl/.msh) using Gmsh.
 Result<FacetModel> remesh_facet_model_gmsh(const FacetModel& in_mesh,
