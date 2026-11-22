@@ -5,10 +5,12 @@
 #include <BRep_Builder.hxx>
 #include <TopoDS_Compound.hxx>
 #include <gp_Pnt.hxx>
+#include <hdf5.h>
 
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <vector>
 
 #include "cad2dagmc/dagmc/companion_io.hpp"
 #include "cad2dagmc/dagmc/dagmc_model.hpp"
@@ -137,4 +139,67 @@ C2D_TEST("Conformal 3D volume tets share boundary vertices with H5M and export M
   std::filesystem::remove(h5m_out);
   std::filesystem::remove(vtk_out);
   std::filesystem::remove(msh_out);
+}
+
+C2D_TEST("H5M reader expands MOAB MESHSET_RANGE (0x08) sets and CATEGORY=Group tags") {
+  const auto tmp = std::filesystem::temp_directory_path();
+  const auto h5m_moab = tmp / "cad2dagmc_moab_range.h5m";
+  {
+    FacetModel fm;
+    fm.nodes = {
+        {0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
+        {0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1},
+    };
+    FacetSurface s;
+    s.global_id = 1;
+    s.fwd_vol = 0;
+    s.tris = {
+        {0, 3, 2}, {0, 2, 1}, {4, 5, 6}, {4, 6, 7},
+        {0, 1, 5}, {0, 5, 4}, {2, 3, 7}, {2, 7, 6},
+        {0, 4, 7}, {0, 7, 3}, {1, 2, 6}, {1, 6, 5},
+    };
+    fm.surfaces.push_back(std::move(s));
+    fm.volumes.push_back(FacetVolume{1, "blk", "steel", {0}, {}});
+    C2D_REQUIRE(write_h5m(make_dagmc_model(std::move(fm)), h5m_moab.string()).is_ok());
+
+    // Rewrite sets/list + sets/contents to MOAB MESHSET_RANGE (0x08 | 0x02 = 10) [start, count]
+    // and clear GEOM_DIMENSION on Group (idx 2) so CATEGORY="Group" fallback is exercised.
+    hid_t f = H5Fopen(h5m_moab.string().c_str(), H5F_ACC_RDWR, H5P_DEFAULT);
+    C2D_REQUIRE(f >= 0);
+    // Nodes: 1..8, Tris: 9..20 (count 12), Sets: Surf=21, Vol=22, Group=23
+    hid_t ds_c = H5Dopen2(f, "/tstt/sets/contents", H5P_DEFAULT);
+    hid_t ds_l = H5Dopen2(f, "/tstt/sets/list", H5P_DEFAULT);
+    H5Dclose(ds_c);
+    H5Ldelete(f, "/tstt/sets/contents", H5P_DEFAULT);
+    const std::vector<std::uint64_t> range_contents = {9, 12, 22, 1};
+    const hsize_t cdims[1] = {range_contents.size()};
+    hid_t csp = H5Screate_simple(1, cdims, nullptr);
+    hid_t nc = H5Dcreate2(f, "/tstt/sets/contents", H5T_STD_U64LE, csp, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+    H5Dwrite(nc, H5T_NATIVE_UINT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, range_contents.data());
+    H5Dclose(nc);
+    H5Sclose(csp);
+
+    std::int64_t slist[12] = {0};
+    H5Dread(ds_l, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist);
+    slist[0 * 4 + 0] = 1;  slist[0 * 4 + 3] = 10;  // Surf: range [9, 12]
+    slist[1 * 4 + 0] = 1;  slist[1 * 4 + 3] = 10;  // Vol: empty
+    slist[2 * 4 + 0] = 3;  slist[2 * 4 + 3] = 10;  // Group: range [22, 1]
+    H5Dwrite(ds_l, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, slist);
+    H5Dclose(ds_l);
+
+    hid_t ds_g = H5Dopen2(f, "/tstt/tags/GEOM_DIMENSION/values", H5P_DEFAULT);
+    std::int32_t gvals[3] = {2, 3, -1};  // Group dim omitted (-1), must infer from CATEGORY="Group"
+    H5Dwrite(ds_g, H5T_NATIVE_INT32, H5S_ALL, H5S_ALL, H5P_DEFAULT, gvals);
+    H5Dclose(ds_g);
+    H5Fclose(f);
+  }
+
+  auto loaded = read_h5m(h5m_moab.string());
+  std::filesystem::remove(h5m_moab);
+  C2D_REQUIRE(loaded.is_ok());
+  C2D_CHECK(loaded.value().mesh.surfaces.size() == 1);
+  C2D_CHECK(loaded.value().mesh.surfaces[0].tris.size() == 12);
+  C2D_CHECK(loaded.value().mesh.volumes.size() == 1);
+  C2D_CHECK(loaded.value().mesh.volumes[0].material == "steel");
+  C2D_CHECK(count_volume_open_edges(loaded.value().mesh, 0) == 0);
 }
