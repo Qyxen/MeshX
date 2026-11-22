@@ -332,7 +332,8 @@ void MainWindow::run_from_step(StepId start_step) {
   QStringList cmds;
   if (static_cast<int>(start_step) <= static_cast<int>(StepId::Heal) && snapshot_.has_geometry) cmds.append("heal");
   if (static_cast<int>(start_step) <= static_cast<int>(StepId::Imprint) && snapshot_.has_geometry) cmds.append("imprint");
-  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Facet) && snapshot_.has_geometry) cmds.append("facet");
+  if (static_cast<int>(start_step) <= static_cast<int>(StepId::Facet) &&
+      (snapshot_.has_geometry || snapshot_.has_facets)) cmds.append("facet");
   if (static_cast<int>(start_step) <= static_cast<int>(StepId::Verify)) cmds.append("verify");
   if (!cmds.isEmpty()) enqueue_commands(cmds);
 }

@@ -167,15 +167,25 @@ Result<DagmcModel> read_h5m(std::string_view filepath) {
   }
 
   // 2. Read Tri3 connectivity
-  hid_t tds = H5Dopen2(f, "/tstt/elements/Tri3/connectivity", H5P_DEFAULT);
-  const std::int64_t tri_start = read_start_id(tds, 1);
-  hid_t tsp = H5Dget_space(tds);
-  hsize_t tdims[2] = {0, 0};
-  H5Sget_simple_extent_dims(tsp, tdims, nullptr);
-  H5Sclose(tsp);
-  std::vector<std::uint64_t> conn(tdims[0] * 3);
-  H5Dread(tds, H5T_NATIVE_UINT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, conn.data());
-  H5Dclose(tds);
+  auto read_conn = [&](const char* path, std::int64_t& start_out, hsize_t dims_out[2],
+                       std::vector<std::uint64_t>& buf_out) {
+    hid_t ds = H5Dopen2(f, path, H5P_DEFAULT);
+    if (ds < 0) return;
+    start_out = read_start_id(ds, 1);
+    hid_t sp = H5Dget_space(ds);
+    H5Sget_simple_extent_dims(sp, dims_out, nullptr);
+    H5Sclose(sp);
+    buf_out.resize(dims_out[0] * dims_out[1]);
+    if (dims_out[0] > 0) H5Dread(ds, H5T_NATIVE_UINT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, buf_out.data());
+    H5Dclose(ds);
+  };
+  std::int64_t tri_start = 1, tet_start = 1;
+  hsize_t tdims[2] = {0, 0}, tet_dims[2] = {0, 0};
+  std::vector<std::uint64_t> conn, tet_conn;
+  read_conn("/tstt/elements/Tri3/connectivity", tri_start, tdims, conn);
+  if (h5_exists(f, "/tstt/elements/Tet4/connectivity")) {
+    read_conn("/tstt/elements/Tet4/connectivity", tet_start, tet_dims, tet_conn);
+  }
 
   // 3. Read sets/list, contents, children
   hid_t lds = H5Dopen2(f, "/tstt/sets/list", H5P_DEFAULT);
@@ -351,14 +361,13 @@ Result<DagmcModel> read_h5m(std::string_view filepath) {
       surf.global_id = global_id.count(rs.handle)
                            ? static_cast<std::uint32_t>(global_id[rs.handle])
                            : (si + 1);
+      const auto n0 = static_cast<std::uint64_t>(node_start);
       expand_contents(rs, [&](std::uint64_t elem_h) {
         const std::int64_t tidx = static_cast<std::int64_t>(elem_h) - tri_start;
         if (tidx >= 0 && static_cast<std::size_t>(tidx) < tdims[0]) {
-          surf.tris.push_back({
-              static_cast<std::uint32_t>(conn[tidx * 3 + 0] - static_cast<std::uint64_t>(node_start)),
-              static_cast<std::uint32_t>(conn[tidx * 3 + 1] - static_cast<std::uint64_t>(node_start)),
-              static_cast<std::uint32_t>(conn[tidx * 3 + 2] - static_cast<std::uint64_t>(node_start)),
-          });
+          surf.tris.push_back({static_cast<std::uint32_t>(conn[tidx * 3 + 0] - n0),
+                               static_cast<std::uint32_t>(conn[tidx * 3 + 1] - n0),
+                               static_cast<std::uint32_t>(conn[tidx * 3 + 2] - n0)});
         }
       });
       model.mesh.surfaces.push_back(std::move(surf));
@@ -372,6 +381,18 @@ Result<DagmcModel> read_h5m(std::string_view filepath) {
       vol.name = (name_tag.count(rs.handle) && !name_tag[rs.handle].empty())
                      ? name_tag[rs.handle]
                      : ("Volume_" + std::to_string(vol.global_id));
+      const auto n0 = static_cast<std::uint64_t>(node_start);
+      if (tet_dims[0] > 0) {
+        expand_contents(rs, [&](std::uint64_t elem_h) {
+          const std::int64_t tidx = static_cast<std::int64_t>(elem_h) - tet_start;
+          if (tidx >= 0 && static_cast<std::size_t>(tidx) < tet_dims[0]) {
+            vol.tets.push_back({static_cast<std::uint32_t>(tet_conn[tidx * 4 + 0] - n0),
+                                static_cast<std::uint32_t>(tet_conn[tidx * 4 + 1] - n0),
+                                static_cast<std::uint32_t>(tet_conn[tidx * 4 + 2] - n0),
+                                static_cast<std::uint32_t>(tet_conn[tidx * 4 + 3] - n0)});
+          }
+        });
+      }
       model.mesh.volumes.push_back(std::move(vol));
     }
   }
