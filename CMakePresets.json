@@ -12,7 +12,7 @@
       "binaryDir": "${sourceDir}/build/dev",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CAD2DAGMC_BUILD_TESTS": "ON"
+        "MESHX_BUILD_TESTS": "ON"
       }
     },
     {
@@ -21,7 +21,7 @@
       "inherits": "release",
       "binaryDir": "${sourceDir}/build/gui",
       "cacheVariables": {
-        "CAD2DAGMC_WITH_GUI": "ON"
+        "MESHX_WITH_GUI": "ON"
       }
     },
     {
@@ -30,7 +30,7 @@
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CAD2DAGMC_BUILD_TESTS": "ON"
+        "MESHX_BUILD_TESTS": "ON"
       }
     },
     {

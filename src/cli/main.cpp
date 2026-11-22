@@ -4,25 +4,25 @@
 #include <string>
 #include <string_view>
 
-#include "cad2dagmc/api/inspect.hpp"
-#include "cad2dagmc/api/project.hpp"
+#include "meshx/api/inspect.hpp"
+#include "meshx/api/project.hpp"
 
-using namespace cad2dagmc::api;
+using namespace meshx::api;
 
 namespace {
 
 void print_usage() {
   std::fprintf(stderr,
                "Usage:\n"
-               "  cad2dagmc inspect <cad-file>\n"
-               "  cad2dagmc convert <in-cad> <out.h5m> [--material glob=mat] "
+               "  meshx inspect <cad-file>\n"
+               "  meshx convert <in-cad> <out.h5m> [--material glob=mat] "
                "[--deflection d] [--mesher occt|gmsh] [--gmsh-algo2d N] [--gmsh-algo3d N] [--volume-tets] "
                "[--overlaps error|ignore|priority|split] "
                "[--graveyard] [--vtk out.vtk] [--msh out.msh] [--tet-h5m out_tet.h5m] [--report out.json]\n"
-               "  cad2dagmc run <recipe.yaml>\n"
-               "  cad2dagmc verify <file.h5m> [--rays N] [--json out.json] "
+               "  meshx run <recipe.yaml>\n"
+               "  meshx verify <file.h5m> [--rays N] [--json out.json] "
                "[--openmc] [--particles N] [--vol-samples N] [--openmc-python py]\n"
-               "  cad2dagmc retag <in.h5m> -o <out.h5m> [--rename old=new] "
+               "  meshx retag <in.h5m> -o <out.h5m> [--rename old=new] "
                "[--vol id=mat]\n");
 }
 

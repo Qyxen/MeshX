@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/diagnostics_panel.hpp"
+#include "meshx/gui/diagnostics_panel.hpp"
 
 #include <QFile>
 #include <QFrame>
@@ -14,10 +14,10 @@
 
 #include <set>
 
-#include "cad2dagmc/gui/design_tokens.hpp"
-#include "cad2dagmc/gui/ui_components.hpp"
+#include "meshx/gui/design_tokens.hpp"
+#include "meshx/gui/ui_components.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 namespace {
 
 void set_label_role(QLabel* lbl, const char* role) {
@@ -262,11 +262,11 @@ void ReportPanel::export_json_or_html() {
         << ",\n  \"ray_leaks\": " << last_summary_.total_ray_leaks
         << ",\n  \"overlaps\": " << last_summary_.total_faceted_overlaps << "\n}\n";
   } else if (path.endsWith(".html", Qt::CaseInsensitive)) {
-    out << "<html><body><h1>cad2dagmc Verification Report</h1><pre>"
+    out << "<html><body><h1>MeshX Verification Report</h1><pre>"
         << report_text_->toPlainText().toHtmlEscaped() << "</pre></body></html>\n";
   } else {
     out << report_text_->toPlainText();
   }
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

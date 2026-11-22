@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/api/project.hpp"
-#include "cad2dagmc/api/python_cad.hpp"
+#include "meshx/api/project.hpp"
+#include "meshx/api/python_cad.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -10,23 +10,23 @@
 #include <set>
 #include <utility>
 
-#include "cad2dagmc/core/predicates.hpp"
-#include "cad2dagmc/dagmc/companion_io.hpp"
-#include "cad2dagmc/dagmc/dagmc_model.hpp"
-#include "cad2dagmc/dagmc/h5m_reader.hpp"
-#include "cad2dagmc/dagmc/h5m_writer.hpp"
-#include "cad2dagmc/dagmc/materials.hpp"
-#include "cad2dagmc/facet/facet_import.hpp"
-#include "cad2dagmc/facet/faceting.hpp"
-#include "cad2dagmc/geom/cad_import.hpp"
-#include "cad2dagmc/geom/healer.hpp"
-#include "cad2dagmc/geom/imprint.hpp"
-#include "cad2dagmc/geom/model.hpp"
-#include "cad2dagmc/geom/persistence.hpp"
-#include "cad2dagmc/verify/openmc_verify.hpp"
-#include "cad2dagmc/verify/verify.hpp"
+#include "meshx/core/predicates.hpp"
+#include "meshx/dagmc/companion_io.hpp"
+#include "meshx/dagmc/dagmc_model.hpp"
+#include "meshx/dagmc/h5m_reader.hpp"
+#include "meshx/dagmc/h5m_writer.hpp"
+#include "meshx/dagmc/materials.hpp"
+#include "meshx/facet/facet_import.hpp"
+#include "meshx/facet/faceting.hpp"
+#include "meshx/geom/cad_import.hpp"
+#include "meshx/geom/healer.hpp"
+#include "meshx/geom/imprint.hpp"
+#include "meshx/geom/model.hpp"
+#include "meshx/geom/persistence.hpp"
+#include "meshx/verify/openmc_verify.hpp"
+#include "meshx/verify/verify.hpp"
 
-namespace cad2dagmc::api {
+namespace meshx::api {
 namespace {
 
 geom::OverlapPolicy parse_overlap_policy(std::string_view s) {
@@ -166,7 +166,7 @@ Status Project::imprint(double fuzzy, std::string_view overlaps_policy,
 }
 
 std::size_t Project::assign_from_cad_names() {
-  return cad2dagmc::assign_from_cad_names(impl_->geom_model).assigned;
+  return meshx::assign_from_cad_names(impl_->geom_model).assigned;
 }
 
 std::size_t Project::assign_material_by_glob(std::string_view pattern, std::string_view material, bool overwrite) {
@@ -179,10 +179,10 @@ std::size_t Project::assign_material_by_glob(std::string_view pattern, std::stri
     if (n > 0) impl_->dagmc_model = make_dagmc_model(std::move(impl_->dagmc_model->mesh), impl_->dagmc_model->provenance);
     return n;
   }
-  return cad2dagmc::assign_material_by_glob(impl_->geom_model, pattern, material, overwrite).assigned;
+  return meshx::assign_material_by_glob(impl_->geom_model, pattern, material, overwrite).assigned;
 }
 std::size_t Project::assign_material_by_color(Rgb color, std::string_view material, float tol, bool overwrite) {
-  return cad2dagmc::assign_material_by_color(impl_->geom_model, color, material, tol, overwrite).assigned;
+  return meshx::assign_material_by_color(impl_->geom_model, color, material, tol, overwrite).assigned;
 }
 std::size_t Project::assign_material(const std::vector<std::uint32_t>& volume_ids, std::string_view material, bool overwrite) {
   if (impl_->geom_model.empty() && impl_->dagmc_model.has_value()) {
@@ -197,7 +197,7 @@ std::size_t Project::assign_material(const std::vector<std::uint32_t>& volume_id
   std::vector<VolumeId> ids;
   ids.reserve(volume_ids.size());
   for (std::uint32_t raw : volume_ids) ids.push_back(VolumeId{raw});
-  return cad2dagmc::assign_material_to_volumes(impl_->geom_model, ids, material, overwrite).assigned;
+  return meshx::assign_material_to_volumes(impl_->geom_model, ids, material, overwrite).assigned;
 }
 
 std::vector<std::uint32_t> Project::unassigned_volumes() const {
@@ -208,7 +208,7 @@ std::vector<std::uint32_t> Project::unassigned_volumes() const {
     }
     return out;
   }
-  for (VolumeId id : cad2dagmc::find_unassigned_volumes(impl_->geom_model)) out.push_back(id.value);
+  for (VolumeId id : meshx::find_unassigned_volumes(impl_->geom_model)) out.push_back(id.value);
   return out;
 }
 
@@ -246,7 +246,7 @@ std::size_t Project::set_surface_bc(const std::vector<std::uint32_t>& surface_id
 }
 
 std::size_t Project::assign_bc_by_plane(Vec3 point, Vec3 normal, std::string_view kind, double tol) {
-  return cad2dagmc::assign_bc_by_plane(impl_->geom_model, point, normal, parse_bc_kind(kind), tol);
+  return meshx::assign_bc_by_plane(impl_->geom_model, point, normal, parse_bc_kind(kind), tol);
 }
 void Project::enable_graveyard(double margin_fraction, double margin_abs, double thickness) {
   impl_->want_graveyard = true; impl_->graveyard_opts = GraveyardOptions{margin_fraction, margin_abs, thickness};
@@ -494,4 +494,4 @@ std::size_t Project::tetrahedra_count() const {
   return impl_->dagmc_model.has_value() ? total_tetrahedra(impl_->dagmc_model->mesh) : 0;
 }
 
-}  // namespace cad2dagmc::api
+}  // namespace meshx::api

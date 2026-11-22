@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/api/inspect.hpp"
+#include "meshx/api/inspect.hpp"
 
-#include "cad2dagmc/facet/facet_import.hpp"
-#include "cad2dagmc/geom/cad_import.hpp"
+#include "meshx/facet/facet_import.hpp"
+#include "meshx/geom/cad_import.hpp"
 
-namespace cad2dagmc::api {
+namespace meshx::api {
 
 Result<InspectSummary> inspect_file(std::string_view filepath) {
   const geom::CadFormat fmt = geom::probe_cad_format(filepath);
@@ -61,4 +61,4 @@ Result<InspectSummary> inspect_file(std::string_view filepath) {
   return Result<InspectSummary>::ok(std::move(out));
 }
 
-}  // namespace cad2dagmc::api
+}  // namespace meshx::api

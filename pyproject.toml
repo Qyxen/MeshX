@@ -4,7 +4,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cad2dagmc"
+name = "meshx"
 version = "0.1.0"
 description = "Convert CAD geometry into watertight DAGMC .h5m models for Monte Carlo transport"
 readme = "README.md"

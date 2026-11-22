@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/properties_panel.hpp"
+#include "meshx/gui/properties_panel.hpp"
 
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QStyle>
 #include <QVBoxLayout>
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 
 namespace {
 void update_valid_badge(QLabel* lbl, const QString& text) {
@@ -315,4 +315,4 @@ void PropertiesPanel::set_selection(
   stack_->setCurrentIndex(2);
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

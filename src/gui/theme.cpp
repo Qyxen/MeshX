@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/theme.hpp"
+#include "meshx/gui/theme.hpp"
 
 #include <QApplication>
 #include <QFile>
@@ -18,7 +18,7 @@ static void ensure_gui_resources() {
   }
 }
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 
 QColor icon_color_for_theme(ThemeMode mode) {
   return QColor(tokens_for(mode).text_primary);
@@ -98,4 +98,4 @@ void apply_application_theme(ThemeMode mode) {
   qApp->setStyleSheet(build_stylesheet(mode));
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/dagmc/dagmc_model.hpp"
+#include "meshx/dagmc/dagmc_model.hpp"
 
 #include <unordered_map>
 #include <utility>
 
-namespace cad2dagmc {
+namespace meshx {
 
 DagmcModel make_dagmc_model(FacetModel mesh, ProvenanceInfo prov) {
   DagmcModel model;
@@ -45,4 +45,4 @@ DagmcModel make_dagmc_model(FacetModel mesh, ProvenanceInfo prov) {
   return model;
 }
 
-}  // namespace cad2dagmc
+}  // namespace meshx

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/dagmc/companion_io.hpp"
+#include "meshx/dagmc/companion_io.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -10,9 +10,9 @@
 #include <unordered_map>
 #include <vector>
 
-#include "cad2dagmc/core/predicates.hpp"
+#include "meshx/core/predicates.hpp"
 
-namespace cad2dagmc {
+namespace meshx {
 
 Status write_vtk(const DagmcModel& model, std::string_view filepath) {
   const FacetModel& mesh = model.mesh;
@@ -34,8 +34,8 @@ Status write_vtk(const DagmcModel& model, std::string_view filepath) {
   const std::size_t total_cells = total_tris + total_tets;
 
   out << "# vtk DataFile Version 3.0\n";
-  out << (has_tets ? "cad2dagmc conformal surface + volume mesh\n"
-                   : "cad2dagmc surface mesh\n");
+  out << (has_tets ? "meshx conformal surface + volume mesh\n"
+                   : "meshx surface mesh\n");
   out << "ASCII\n";
   out << (has_tets ? "DATASET UNSTRUCTURED_GRID\n" : "DATASET POLYDATA\n");
   out << "POINTS " << mesh.nodes.size() << " double\n";
@@ -201,7 +201,7 @@ Status write_volume_stl(const FacetModel& mesh,
   }
 
   char header[80] = {};
-  std::strncpy(header, "cad2dagmc binary STL", sizeof(header) - 1);
+  std::strncpy(header, "meshx binary STL", sizeof(header) - 1);
   out.write(header, 80);
   out.write(reinterpret_cast<const char*>(&n_tris), 4);
 
@@ -227,4 +227,4 @@ Status write_volume_stl(const FacetModel& mesh,
   return Status::ok();
 }
 
-}  // namespace cad2dagmc
+}  // namespace meshx

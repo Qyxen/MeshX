@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/materials_panel.hpp"
+#include "meshx/gui/materials_panel.hpp"
 
 #include <QColorDialog>
 #include <QDialogButtonBox>
@@ -15,10 +15,10 @@
 
 #include <functional>
 
-#include "cad2dagmc/gui/design_tokens.hpp"
-#include "cad2dagmc/gui/ui_components.hpp"
+#include "meshx/gui/design_tokens.hpp"
+#include "meshx/gui/ui_components.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 namespace {
 
 bool glob_match_name(const QString& pat, const QString& str) {
@@ -385,4 +385,4 @@ void MaterialsPanel::refresh(const std::vector<api::VolumeSummary>& volumes) {
   mat_table_->blockSignals(false);
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

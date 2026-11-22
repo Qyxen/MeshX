@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/geom/queries.hpp"
+#include "meshx/geom/queries.hpp"
 
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
@@ -11,7 +11,7 @@
 #include <regex>
 #include <unordered_set>
 
-namespace cad2dagmc::geom {
+namespace meshx::geom {
 namespace {
 
 bool glob_match(std::string_view pattern, std::string_view text) {
@@ -201,4 +201,4 @@ std::vector<VolumeId> select_volumes_by_color(const Model& model,
   return out;
 }
 
-}  // namespace cad2dagmc::geom
+}  // namespace meshx::geom

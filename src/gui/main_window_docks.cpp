@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/main_window.hpp"
+#include "meshx/gui/main_window.hpp"
 
 #include <QButtonGroup>
 #include <QDockWidget>
@@ -13,9 +13,9 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
-#include "cad2dagmc/gui/command_exec.hpp"
+#include "meshx/gui/command_exec.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 
 void MainWindow::setup_docks() {
   // Left Dock: Clean EXPLORER (Volumes | Materials & BCs)
@@ -393,7 +393,7 @@ void MainWindow::setup_docks() {
   const bool omc_ok = api::is_openmc_validator_available();
   btn_openmc->setToolTip(
       omc_ok ? "Run OpenMC DAGMC OBB + stochastic volume + lost-particle validation (auto-assigns dummy materials to unassigned volumes)."
-             : "OpenMC Python env not auto-detected. Install OpenMC in Conda or set CAD2DAGMC_OPENMC_PYTHON.");
+             : "OpenMC Python env not auto-detected. Install OpenMC in Conda or set MESHX_OPENMC_PYTHON.");
   connect(btn_openmc, &QPushButton::clicked, this, &MainWindow::on_verify_openmc);
   step_cards_[5]->body_layout()->addLayout(ver_form);
   step_cards_[5]->body_layout()->addWidget(btn_ver);
@@ -495,4 +495,4 @@ void MainWindow::setup_docks() {
   resizeDocks({cmd_dock_}, {260}, Qt::Vertical);
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

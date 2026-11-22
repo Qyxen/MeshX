@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/icons.hpp"
+#include "meshx/gui/icons.hpp"
 
 #include <QHash>
 #include <QPainter>
@@ -7,9 +7,9 @@
 
 #include <cstdint>
 
-#include "cad2dagmc/gui/design_tokens.hpp"
+#include "meshx/gui/design_tokens.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 namespace {
 
 std::uint64_t cache_key(IconId id, const QColor& c, int size) {
@@ -349,4 +349,4 @@ QIcon make_icon(IconId id, const QColor& color, int size) {
   return out;
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

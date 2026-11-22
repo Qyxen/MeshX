@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/ui_components.hpp"
+#include "meshx/gui/ui_components.hpp"
 
 #include <QAbstractButton>
 #include <QDialog>
@@ -19,9 +19,9 @@
 #include <algorithm>
 #include <cstring>
 
-#include "cad2dagmc/gui/design_tokens.hpp"
+#include "meshx/gui/design_tokens.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 
 Badge::Badge(const QString& text, const char* role, QWidget* parent)
     : QLabel(text, parent) {
@@ -130,7 +130,7 @@ void Toast::show_message(const QString& text, bool is_error, int timeout_ms) {
 namespace {
 
 QString initial_dialog_dir() {
-  QSettings settings("cad2dagmc", "cad2dagmc");
+  QSettings settings("meshx", "meshx");
   const QString saved = settings.value("lastDialogDir").toString();
   if (!saved.isEmpty() && QDir(saved).exists()) return saved;
   return QDir::currentPath();
@@ -138,7 +138,7 @@ QString initial_dialog_dir() {
 
 void remember_dialog_dir(const QString& dir_path) {
   if (dir_path.isEmpty() || !QDir(dir_path).exists()) return;
-  QSettings settings("cad2dagmc", "cad2dagmc");
+  QSettings settings("meshx", "meshx");
   settings.setValue("lastDialogDir", dir_path);
 }
 
@@ -249,4 +249,4 @@ std::unique_ptr<QMessageBox> create_unsaved_changes_dialog(QWidget* parent) {
   return box;
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

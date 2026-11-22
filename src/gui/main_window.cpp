@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/main_window.hpp"
+#include "meshx/gui/main_window.hpp"
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -15,10 +15,10 @@
 #include <QStatusBar>
 #include <QUndoCommand>
 
-#include "cad2dagmc/gui/command_exec.hpp"
-#include "cad2dagmc/gui/ui_components.hpp"
+#include "meshx/gui/command_exec.hpp"
+#include "meshx/gui/ui_components.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 
 namespace {
 bool is_supported_cad_extension(const QString& path) {
@@ -30,7 +30,7 @@ bool is_supported_cad_extension(const QString& path) {
 }  // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-  setWindowTitle("cad2dagmc — CAD to Watertight DAGMC[*]");
+  setWindowTitle("MeshX[*]");
   resize(1600, 900);
   setMinimumSize(1100, 700);
   setAcceptDrops(true);
@@ -93,7 +93,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     update_status_badges();
   });
 
-  QSettings settings("cad2dagmc", "cad2dagmc-gui");
+  QSettings settings("meshx", "meshx-gui");
   apply_theme(settings.value("theme", "light").toString() == "dark" ? ThemeMode::Dark : ThemeMode::Light);
   if (settings.contains("geometry")) restoreGeometry(settings.value("geometry").toByteArray());
   if (settings.contains("windowState_v8")) restoreState(settings.value("windowState_v8").toByteArray());
@@ -120,7 +120,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     }
     if (ans == QMessageBox::Save) on_save_project();
   }
-  QSettings settings("cad2dagmc", "cad2dagmc-gui");
+  QSettings settings("meshx", "meshx-gui");
   settings.setValue("theme", theme_ == ThemeMode::Dark ? "dark" : "light");
   settings.setValue("geometry", saveGeometry());
   settings.setValue("windowState_v8", saveState());
@@ -476,4 +476,4 @@ void MainWindow::on_toggle_theme() {
   execute_command(theme_ == ThemeMode::Light ? "theme dark" : "theme light", false);
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

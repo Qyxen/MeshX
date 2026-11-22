@@ -3,9 +3,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, gui]
   pull_request:
-    branches: [main]
+    branches: [main, gui]
 
 jobs:
   hygiene:
@@ -62,6 +62,12 @@ jobs:
         run: cmake --build --preset gui -j
       - name: Test GUI (offscreen + xvfb)
         run: xvfb-run -a ctest --test-dir build/gui --output-on-failure
+      - name: Package .deb
+        run: cpack --config build/gui/CPackConfig.cmake -B build/pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meshx-deb
+          path: build/pkg/*.deb
 
   conda-dagmc:
     runs-on: ubuntu-24.04
@@ -71,7 +77,7 @@ jobs:
         with:
           auto-update-conda: true
           environment-file: environment.yml
-          activate-environment: cad2dagmc
+          activate-environment: meshx
       - name: Configure & build (conda)
         shell: bash -el {0}
         run: |

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/viewport_hud.hpp"
+#include "meshx/gui/viewport_hud.hpp"
 
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 
-#include "cad2dagmc/gui/design_tokens.hpp"
-#include "cad2dagmc/gui/icons.hpp"
-#include "cad2dagmc/gui/theme.hpp"
+#include "meshx/gui/design_tokens.hpp"
+#include "meshx/gui/icons.hpp"
+#include "meshx/gui/theme.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 
 ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
   setObjectName("ViewportHud");
@@ -143,4 +143,4 @@ void ViewportLeftToolbar::set_pick_mode(int mode) {
   }
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Release gate for cad2dagmc (Step 12.8).
+"""Release gate for meshx (Step 12.8).
 
 Runs:
 1. Repository hygiene check (<= 500 lines, SPDX, one-way DAG).
 2. CMake Release build & full CTest suite (C++, golden corpus, Python API).
-3. Optional OpenMC + DAGMC verification if cad2dagmc-test conda env is present.
+3. Optional OpenMC + DAGMC verification if meshx-test conda env is present.
 """
 
 from pathlib import Path

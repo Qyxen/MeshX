@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: BSD-3-Clause
 cmake_minimum_required(VERSION 3.22)
-project(cad2dagmc VERSION 0.1.0 LANGUAGES CXX)
+project(meshx VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(CAD2DAGMC_WITH_GUI    "Build Qt6 desktop GUI"            OFF)
-option(CAD2DAGMC_WITH_PYTHON "Build Python bindings (nanobind)" OFF)
-option(CAD2DAGMC_WITH_MOAB   "Enable optional MOAB H5M backend" OFF)
-option(CAD2DAGMC_BUILD_TESTS "Build unit and integration tests" ON)
+option(MESHX_WITH_GUI    "Build Qt6 desktop GUI"            OFF)
+option(MESHX_WITH_PYTHON "Build Python bindings (nanobind)" OFF)
+option(MESHX_WITH_MOAB   "Enable optional MOAB H5M backend" OFF)
+option(MESHX_BUILD_TESTS "Build unit and integration tests" ON)
 
 # Required core external dependencies (verified via CONFIG/Find modules)
 find_package(OpenCASCADE CONFIG REQUIRED)
@@ -39,27 +39,27 @@ foreach(_occt_tgt IN LISTS OpenCASCADE_LIBRARIES)
 endforeach()
 
 # Compiler warning flags (kept simple and portable)
-add_library(cad2dagmc_warnings INTERFACE)
+add_library(meshx_warnings INTERFACE)
 if(MSVC)
-  target_compile_options(cad2dagmc_warnings INTERFACE /W4)
+  target_compile_options(meshx_warnings INTERFACE /W4)
 else()
-  target_compile_options(cad2dagmc_warnings INTERFACE -Wall -Wextra -Wpedantic)
+  target_compile_options(meshx_warnings INTERFACE -Wall -Wextra -Wpedantic)
 endif()
 
 # Core library (no OCCT / HDF5 dependency)
-add_library(cad2dagmc_core STATIC
+add_library(meshx_core STATIC
   src/core/logger.cpp
   src/core/bvh.cpp
 )
-add_library(cad2dagmc::core ALIAS cad2dagmc_core)
-target_include_directories(cad2dagmc_core PUBLIC
+add_library(meshx::core ALIAS meshx_core)
+target_include_directories(meshx_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(cad2dagmc_core PRIVATE cad2dagmc_warnings)
+target_link_libraries(meshx_core PRIVATE meshx_warnings)
 
 # OCCT-first geometry model, import, healing, imprint, queries, and persistence
-add_library(cad2dagmc_geom STATIC
+add_library(meshx_geom STATIC
   src/geom/model.cpp
   src/geom/queries.cpp
   src/geom/persistence.cpp
@@ -67,19 +67,19 @@ add_library(cad2dagmc_geom STATIC
   src/geom/healer.cpp
   src/geom/imprint.cpp
 )
-add_library(cad2dagmc::geom ALIAS cad2dagmc_geom)
-target_include_directories(cad2dagmc_geom SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
-target_link_libraries(cad2dagmc_geom
-  PUBLIC cad2dagmc::core
+add_library(meshx::geom ALIAS meshx_geom)
+target_include_directories(meshx_geom SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
+target_link_libraries(meshx_geom
+  PUBLIC meshx::core
   PRIVATE
     TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKGeomAlgo TKTopAlgo TKBO TKBool TKShHealing
     TKCDF TKLCAF TKCAF TKXCAF TKXSBase TKSTEPBase TKSTEPAttr TKSTEP209 TKSTEP
     TKXDESTEP TKIGES TKXDEIGES
-    cad2dagmc_warnings
+    meshx_warnings
 )
 
 # Shared-edge watertight OCCT faceting + Gmsh backend + faceted file import
-add_library(cad2dagmc_facet STATIC
+add_library(meshx_facet STATIC
   src/facet/faceted_model.cpp
   src/facet/shared_edge_facet.cpp
   src/facet/gmsh_facet.cpp
@@ -87,106 +87,106 @@ add_library(cad2dagmc_facet STATIC
   src/facet/facet_import.cpp
   src/facet/faceting.cpp
 )
-add_library(cad2dagmc::facet ALIAS cad2dagmc_facet)
-target_include_directories(cad2dagmc_facet SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
-target_link_libraries(cad2dagmc_facet
-  PUBLIC cad2dagmc::geom
-  PRIVATE TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKTopAlgo TKMesh cad2dagmc_warnings
+add_library(meshx::facet ALIAS meshx_facet)
+target_include_directories(meshx_facet SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
+target_link_libraries(meshx_facet
+  PUBLIC meshx::geom
+  PRIVATE TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKTopAlgo TKMesh meshx_warnings
 )
 
 # DAGMC data model, materials/BCs/graveyard, H5M reader/writer, companion I/O
-add_library(cad2dagmc_dagmc STATIC
+add_library(meshx_dagmc STATIC
   src/dagmc/dagmc_model.cpp
   src/dagmc/materials.cpp
   src/dagmc/h5m_writer.cpp
   src/dagmc/h5m_reader.cpp
   src/dagmc/companion_io.cpp
 )
-add_library(cad2dagmc::dagmc ALIAS cad2dagmc_dagmc)
-target_link_libraries(cad2dagmc_dagmc
-  PUBLIC cad2dagmc::facet
-  PRIVATE TKernel TKMath TKBRep TKG3d TKGeomBase HDF5::HDF5 cad2dagmc_warnings
+add_library(meshx::dagmc ALIAS meshx_dagmc)
+target_link_libraries(meshx_dagmc
+  PUBLIC meshx::facet
+  PRIVATE TKernel TKMath TKBRep TKG3d TKGeomBase HDF5::HDF5 meshx_warnings
 )
 
 # Verification & reporting (watertight, orientation, ray-parity, overlaps, OpenMC)
-add_library(cad2dagmc_verify STATIC
+add_library(meshx_verify STATIC
   src/verify/verify.cpp
   src/verify/openmc_verify.cpp
 )
-add_library(cad2dagmc::verify ALIAS cad2dagmc_verify)
-target_link_libraries(cad2dagmc_verify
-  PUBLIC cad2dagmc::dagmc
-  PRIVATE cad2dagmc_warnings
+add_library(meshx::verify ALIAS meshx_verify)
+target_link_libraries(meshx_verify
+  PUBLIC meshx::dagmc
+  PRIVATE meshx_warnings
 )
 
 # Facade API (OCCT handles never cross this boundary)
-add_library(cad2dagmc_api STATIC
+add_library(meshx_api STATIC
   src/api/inspect.cpp
   src/api/project.cpp
   src/api/python_cad.cpp
   src/api/python_cad_script.cpp
   src/api/recipe.cpp
 )
-add_library(cad2dagmc::api ALIAS cad2dagmc_api)
-set_target_properties(cad2dagmc_api PROPERTIES POSITION_INDEPENDENT_CODE ON)
-set_target_properties(cad2dagmc_core cad2dagmc_geom cad2dagmc_facet cad2dagmc_dagmc cad2dagmc_verify
+add_library(meshx::api ALIAS meshx_api)
+set_target_properties(meshx_api PROPERTIES POSITION_INDEPENDENT_CODE ON)
+set_target_properties(meshx_core meshx_geom meshx_facet meshx_dagmc meshx_verify
   PROPERTIES POSITION_INDEPENDENT_CODE ON
 )
-target_link_libraries(cad2dagmc_api
-  PUBLIC cad2dagmc::core
-  PRIVATE cad2dagmc::verify cad2dagmc_warnings
+target_link_libraries(meshx_api
+  PUBLIC meshx::core
+  PRIVATE meshx::verify meshx_warnings
 )
 
 # ABI-stable C shared library for Python (and any FFI)
-add_library(cad2dagmc_c SHARED
+add_library(meshx_c SHARED
   src/api/c_api.cpp
 )
-target_link_libraries(cad2dagmc_c PRIVATE cad2dagmc::api cad2dagmc_warnings)
+target_link_libraries(meshx_c PRIVATE meshx::api meshx_warnings)
 
-# CLI executable (calls only cad2dagmc::api)
-add_executable(cad2dagmc src/cli/main.cpp)
-target_link_libraries(cad2dagmc PRIVATE cad2dagmc::api cad2dagmc_warnings)
+# CLI executable (calls only meshx::api)
+add_executable(meshx src/cli/main.cpp)
+target_link_libraries(meshx PRIVATE meshx::api meshx_warnings)
 
 # Toolkit-independent 3D camera / render helpers (depends only on core)
-add_library(cad2dagmc_render STATIC
+add_library(meshx_render STATIC
   src/render/camera.cpp
 )
-add_library(cad2dagmc::render ALIAS cad2dagmc_render)
-target_link_libraries(cad2dagmc_render
-  PUBLIC cad2dagmc::core
-  PRIVATE cad2dagmc_warnings
+add_library(meshx::render ALIAS meshx_render)
+target_link_libraries(meshx_render
+  PUBLIC meshx::core
+  PRIVATE meshx_warnings
 )
 
-if(CAD2DAGMC_WITH_MOAB)
+if(MESHX_WITH_MOAB)
   find_package(MOAB REQUIRED)
 endif()
 
-if(CAD2DAGMC_WITH_GUI)
+if(MESHX_WITH_GUI)
   find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
   set(CMAKE_AUTOMOC ON)
   set(CMAKE_AUTORCC ON)
-  add_library(cad2dagmc_gui_lib STATIC
+  add_library(meshx_gui_lib STATIC
     resources/gui.qrc
-    include/cad2dagmc/gui/app_state.hpp
-    include/cad2dagmc/gui/design_tokens.hpp
-    include/cad2dagmc/gui/icons.hpp
-    include/cad2dagmc/gui/theme.hpp
-    include/cad2dagmc/gui/ui_components.hpp
-    include/cad2dagmc/gui/pipeline_state.hpp
-    include/cad2dagmc/gui/pipeline_worker.hpp
-    include/cad2dagmc/gui/project_snapshot.hpp
-    include/cad2dagmc/gui/project_tree_model.hpp
-    include/cad2dagmc/gui/collapsible_card.hpp
-    include/cad2dagmc/gui/diagnostics_panel.hpp
-    include/cad2dagmc/gui/materials_panel.hpp
-    include/cad2dagmc/gui/properties_panel.hpp
-    include/cad2dagmc/gui/command_dock.hpp
-    include/cad2dagmc/gui/command_exec.hpp
-    include/cad2dagmc/gui/viewport_hud.hpp
-    include/cad2dagmc/gui/viewport_overlay.hpp
-    include/cad2dagmc/gui/viewport_scene.hpp
-    include/cad2dagmc/gui/viewport_widget.hpp
-    include/cad2dagmc/gui/main_window.hpp
+    include/meshx/gui/app_state.hpp
+    include/meshx/gui/design_tokens.hpp
+    include/meshx/gui/icons.hpp
+    include/meshx/gui/theme.hpp
+    include/meshx/gui/ui_components.hpp
+    include/meshx/gui/pipeline_state.hpp
+    include/meshx/gui/pipeline_worker.hpp
+    include/meshx/gui/project_snapshot.hpp
+    include/meshx/gui/project_tree_model.hpp
+    include/meshx/gui/collapsible_card.hpp
+    include/meshx/gui/diagnostics_panel.hpp
+    include/meshx/gui/materials_panel.hpp
+    include/meshx/gui/properties_panel.hpp
+    include/meshx/gui/command_dock.hpp
+    include/meshx/gui/command_exec.hpp
+    include/meshx/gui/viewport_hud.hpp
+    include/meshx/gui/viewport_overlay.hpp
+    include/meshx/gui/viewport_scene.hpp
+    include/meshx/gui/viewport_widget.hpp
+    include/meshx/gui/main_window.hpp
     src/gui/design_tokens.cpp
     src/gui/icons.cpp
     src/gui/theme.cpp
@@ -208,20 +208,20 @@ if(CAD2DAGMC_WITH_GUI)
     src/gui/python_cad_ui.cpp
     src/gui/main_window.cpp
   )
-  target_link_libraries(cad2dagmc_gui_lib
-    PUBLIC cad2dagmc::api cad2dagmc::render Qt6::Widgets Qt6::OpenGLWidgets
-    PRIVATE cad2dagmc_warnings
+  target_link_libraries(meshx_gui_lib
+    PUBLIC meshx::api meshx::render Qt6::Widgets Qt6::OpenGLWidgets
+    PRIVATE meshx_warnings
   )
-  add_executable(cad2dagmc-gui src/gui/main.cpp)
-  target_link_libraries(cad2dagmc-gui PRIVATE cad2dagmc_gui_lib cad2dagmc_warnings)
+  add_executable(meshx-gui src/gui/main.cpp)
+  target_link_libraries(meshx-gui PRIVATE meshx_gui_lib meshx_warnings)
 endif()
 
-if(CAD2DAGMC_WITH_PYTHON)
+if(MESHX_WITH_PYTHON)
   find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
   find_package(nanobind CONFIG REQUIRED)
 endif()
 
-if(CAD2DAGMC_BUILD_TESTS)
+if(MESHX_BUILD_TESTS)
   enable_testing()
   find_package(Catch2 3 QUIET)
   add_subdirectory(tests)
@@ -230,29 +230,29 @@ endif()
 # Benchmark binary (Phase 12.4)
 add_executable(bench_pipeline benchmarks/bench_pipeline.cpp)
 target_link_libraries(bench_pipeline
-  PRIVATE cad2dagmc::verify TKPrim TKBRep TKMath TKernel cad2dagmc_warnings
+  PRIVATE meshx::verify TKPrim TKBRep TKMath TKernel meshx_warnings
 )
 
 # Install rules & native Ubuntu .deb packaging via CPack (ADR-4)
 include(GNUInstallDirs)
-install(TARGETS cad2dagmc cad2dagmc_c
+install(TARGETS meshx meshx_c
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
-if(CAD2DAGMC_WITH_GUI)
-  install(TARGETS cad2dagmc-gui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-  install(FILES packaging/deb/cad2dagmc.desktop
+if(MESHX_WITH_GUI)
+  install(TARGETS meshx-gui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(FILES packaging/deb/meshx.desktop
     DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications
   )
-  install(FILES resources/icons/cad2dagmc.svg
+  install(FILES resources/icons/meshx.svg
     DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps
   )
 endif()
-install(DIRECTORY python/cad2dagmc
+install(DIRECTORY python/meshx
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/python3/dist-packages
 )
 
-set(CPACK_PACKAGE_NAME "cad2dagmc")
+set(CPACK_PACKAGE_NAME "meshx")
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
 set(CPACK_PACKAGE_CONTACT "approx-infinity")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Convert CAD geometry into watertight DAGMC .h5m models")

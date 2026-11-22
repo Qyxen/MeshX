@@ -11,23 +11,23 @@
 #include <filesystem>
 #include <iostream>
 
-#include "cad2dagmc/api/project.hpp"
-#include "cad2dagmc/gui/app_state.hpp"
-#include "cad2dagmc/gui/command_dock.hpp"
-#include "cad2dagmc/gui/command_exec.hpp"
-#include "cad2dagmc/gui/design_tokens.hpp"
-#include "cad2dagmc/gui/diagnostics_panel.hpp"
-#include "cad2dagmc/gui/icons.hpp"
-#include "cad2dagmc/gui/main_window.hpp"
-#include "cad2dagmc/gui/materials_panel.hpp"
-#include "cad2dagmc/gui/pipeline_state.hpp"
-#include "cad2dagmc/gui/project_tree_model.hpp"
-#include "cad2dagmc/gui/properties_panel.hpp"
-#include "cad2dagmc/gui/theme.hpp"
-#include "cad2dagmc/gui/ui_components.hpp"
-#include "cad2dagmc/gui/viewport_hud.hpp"
-#include "cad2dagmc/gui/viewport_scene.hpp"
-#include "cad2dagmc/render/camera.hpp"
+#include "meshx/api/project.hpp"
+#include "meshx/gui/app_state.hpp"
+#include "meshx/gui/command_dock.hpp"
+#include "meshx/gui/command_exec.hpp"
+#include "meshx/gui/design_tokens.hpp"
+#include "meshx/gui/diagnostics_panel.hpp"
+#include "meshx/gui/icons.hpp"
+#include "meshx/gui/main_window.hpp"
+#include "meshx/gui/materials_panel.hpp"
+#include "meshx/gui/pipeline_state.hpp"
+#include "meshx/gui/project_tree_model.hpp"
+#include "meshx/gui/properties_panel.hpp"
+#include "meshx/gui/theme.hpp"
+#include "meshx/gui/ui_components.hpp"
+#include "meshx/gui/viewport_hud.hpp"
+#include "meshx/gui/viewport_scene.hpp"
+#include "meshx/render/camera.hpp"
 
 namespace {
 
@@ -41,8 +41,8 @@ namespace {
     }                                                                      \
   } while (0)
 
-using namespace cad2dagmc;
-using namespace cad2dagmc::gui;
+using namespace meshx;
+using namespace meshx::gui;
 
 void test_theme_and_icons() {
   const QString light = build_stylesheet(ThemeMode::Light);
@@ -102,7 +102,7 @@ void test_command_parser() {
   GUI_REQUIRE(toks[1] == "my model/fuel pin.step");
   GUI_REQUIRE(quote_command_arg("a b.step") == "\"a b.step\"");
   GUI_REQUIRE(quote_command_arg("box.step") == "box.step");
-  GUI_REQUIRE(command_help_text().contains("cad2dagmc>"));
+  GUI_REQUIRE(command_help_text().contains("meshx>"));
   GUI_REQUIRE(known_command_names().contains("meshsize"));
   GUI_REQUIRE(known_command_names().contains("colorby"));
   GUI_REQUIRE(is_mutating_command("facet"));
@@ -248,7 +248,7 @@ void test_pipeline_state_and_500_vol_tree() {
 }
 
 void test_main_window_smoke() {
-  const auto tmp_dir = std::filesystem::temp_directory_path() / "cad2dagmc_gui_smoke";
+  const auto tmp_dir = std::filesystem::temp_directory_path() / "meshx_gui_smoke";
   std::filesystem::create_directories(tmp_dir);
   const auto stl_path = tmp_dir / "tet.stl";
   const auto h5m_path = tmp_dir / "tet.h5m";
@@ -409,7 +409,7 @@ void test_main_window_smoke() {
     }
   }
 
-  const auto proj_dir = tmp_dir / "saved_proj.cad2dagmc";
+  const auto proj_dir = tmp_dir / "saved_proj.meshx";
   std::filesystem::create_directories(proj_dir);
   win.save_project_dir(QString::fromStdString(proj_dir.string()));
   GUI_REQUIRE(std::filesystem::exists(proj_dir / "gui_state.ini"));

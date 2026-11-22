@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Repository hygiene checker for cad2dagmc.
+"""Repository hygiene checker for meshx.
 
 Checks:
 1. Every .hpp and .cpp file is <= 500 lines.
@@ -30,7 +30,7 @@ LAYER_DEPS = {
     "python": {"core", "api", "python"},
 }
 
-INCLUDE_RE = re.compile(r'^\s*#include\s+[<"]cad2dagmc/([a-z]+)/')
+INCLUDE_RE = re.compile(r'^\s*#include\s+[<"]meshx/([a-z]+)/')
 HEX_COLOR_RE = re.compile(r'"#[0-9A-Fa-f]{6}"')
 SKIP_DIRS = {".git", "build", "out", "__pycache__", ".pytest_cache"}
 
@@ -45,7 +45,7 @@ def iter_files(exts: set[str]):
 
 def module_of(path: Path) -> str | None:
     rel = path.relative_to(ROOT).parts
-    if len(rel) >= 3 and rel[0] == "include" and rel[1] == "cad2dagmc":
+    if len(rel) >= 3 and rel[0] == "include" and rel[1] == "meshx":
         return rel[2]
     if len(rel) >= 2 and rel[0] == "src":
         return rel[1]
@@ -74,7 +74,7 @@ def main() -> int:
                 if m and m.group(1) not in allowed:
                     errors.append(
                         f"{rel}:{lineno}: module '{mod}' must not include "
-                        f"'cad2dagmc/{m.group(1)}/...'"
+                        f"'meshx/{m.group(1)}/...'"
                     )
                 if mod == "gui" and path.name != "design_tokens.cpp":
                     if HEX_COLOR_RE.search(line):

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/dagmc/h5m_reader.hpp"
+#include "meshx/dagmc/h5m_reader.hpp"
 
 #include <hdf5.h>
 
@@ -10,10 +10,10 @@
 #include <unordered_map>
 #include <vector>
 
-#include "cad2dagmc/dagmc/h5m_writer.hpp"
-#include "cad2dagmc/dagmc/materials.hpp"
+#include "meshx/dagmc/h5m_writer.hpp"
+#include "meshx/dagmc/materials.hpp"
 
-namespace cad2dagmc {
+namespace meshx {
 namespace {
 
 bool h5_exists(hid_t loc, const char* path) {
@@ -288,14 +288,14 @@ Result<DagmcModel> read_h5m(std::string_view filepath) {
     }
   }
 
-  // Global tolerances & optional /cad2dagmc provenance
+  // Global tolerances & optional /meshx provenance
   model.mesh.faceting_tol = read_f64_attr(f, "/tstt/tags/FACETING_TOL", "global", 1e-3);
   model.mesh.geometry_resabs =
       read_f64_attr(f, "/tstt/tags/GEOMETRY_RESABS", "global", 1e-6);
-  model.provenance.tool_version = read_str_attr(f, "/cad2dagmc", "version", "0.1.0");
-  model.provenance.working_unit = read_str_attr(f, "/cad2dagmc", "working_unit", "cm");
-  model.provenance.source_unit = read_str_attr(f, "/cad2dagmc", "source_unit", "cm");
-  model.provenance.unit_scale = read_f64_attr(f, "/cad2dagmc", "unit_scale", 1.0);
+  model.provenance.tool_version = read_str_attr(f, "/meshx", "version", "0.1.0");
+  model.provenance.working_unit = read_str_attr(f, "/meshx", "working_unit", "cm");
+  model.provenance.source_unit = read_str_attr(f, "/meshx", "source_unit", "cm");
+  model.provenance.unit_scale = read_f64_attr(f, "/meshx", "unit_scale", 1.0);
   H5Fclose(f);
 
   // 5. Reconstruct Surfaces, Volumes, and Groups
@@ -496,4 +496,4 @@ Status retag_h5m(std::string_view in_path,
   return write_h5m(rebuilt, out_path);
 }
 
-}  // namespace cad2dagmc
+}  // namespace meshx

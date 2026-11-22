@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/geom/persistence.hpp"
+#include "meshx/geom/persistence.hpp"
 
 #include <BRep_Builder.hxx>
 #include <BinTools.hxx>
@@ -10,7 +10,7 @@
 #include <sstream>
 #include <string>
 
-namespace cad2dagmc::geom {
+namespace meshx::geom {
 namespace {
 
 std::string json_escape(std::string_view s) {
@@ -196,4 +196,4 @@ Result<Model> load_model_project(std::string_view dir_path) {
   return Result<Model>::ok(std::move(model));
 }
 
-}  // namespace cad2dagmc::geom
+}  // namespace meshx::geom

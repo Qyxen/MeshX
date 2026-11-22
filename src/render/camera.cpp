@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/render/camera.hpp"
+#include "meshx/render/camera.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace cad2dagmc::render {
+namespace meshx::render {
 namespace {
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float kDegToRad = kPi / 180.0f;
@@ -110,4 +110,4 @@ std::array<float, 16> OrbitCamera::projection_matrix(float aspect) const {
   };
 }
 
-}  // namespace cad2dagmc::render
+}  // namespace meshx::render

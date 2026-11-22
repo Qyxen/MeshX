@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Phase 1 OpenMC + DAGMC smoke test (Step 1.5).
 
-Verifies that cad2dagmc-written .h5m files load in OpenMC + DAGMC, build
+Verifies that meshx-written .h5m files load in OpenMC + DAGMC, build
 OBB trees cleanly, pass OpenMC's official stochastic volume calculation
 against analytic volumes, and run 10,000-particle fixed-source transport
 with zero lost particles.

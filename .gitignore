@@ -1,3 +1,6 @@
+# Documentation builds
+docs/_build/
+
 # Build outputs
 build/
 out/

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/command_dock.hpp"
-#include "cad2dagmc/gui/command_exec.hpp"
-#include "cad2dagmc/gui/ui_components.hpp"
+#include "meshx/gui/command_dock.hpp"
+#include "meshx/gui/command_exec.hpp"
+#include "meshx/gui/ui_components.hpp"
 
 #include <QApplication>
 #include <QClipboard>
@@ -24,9 +24,9 @@
 #include <fstream>
 #include <sstream>
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 namespace {
-constexpr const char* kPrompt = "cad2dagmc> ";
+constexpr const char* kPrompt = "meshx> ";
 QString ts_prefix(const char* level) {
   return QString("[%1] [%2] ")
       .arg(QDateTime::currentDateTime().toString("HH:mm:ss"), level);
@@ -170,7 +170,7 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   // 1. Console tab (clean terminal REPL; actions live on the tab corner bar)
   repl_ = new CommandReplEdit(tabs_);
   repl_->set_completions(known_command_names());
-  repl_->setToolTip("Type a command at cad2dagmc> (Tab=complete, Up/Down=history, Ctrl+L=clear, 'help')");
+  repl_->setToolTip("Type a command at meshx> (Tab=complete, Up/Down=history, Ctrl+L=clear, 'help')");
   connect(repl_, &CommandReplEdit::command_submitted, this,
           &CommandDockWidget::command_requested);
   tabs_->addTab(repl_, "Console");
@@ -202,7 +202,7 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
           &CommandDockWidget::command_requested);
   diag_tab_idx_ = tabs_->addTab(diagnostics_, "Problems (0)");
 
-  // 3. Script tab (supports Python CadQuery/Paramak scripts and cad2dagmc CLI workflows)
+  // 3. Script tab (supports Python CadQuery/Paramak scripts and meshx CLI workflows)
   auto* script_page = new QWidget(tabs_);
   auto* s_lay = new QVBoxLayout(script_page);
   s_lay->setContentsMargins(4, 4, 4, 4);
@@ -224,7 +224,7 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   script_editor_ = new QPlainTextEdit(script_page);
   script_editor_->setFont(compact_mono_font());
   script_editor_->setPlaceholderText(
-      "# Enter a Python CAD script (CadQuery / Paramak) OR cad2dagmc CLI commands:\n"
+      "# Enter a Python CAD script (CadQuery / Paramak) OR MeshX CLI commands:\n"
       "#   import cadquery as cq\n"
       "#   result = cq.Workplane(\"XY\").box(10, 10, 10).faces(\">Z\").hole(3)\n"
       "#\n"
@@ -254,7 +254,7 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   });
   connect(btn_open, &QPushButton::clicked, this, [this] {
     const QString path = open_file_dialog(
-        this, "Open Script", "Scripts (*.py *.c2d *.txt *.jou);;Python CAD (*.py);;All Files (*)");
+        this, "Open Script", "Scripts (*.py *.mx *.txt *.jou);;Python CAD (*.py);;All Files (*)");
     if (path.isEmpty()) return;
     std::ifstream in{path.toStdString()};
     std::ostringstream buf;
@@ -268,8 +268,8 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   connect(btn_save, &QPushButton::clicked, this, [this, looks_like_python] {
     const bool is_py = looks_like_python(script_editor_->toPlainText());
     const QString path = save_file_dialog(
-        this, "Save Script", is_py ? "model.py" : "workflow.c2d",
-        "Python CAD (*.py);;cad2dagmc Script (*.c2d)");
+        this, "Save Script", is_py ? "model.py" : "workflow.mx",
+        "Python CAD (*.py);;MeshX Script (*.mx)");
     if (path.isEmpty()) return;
     std::ofstream out{path.toStdString()};
     out << script_editor_->toPlainText().toStdString();
@@ -334,9 +334,9 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   connect(btn_save_log, &QToolButton::clicked, this, [this, script_page, hist_page, btn_save, history_text] {
     QWidget* cur = tabs_->currentWidget();
     if (cur == script_page) { btn_save->click(); return; }
-    const QString def = (cur == error_view_) ? "cad2dagmc_errors.log"
-                      : ((cur == hist_page) ? "cad2dagmc_history.c2d" : "cad2dagmc_console.log");
-    const QString path = save_file_dialog(this, "Save Tab Content", def, "Log / Script (*.log *.txt *.c2d)");
+    const QString def = (cur == error_view_) ? "meshx_errors.log"
+                      : ((cur == hist_page) ? "meshx_history.mx" : "meshx_console.log");
+    const QString path = save_file_dialog(this, "Save Tab Content", def, "Log / Script (*.log *.txt *.mx)");
     if (path.isEmpty()) return;
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -384,4 +384,4 @@ void CommandDockWidget::echo_command(const QString& cmd, bool ok) {
   repl_->append_output(ts_prefix(ok ? "OK" : "FAIL") + "Finished Command: " + cmd);
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

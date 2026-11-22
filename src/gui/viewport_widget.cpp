@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/viewport_widget.hpp"
+#include "meshx/gui/viewport_widget.hpp"
 
 #include <QFileDialog>
 #include <QKeyEvent>
@@ -15,11 +15,11 @@
 #include <algorithm>
 #include <cmath>
 
-#include "cad2dagmc/gui/design_tokens.hpp"
-#include "cad2dagmc/gui/viewport_hud.hpp"
-#include "cad2dagmc/gui/viewport_overlay.hpp"
+#include "meshx/gui/design_tokens.hpp"
+#include "meshx/gui/viewport_hud.hpp"
+#include "meshx/gui/viewport_overlay.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 
 ViewportWidget::ViewportWidget(QWidget* parent) : QOpenGLWidget(parent) {
   setMinimumSize(260, 200);
@@ -487,4 +487,4 @@ void ViewportWidget::paintGL() {
   paint_viewport_overlays(painter, size(), view, stats);
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

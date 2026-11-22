@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "cad2dagmc/gui/command_exec.hpp"
+#include "meshx/gui/command_exec.hpp"
 
 #include <QElapsedTimer>
 #include <QStatusBar>
@@ -7,9 +7,9 @@
 #include <memory>
 #include <vector>
 
-#include "cad2dagmc/gui/main_window.hpp"
+#include "meshx/gui/main_window.hpp"
 
-namespace cad2dagmc::gui {
+namespace meshx::gui {
 
 namespace {
 
@@ -82,7 +82,7 @@ QString quote_command_arg(const QString& arg) {
 }
 
 QString command_help_text() {
-  QString out = "cad2dagmc> Commands:";
+  QString out = "meshx> Commands:";
   for (const auto& c : kCommands) out += QString("\n  %1  —  %2").arg(QString::fromLatin1(c.usage), -46).arg(c.summary);
   return out;
 }
@@ -492,4 +492,4 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   finish_sync(false, "Unknown command: '" + cmd + "'. Type 'help' for available commands.");
 }
 
-}  // namespace cad2dagmc::gui
+}  // namespace meshx::gui

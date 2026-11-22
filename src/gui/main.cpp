@@ -2,7 +2,7 @@
 #include <QApplication>
 #include <QSurfaceFormat>
 
-#include "cad2dagmc/gui/main_window.hpp"
+#include "meshx/gui/main_window.hpp"
 
 int main(int argc, char** argv) {
   QSurfaceFormat fmt;
@@ -12,10 +12,10 @@ int main(int argc, char** argv) {
   QSurfaceFormat::setDefaultFormat(fmt);
 
   QApplication app(argc, argv);
-  app.setApplicationName("cad2dagmc");
+  app.setApplicationName("meshx");
   app.setApplicationVersion("0.1.0");
 
-  cad2dagmc::gui::MainWindow win;
+  meshx::gui::MainWindow win;
   win.show();
   if (argc >= 2) {
     win.open_cad_file(QString::fromLocal8Bit(argv[1]));
