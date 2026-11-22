@@ -10,6 +10,14 @@ description = "Convert CAD geometry into watertight DAGMC .h5m models for Monte 
 readme = "README.md"
 license = { text = "BSD-3-Clause" }
 requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+cadquery = ["cadquery>=2.4"]
+paramak = ["paramak", "cadquery>=2.4"]
+build123d = ["build123d"]
+numpy = ["numpy"]
+all = ["cadquery>=2.4", "paramak", "numpy"]
 
 [tool.setuptools.packages.find]
 where = ["python"]

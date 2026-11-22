@@ -17,6 +17,9 @@ const char* c2d_last_error(const c2d_project* p);
 
 int c2d_import_cad(c2d_project* p, const char* filepath);
 int c2d_import_brep(c2d_project* p, const char* data, size_t len);
+int c2d_import_brep_ex(c2d_project* p, const char* data, size_t len, const char* source_unit);
+int c2d_rename_volume(c2d_project* p, uint32_t volume_id, const char* new_name);
+int c2d_set_volume_color(c2d_project* p, uint32_t volume_id, float r, float g, float b);
 int c2d_heal(c2d_project* p, double tolerance, int unify_faces);
 int c2d_imprint(c2d_project* p, double fuzzy, const char* overlaps_policy);
 

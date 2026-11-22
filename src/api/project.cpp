@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "cad2dagmc/api/project.hpp"
+#include "cad2dagmc/api/python_cad.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -94,6 +95,7 @@ Project::Project(Project&&) noexcept = default;
 Project& Project::operator=(Project&&) noexcept = default;
 
 Status Project::import_cad(std::string_view filepath) {
+  if (has_ext_ci(filepath, ".py")) return import_python_script(filepath);
   if (has_ext_ci(filepath, ".h5m")) {
     auto hres = read_h5m(filepath);
     if (hres.is_err()) return Status::err(hres.error().code, hres.error().message);
@@ -107,8 +109,7 @@ Status Project::import_cad(std::string_view filepath) {
       fmt == geom::CadFormat::Ply || fmt == geom::CadFormat::Off ||
       fmt == geom::CadFormat::Msh || fmt == geom::CadFormat::Vtk ||
       has_ext_ci(filepath, ".vtk") || has_ext_ci(filepath, ".msh")) {
-    FacetImportOptions fopts;
-    fopts.working_unit = impl_->working_unit;
+    FacetImportOptions fopts; fopts.working_unit = impl_->working_unit;
     auto fres = import_faceted_file(filepath, fopts);
     if (fres.is_err()) return Status::err(fres.error().code, fres.error().message);
     impl_->geom_model = geom::Model(impl_->working_unit);
@@ -116,25 +117,33 @@ Status Project::import_cad(std::string_view filepath) {
     impl_->last_verify.reset(); impl_->last_openmc_issues.clear();
     return Status::ok();
   }
-  geom::CadImportOptions opts;
-  opts.working_unit = impl_->working_unit;
+  geom::CadImportOptions opts; opts.working_unit = impl_->working_unit;
   auto res = geom::import_cad(filepath, opts);
   if (res.is_err()) return Status::err(res.error().code, res.error().message);
-  impl_->geom_model = std::move(res.value());
-  impl_->dagmc_model.reset();
-  impl_->last_verify.reset();
+  impl_->geom_model = std::move(res.value()); impl_->dagmc_model.reset(); impl_->last_verify.reset();
   return Status::ok();
 }
 
-Status Project::import_brep_bytes(std::string_view brep_data) {
-  geom::CadImportOptions opts;
-  opts.working_unit = impl_->working_unit;
+Status Project::import_brep_bytes(std::string_view brep_data, std::string_view source_unit) {
+  geom::CadImportOptions opts; opts.working_unit = impl_->working_unit;
+  if (!source_unit.empty()) {
+    auto u = parse_unit(source_unit);
+    if (!u.has_value()) return Status::err(ErrorCode::InvalidArgument, "Unknown source unit: " + std::string(source_unit));
+    opts.override_source_unit = *u;
+  }
   auto res = geom::import_brep_bytes(brep_data, opts);
   if (res.is_err()) return Status::err(res.error().code, res.error().message);
-  impl_->geom_model = std::move(res.value());
-  impl_->dagmc_model.reset();
-  impl_->last_verify.reset();
+  impl_->geom_model = std::move(res.value()); impl_->dagmc_model.reset(); impl_->last_verify.reset();
   return Status::ok();
+}
+
+Status Project::import_python_script(std::string_view script_path, std::string_view python_executable,
+                                     std::string_view target_name, std::string_view source_unit,
+                                     ProgressSink progress, CancelToken cancel, std::string* out_log) {
+  PythonCadImportOptions opts{std::string(script_path), std::string(python_executable),
+                              std::string(target_name), std::string(source_unit),
+                              std::move(progress), std::move(cancel)};
+  return import_python_cad_script(*this, opts, out_log);
 }
 
 Status Project::heal(double tolerance, bool unify_faces) {
@@ -205,15 +214,19 @@ std::vector<std::uint32_t> Project::unassigned_volumes() const {
 
 bool Project::rename_volume(std::uint32_t volume_id, std::string_view new_name) {
   if (!impl_->geom_model.empty()) {
-    if (auto* v = impl_->geom_model.find_volume(VolumeId{volume_id})) {
-      v->name = std::string(new_name);
-      return true;
-    }
+    if (auto* v = impl_->geom_model.find_volume(VolumeId{volume_id})) { v->name = std::string(new_name); return true; }
   }
   if (impl_->dagmc_model.has_value()) {
     for (auto& v : impl_->dagmc_model->mesh.volumes) {
       if (v.global_id == volume_id) { v.name = std::string(new_name); return true; }
     }
+  }
+  return false;
+}
+
+bool Project::set_volume_color(std::uint32_t volume_id, Rgb color) {
+  if (!impl_->geom_model.empty()) {
+    if (auto* v = impl_->geom_model.find_volume(VolumeId{volume_id})) { v->color = color; return true; }
   }
   return false;
 }
@@ -345,28 +358,22 @@ Status Project::export_dagmc(std::string_view h5m_path,
 }
 
 Status Project::save(std::string_view project_dir) const {
-  if (!impl_->geom_model.empty()) {
-    return geom::save_model_project(impl_->geom_model, project_dir);
-  }
+  if (!impl_->geom_model.empty()) return geom::save_model_project(impl_->geom_model, project_dir);
   if (impl_->dagmc_model.has_value()) {
     std::filesystem::create_directories(project_dir);
-    return write_h5m(*impl_->dagmc_model,
-                     (std::filesystem::path(project_dir) / "facets.h5m").string());
+    return write_h5m(*impl_->dagmc_model, (std::filesystem::path(project_dir) / "facets.h5m").string());
   }
   return Status::err(ErrorCode::InvalidArgument, "No geometry or facets to save");
 }
 
 Status Project::load(std::string_view project_dir) {
-  const std::filesystem::path facets_path =
-      std::filesystem::path(project_dir) / "facets.h5m";
+  const std::filesystem::path facets_path = std::filesystem::path(project_dir) / "facets.h5m";
   if (std::filesystem::exists(facets_path) &&
       !std::filesystem::exists(std::filesystem::path(project_dir) / "geometry.brep")) {
     return import_cad(facets_path.string());
   }
   auto res = geom::load_model_project(project_dir);
-  if (res.is_err()) {
-    return Status::err(res.error().code, res.error().message);
-  }
+  if (res.is_err()) return Status::err(res.error().code, res.error().message);
   impl_->geom_model = std::move(res.value());
   impl_->dagmc_model.reset();
   impl_->last_verify.reset();
@@ -389,15 +396,12 @@ std::vector<VolumeSummary> Project::volumes() const {
       for (std::uint32_t si : v.surf_indices) {
         if (si >= mesh.surfaces.size()) continue;
         for (const auto& t : mesh.surfaces[si].tris) {
-          box.expand(mesh.nodes[t[0]]);
-          box.expand(mesh.nodes[t[1]]);
-          box.expand(mesh.nodes[t[2]]);
+          box.expand(mesh.nodes[t[0]]); box.expand(mesh.nodes[t[1]]); box.expand(mesh.nodes[t[2]]);
         }
       }
-      const std::string name =
-          v.name.empty() ? ("vol_" + std::to_string(v.global_id)) : v.name;
-      const double vol = std::abs(volume_signed_volume(mesh, vi));
-      out.push_back(VolumeSummary{v.global_id, name, v.material, Rgb{}, vol, box});
+      const std::string name = v.name.empty() ? ("vol_" + std::to_string(v.global_id)) : v.name;
+      out.push_back(VolumeSummary{v.global_id, name, v.material, Rgb{},
+                                  std::abs(volume_signed_volume(mesh, vi)), box});
     }
   }
   return out;

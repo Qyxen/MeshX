@@ -51,6 +51,12 @@ class MainWindow : public QMainWindow {
   ~MainWindow() override;
 
   void open_cad_file(const QString& path);
+  void open_python_cad_file(const QString& path,
+                            const QString& target_var = QString(),
+                            const QString& source_unit = QString(),
+                            bool track_recent = true);
+  void run_python_cad_code(const QString& code,
+                           const QString& source_unit = QString());
   void open_project_dir(const QString& dir_path);
   void save_project_dir(const QString& dir_path);
   void execute_command(const QString& raw, bool from_console = true);

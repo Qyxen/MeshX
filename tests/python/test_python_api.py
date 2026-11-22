@@ -8,6 +8,11 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python"))
 import cad2dagmc
+from cad2dagmc.cad_extract import (
+    ExtractedSolid,
+    apply_material_tags,
+    extract_solids,
+)
 
 
 def test_end_to_end():
@@ -43,5 +48,184 @@ def test_end_to_end():
         print("Phase 10 Python API test PASSED!")
 
 
+def test_cad_extract_and_unit_scaling():
+    # Verify volume rename API and invalid unit validation via C ABI
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        off_path = tmp_dir / "box.off"
+        off_path.write_text(
+            "OFF\n8 6 0\n"
+            "0 0 0\n10 0 0\n10 10 0\n0 10 0\n"
+            "0 0 10\n10 0 10\n10 10 10\n0 10 10\n"
+            "4 0 3 2 1\n4 4 5 6 7\n4 0 1 5 4\n"
+            "4 2 3 7 6\n4 0 4 7 3\n4 1 2 6 5\n",
+            encoding="utf-8",
+        )
+        p = cad2dagmc.Project(units="cm").import_cad(off_path)
+        assert p.rename_volume(1, "blanket")
+        p.assign_material([1], "Li4SiO4")
+        assert p.volumes[0].name == "blanket"
+        assert p.volumes[0].material == "Li4SiO4"
+        try:
+            p.import_brep_bytes(b"", source_unit="invalid_unit")
+            raise AssertionError("Expected RuntimeError on invalid source_unit")
+        except RuntimeError:
+            pass
+
+    # Verify Paramak Reactor & CadQuery Assembly extraction rules
+    FakeReactor = type(
+        "Reactor",
+        (),
+        {"__module__": "paramak.parametric_reactors.ball_reactor"},
+    )
+    FakeCqShape = type(
+        "Solid",
+        (),
+        {"__module__": "cadquery.occ_impl.shapes"},
+    )
+    FakeAssy = type(
+        "Assembly",
+        (),
+        {"__module__": "cadquery.assembly"},
+    )
+
+    class MockShape(FakeCqShape):
+        __module__ = "cadquery.occ_impl.shapes"
+
+        def __init__(self, tag):
+            self.wrapped = tag
+
+        def Solids(self):
+            return [self]
+
+        def moved(self, loc):
+            return self
+
+    class MockPmComp:
+        def __init__(self, name, mat, col, tag):
+            self.name = name
+            self.material_tag = mat
+            self.color = col
+            self.solid = MockShape(tag)
+
+    reactor = FakeReactor()
+    reactor.shapes_and_components = [
+        MockPmComp("plasma", "vacuum", (0.9, 0.2, 0.8), "S1"),
+        MockPmComp("firstwall", "tungsten", (0.5, 0.5, 0.5), "S2"),
+    ]
+    entries, ngroups = extract_solids(reactor)
+    assert ngroups == 2 and len(entries) == 2
+    assert entries[0].name == "plasma" and entries[0].material == "vacuum"
+    assert entries[1].name == "firstwall" and entries[1].material == "tungsten"
+
+    # Verify dict glob overrides and list length validation
+    apply_material_tags(entries, ngroups, {"first*": "eurofer", "plasma": "void"})
+    assert [e.material for e in entries] == ["void", "eurofer"]
+    apply_material_tags(entries, ngroups, ["dt", "be"])
+    assert [e.material for e in entries] == ["dt", "be"]
+    try:
+        apply_material_tags(entries, ngroups, ["only_one"])
+        raise AssertionError("Expected ValueError on mismatched tag count")
+    except ValueError:
+        pass
+
+    # Verify CadQuery Assembly traversal with nested child locations/metadata
+    class MockChild(FakeAssy):
+        __module__ = "cadquery.assembly"
+
+        def __init__(self, name, obj, mat, col):
+            self.name = name
+            self.obj = obj
+            self.loc = 1
+            self.metadata = {"material": mat}
+            self.color = col
+            self.children = []
+            self.traverse = lambda: None
+
+    root = FakeAssy()
+    root.name = "root"
+    root.obj = None
+    root.loc = 1
+    root.metadata = {}
+    root.color = None
+    root.traverse = lambda: None
+    root.children = [
+        MockChild("coil", MockShape("C1"), "copper", (200, 100, 50)),
+        MockChild("shield", MockShape("C2"), "", (0.1, 0.2, 0.3)),
+    ]
+    a_entries, a_groups = extract_solids(root)
+    assert a_groups == 2 and len(a_entries) == 2
+    assert a_entries[0].material == "copper"
+    assert abs(a_entries[0].color[0] - 200 / 255.0) < 1e-6
+
+    # Verify paramak.Assembly subclass (e.g. returned by paramak.tokamak_from_plasma)
+    PmAssy = type(
+        "Assembly",
+        (),
+        {"__module__": "paramak.assembly"},
+    )
+
+    class MockPmAssy(PmAssy):
+        __module__ = "paramak.assembly"
+
+        def __init__(self):
+            self.name = "tokamak"
+            self.obj = None
+            self.loc = None
+            self.metadata = {}
+            self.color = None
+            self.traverse = lambda: None
+            self.toCompound = lambda: None
+            self.children = [
+                MockChild("plasma", MockShape("P1"), "vacuum", (0.9, 0.2, 0.8)),
+                MockChild("blanket", MockShape("P2"), "Li4SiO4", (0.2, 0.7, 0.3)),
+            ]
+
+    pm_entries, pm_groups = extract_solids(MockPmAssy())
+    assert pm_groups == 2 and len(pm_entries) == 2
+    assert pm_entries[0].name == "plasma" and pm_entries[0].material == "vacuum"
+    assert pm_entries[1].name == "blanket" and pm_entries[1].material == "Li4SiO4"
+
+    # Verify build123d Compound / Paramak v2+ Compound with children, labels, and to_tuple() colors
+    class B123dColor:
+        def __init__(self, r, g, b):
+            self._rgba = (r, g, b, 1.0)
+
+        def to_tuple(self):
+            return self._rgba
+
+    class B123dSolid:
+        def __init__(self, label, tag, col):
+            self.label = label
+            self.wrapped = tag
+            self.color = col
+            self.children = ()
+
+        def solids(self):
+            return [self]
+
+    class B123dCompound:
+        __module__ = "build123d.topology.composite"
+
+        def __init__(self, kids):
+            self.label = "tokamak"
+            self.children = kids
+            self.wrapped = "COMP"
+
+        def solids(self):
+            return self.children
+
+    bd = B123dCompound([
+        B123dSolid("inboard_shield", "B1", B123dColor(0.2, 0.3, 0.8)),
+        B123dSolid("plasma", "B2", B123dColor(0.9, 0.2, 0.7)),
+    ])
+    bd_entries, _ = extract_solids(bd)
+    assert len(bd_entries) == 2
+    assert bd_entries[0].name == "inboard_shield" and bd_entries[0].color == (0.2, 0.3, 0.8)
+    assert bd_entries[1].name == "plasma" and bd_entries[1].color == (0.9, 0.2, 0.7)
+    print("cad_extract & Paramak/CadQuery tests PASSED!")
+
+
 if __name__ == "__main__":
     test_end_to_end()
+    test_cad_extract_and_unit_scaling()

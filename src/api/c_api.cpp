@@ -73,6 +73,23 @@ int c2d_import_brep(c2d_project* p, const char* data, size_t len) {
   return record_status(p, p->proj.import_brep_bytes(std::string_view(data, len)));
 }
 
+int c2d_import_brep_ex(c2d_project* p, const char* data, size_t len, const char* source_unit) {
+  if (!p || !data) return 1;
+  return record_status(
+      p, p->proj.import_brep_bytes(std::string_view(data, len),
+                                   source_unit ? source_unit : ""));
+}
+
+int c2d_rename_volume(c2d_project* p, uint32_t volume_id, const char* new_name) {
+  if (!p || !new_name) return 1;
+  return p->proj.rename_volume(volume_id, new_name) ? 0 : 1;
+}
+
+int c2d_set_volume_color(c2d_project* p, uint32_t volume_id, float r, float g, float b) {
+  if (!p) return 1;
+  return p->proj.set_volume_color(volume_id, cad2dagmc::Rgb{r, g, b}) ? 0 : 1;
+}
+
 int c2d_heal(c2d_project* p, double tolerance, int unify_faces) {
   if (!p) return 1;
   return record_status(p, p->proj.heal(tolerance, unify_faces != 0));

@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
-#include <unordered_map>
 
 #include "cad2dagmc/core/predicates.hpp"
 #include "cad2dagmc/gui/design_tokens.hpp"
@@ -223,18 +222,16 @@ ViewportVertexBuffers build_scene_buffers(
   out.tri_ids.reserve(mesh.triangles.size() * 6);
   out.tri_quality.reserve(mesh.triangles.size());
 
-  // Per-surface smooth vertex normals + feature edge extraction (GUI-4.1, GUI-4.3)
-  struct EdgeAdj {
+  // Contiguous half-edge list (sorted in-place) avoids per-edge hash heap allocations on large CAD meshes.
+  struct EdgeRec {
+    std::uint64_t key = 0;
     std::uint32_t n0 = 0;
     std::uint32_t n1 = 0;
-    std::uint32_t surf_a = 0;
-    std::uint32_t surf_b = 0;
-    Vec3 norm_a{};
-    Vec3 norm_b{};
-    int count = 0;
+    std::uint32_t surf = 0;
+    Vec3 norm{};
   };
-  std::unordered_map<std::uint64_t, EdgeAdj> edge_map;
-  edge_map.reserve(mesh.triangles.size() * 2);
+  std::vector<EdgeRec> half_edges;
+  half_edges.reserve(mesh.triangles.size() * 3);
 
   for (std::size_t i = 0; i < mesh.triangles.size(); ++i) {
     const auto& t = mesh.triangles[i];
@@ -283,33 +280,27 @@ ViewportVertexBuffers build_scene_buffers(
     for (int e = 0; e < 3; ++e) {
       const std::uint32_t u = verts[e];
       const std::uint32_t v = verts[(e + 1) % 3];
-      auto& adj = edge_map[edge_key(u, v)];
-      if (adj.count == 0) {
-        adj.n0 = u;
-        adj.n1 = v;
-        adj.surf_a = sid;
-        adj.norm_a = n;
-        adj.count = 1;
-      } else if (adj.count == 1) {
-        adj.surf_b = sid;
-        adj.norm_b = n;
-        adj.count = 2;
-      } else {
-        ++adj.count;
-      }
+      half_edges.push_back(EdgeRec{edge_key(u, v), u, v, sid, n});
     }
   }
 
   // Extract CAD feature edges: surface-ID boundaries or sharp dihedral angles >= dihedral_deg (GUI-4.3)
+  std::sort(half_edges.begin(), half_edges.end(),
+            [](const EdgeRec& lhs, const EdgeRec& rhs) { return lhs.key < rhs.key; });
   const double cos_thresh = std::cos(dihedral_deg * 3.14159265358979323846 / 180.0);
   const Rgb feat_col = active_tokens().mesh_edge_overlay;
-  for (const auto& [_, adj] : edge_map) {
-    const bool is_boundary = (adj.count == 1) || (adj.surf_a != adj.surf_b);
-    const bool is_sharp = (adj.count >= 2) && (dot(adj.norm_a, adj.norm_b) < cos_thresh);
+  for (std::size_t i = 0; i < half_edges.size();) {
+    std::size_t j = i + 1;
+    while (j < half_edges.size() && half_edges[j].key == half_edges[i].key) ++j;
+    const std::size_t cnt = j - i;
+    const EdgeRec& e0 = half_edges[i];
+    const bool is_boundary = (cnt == 1) || (e0.surf != half_edges[i + 1].surf);
+    const bool is_sharp = (cnt >= 2) && (dot(e0.norm, half_edges[i + 1].norm) < cos_thresh);
     if (is_boundary || is_sharp) {
-      push_line_vert(out.feature_edges, mesh.nodes[adj.n0], feat_col);
-      push_line_vert(out.feature_edges, mesh.nodes[adj.n1], feat_col);
+      push_line_vert(out.feature_edges, mesh.nodes[e0.n0], feat_col);
+      push_line_vert(out.feature_edges, mesh.nodes[e0.n1], feat_col);
     }
+    i = j;
   }
 
   for (const auto& [p0, p1] : mesh.open_edges) {

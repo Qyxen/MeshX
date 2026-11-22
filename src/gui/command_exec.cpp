@@ -17,7 +17,8 @@ namespace {
 struct CommandEntry { const char* name; const char* usage; const char* summary; bool mutates_project; };
 
 constexpr CommandEntry kCommands[] = {
-    {"import", "import <path>", "Import CAD/DAGMC/mesh (STEP/IGES/BREP/H5M/MSH/VTK/STL/OBJ/OFF/PLY)", true},
+    {"import", "import <path> [var] [unit]", "Import CAD/DAGMC/Python (STEP/IGES/BREP/PY/H5M/MSH/VTK/STL)", true},
+    {"py", "py <code>", "Execute inline CadQuery/Paramak Python code and render solids", true},
     {"heal", "heal [tol]", "Heal geometry (default tol from PipelineSettings)", true},
     {"imprint", "imprint [fuzzy] [policy]", "Imprint & merge (policy: error|priority|split|ignore)", true},
     {"material", "material <glob|id> [id] <mat>", "Assign material by volume name glob or volume ID", true},
@@ -132,15 +133,10 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   }
   if (cmd == "view") {
     const QString v = (toks.size() >= 2) ? toks[1].toLower() : "iso";
-    if (v == "iso") viewport_->set_standard_view(45, 30);
-    else if (v == "front") viewport_->set_standard_view(0, 0);
-    else if (v == "back") viewport_->set_standard_view(180, 0);
-    else if (v == "left") viewport_->set_standard_view(-90, 0);
-    else if (v == "right") viewport_->set_standard_view(90, 0);
-    else if (v == "top") viewport_->set_standard_view(0, 89);
-    else if (v == "bottom") viewport_->set_standard_view(0, -89);
-    else { finish_sync(false, "Unknown view: " + v); return; }
-    finish_sync(true); return;
+    static const struct { const char* k; float az, el; } kV[] = {
+        {"iso", 45, 30}, {"front", 0, 0}, {"back", 180, 0}, {"left", -90, 0}, {"right", 90, 0}, {"top", 0, 89}, {"bottom", 0, -89}};
+    for (const auto& e : kV) if (v == e.k) { viewport_->set_standard_view(e.az, e.el); finish_sync(true); return; }
+    finish_sync(false, "Unknown view: " + v); return;
   }
   if (cmd == "theme") {
     const QString t = (toks.size() >= 2) ? toks[1].toLower() : "";
@@ -150,25 +146,19 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   }
   if (cmd == "colorby") {
     const QString m = (toks.size() >= 2) ? toks[1].toLower() : "";
-    if (m == "volume") viewport_->set_color_by(ColorByMode::Volume);
-    else if (m == "material") viewport_->set_color_by(ColorByMode::Material);
-    else if (m == "status") viewport_->set_color_by(ColorByMode::Status);
-    else if (m == "bc") viewport_->set_color_by(ColorByMode::BoundaryCondition);
-    else if (m == "cad") viewport_->set_color_by(ColorByMode::CadColor);
-    else if (m == "quality") viewport_->set_color_by(ColorByMode::QualityHeatmap);
-    else { finish_sync(false, "Usage: colorby <volume|material|status|bc|cad|quality>"); return; }
-    finish_sync(true); return;
+    static const struct { const char* k; ColorByMode mode; } kM[] = {
+        {"volume", ColorByMode::Volume}, {"material", ColorByMode::Material}, {"status", ColorByMode::Status},
+        {"bc", ColorByMode::BoundaryCondition}, {"cad", ColorByMode::CadColor}, {"quality", ColorByMode::QualityHeatmap}};
+    for (const auto& e : kM) if (m == e.k) { viewport_->set_color_by(e.mode); finish_sync(true); return; }
+    finish_sync(false, "Usage: colorby <volume|material|status|bc|cad|quality>"); return;
   }
   if (cmd == "clip") {
     const QString ax = (toks.size() >= 2) ? toks[1].toLower() : "off";
     const float pos = (toks.size() >= 3) ? toks[2].toFloat() : 0.5f;
-    if (ax == "off" || ax == "none") viewport_->set_clip_plane(ClipAxis::None, pos);
-    else if (ax == "x") viewport_->set_clip_plane(ClipAxis::X, pos);
-    else if (ax == "y") viewport_->set_clip_plane(ClipAxis::Y, pos);
-    else if (ax == "z") viewport_->set_clip_plane(ClipAxis::Z, pos);
-    else if (ax == "view" || ax == "camera") viewport_->set_clip_plane(ClipAxis::View, pos);
-    else { finish_sync(false, "Usage: clip <off|x|y|z|view> [0..1]"); return; }
-    finish_sync(true); return;
+    static const struct { const char* k; ClipAxis a; } kA[] = {
+        {"off", ClipAxis::None}, {"none", ClipAxis::None}, {"x", ClipAxis::X}, {"y", ClipAxis::Y}, {"z", ClipAxis::Z}, {"view", ClipAxis::View}, {"camera", ClipAxis::View}};
+    for (const auto& e : kA) if (ax == e.k) { viewport_->set_clip_plane(e.a, pos); finish_sync(true); return; }
+    finish_sync(false, "Usage: clip <off|x|y|z|view> [0..1]"); return;
   }
   if (cmd == "grid" || cmd == "ortho") {
     const bool on = (toks.size() >= 2) ? (toks[1].toLower() == "on" || toks[1] == "1") : true;
@@ -198,23 +188,18 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   }
   if (cmd == "surfaces") {
     int with_bc = 0; for (const auto& s : snapshot_.surfaces) if (!s.bc.empty()) ++with_bc;
-    finish_sync(true, QString("Surfaces: %1 total (%2 with boundary conditions)").arg(snapshot_.surfaces.size()).arg(with_bc));
-    return;
+    finish_sync(true, QString("Surfaces: %1 total (%2 with boundary conditions)").arg(snapshot_.surfaces.size()).arg(with_bc)); return;
   }
   if (cmd == "material") {
-    std::map<std::uint32_t, std::string> before;
-    for (const auto& v : snapshot_.volumes) before[v.id] = v.material;
+    std::map<std::uint32_t, std::string> before; for (const auto& v : snapshot_.volumes) before[v.id] = v.material;
     auto record_mat_undo = [&](const QString& label) {
-      std::map<std::uint32_t, std::string> after;
-      for (const auto& v : snapshot_.volumes) after[v.id] = v.material;
+      std::map<std::uint32_t, std::string> after; for (const auto& v : snapshot_.volumes) after[v.id] = v.material;
       if (before == after) return;
       auto apply_mats = [this](const std::map<std::uint32_t, std::string>& mp) {
         for (const auto& [id, m] : mp) project_.assign_material({id}, m, true);
-        on_settings_changed(pipeline_state_, StepId::Materials);
-        refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+        on_settings_changed(pipeline_state_, StepId::Materials); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
       };
-      push_metadata_undo(label, [apply_mats, before] { apply_mats(before); },
-                         [apply_mats, after] { apply_mats(after); });
+      push_metadata_undo(label, [apply_mats, before] { apply_mats(before); }, [apply_mats, after] { apply_mats(after); });
     };
     if (toks.size() >= 4 && toks[1].toLower() == "id") {
       const std::uint32_t vid = toks[2].toUInt();
@@ -263,9 +248,20 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
                           .arg(settings_.gy_margin).arg(settings_.gy_thickness));
     return;
   }
+  if (cmd == "py" || trimmed.startsWith("from cadquery") || trimmed.startsWith("from paramak") ||
+      (cmd == "import" && toks.size() >= 3 && (toks[2] == "as" || toks[1] == "cadquery" || toks[1] == "paramak"))) {
+    const QString code = (cmd == "py") ? trimmed.mid(2).trimmed() : trimmed;
+    if (code.isEmpty()) { finish_sync(false, "Usage: py <code>"); return; }
+    if (!code.contains('\n') && !code.contains(';') && !code.contains('=') &&
+        (code.startsWith("import ") || code.startsWith("from "))) {
+      finish_sync(false, "Paste multi-line Python code in the 'Script' tab and click Run Script."); return;
+    }
+    run_python_cad_code(code); return;
+  }
   if (cmd == "import") {
-    if (toks.size() < 2) { finish_sync(false, "Usage: import <path>"); return; }
-    open_cad_file(toks[1]);
+    if (toks.size() < 2) { finish_sync(false, "Usage: import <path> [var] [unit]"); return; }
+    if (toks[1].endsWith(".py", Qt::CaseInsensitive)) open_python_cad_file(toks[1], toks.size() >= 3 ? toks[2] : QString(), toks.size() >= 4 ? toks[3] : QString());
+    else open_cad_file(toks[1]);
     return;
   }
   if (cmd == "heal") {
@@ -375,7 +371,9 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     if (toks.size() >= 6) settings_.mesher = (toks[5].toLower() == "gmsh") ? "gmsh" : "occt";
     if (toks.size() >= 7) { settings_.volume_tets = (toks[6].toLower() == "tet"); if (settings_.volume_tets) settings_.mesher = "gmsh"; }
     sync_widgets_from_settings();
-    const double defl = settings_.deflection, ang = settings_.angular_deg, mn = settings_.min_size, mx = settings_.max_size;
+    const double defl = is_prev ? 0.0 : settings_.deflection;
+    const double ang = is_prev ? std::max(settings_.angular_deg, 15.0) : settings_.angular_deg;
+    const double mn = is_prev ? 0.0 : settings_.min_size, mx = is_prev ? 0.0 : settings_.max_size;
     const std::string backend = is_prev ? "occt" : settings_.mesher;
     const bool do_tets = is_prev ? false : settings_.volume_tets;
     const int a2d = settings_.gmsh_algo_2d, a3d = settings_.gmsh_algo_3d;

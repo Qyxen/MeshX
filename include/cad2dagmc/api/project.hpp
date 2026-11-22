@@ -108,7 +108,14 @@ class Project {
 
   // Pipeline steps
   Status import_cad(std::string_view filepath);
-  Status import_brep_bytes(std::string_view brep_data);
+  Status import_brep_bytes(std::string_view brep_data, std::string_view source_unit = "");
+  Status import_python_script(std::string_view script_path,
+                              std::string_view python_executable = "",
+                              std::string_view target_name = "",
+                              std::string_view source_unit = "",
+                              ProgressSink progress = {},
+                              CancelToken cancel = {},
+                              std::string* out_log = nullptr);
   Status heal(double tolerance = 1e-6, bool unify_faces = false);
   Status imprint(double fuzzy = 0.0,
                  std::string_view overlaps_policy = "error",
@@ -128,6 +135,7 @@ class Project {
                               std::string_view material,
                               bool overwrite = true);
   bool rename_volume(std::uint32_t volume_id, std::string_view new_name);
+  bool set_volume_color(std::uint32_t volume_id, Rgb color);
   std::size_t set_surface_bc(const std::vector<std::uint32_t>& surface_ids,
                              std::string_view kind);
   std::vector<std::uint32_t> unassigned_volumes() const;

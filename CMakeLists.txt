@@ -123,6 +123,8 @@ target_link_libraries(cad2dagmc_verify
 add_library(cad2dagmc_api STATIC
   src/api/inspect.cpp
   src/api/project.cpp
+  src/api/python_cad.cpp
+  src/api/python_cad_script.cpp
   src/api/recipe.cpp
 )
 add_library(cad2dagmc::api ALIAS cad2dagmc_api)
@@ -203,6 +205,7 @@ if(CAD2DAGMC_WITH_GUI)
     src/gui/main_window_menus.cpp
     src/gui/main_window_docks.cpp
     src/gui/main_window_export.cpp
+    src/gui/python_cad_ui.cpp
     src/gui/main_window.cpp
   )
   target_link_libraries(cad2dagmc_gui_lib

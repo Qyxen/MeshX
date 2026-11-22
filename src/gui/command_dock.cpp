@@ -7,11 +7,13 @@
 #include <QClipboard>
 #include <QDateTime>
 #include <QFile>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QTabBar>
 #include <QTextCursor>
 #include <QTextStream>
@@ -186,25 +188,10 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
     c_lay->addWidget(b);
     return b;
   };
-  auto* btn_copy = make_cbtn("Copy", "Copy console log");
-  auto* btn_clear = make_cbtn("Clear", "Clear console (Ctrl+L)");
-  auto* btn_save_log = make_cbtn("Save", "Save console log...");
+  auto* btn_copy = make_cbtn("Copy", "Copy current tab text");
+  auto* btn_clear = make_cbtn("Clear", "Clear current tab (Console / Script / Errors / History)");
+  auto* btn_save_log = make_cbtn("Save", "Save current tab content...");
   auto* btn_hide = make_cbtn("×", "Hide console (F12)");
-  connect(btn_copy, &QToolButton::clicked, this, [this] {
-    QApplication::clipboard()->setText(repl_->toPlainText());
-  });
-  connect(btn_clear, &QToolButton::clicked, repl_, &CommandReplEdit::clear_console);
-  connect(btn_save_log, &QToolButton::clicked, this, [this] {
-    const QString path = save_file_dialog(
-        this, "Save Console Log", "cad2dagmc_console.log", "Log Files (*.log *.txt)");
-    if (path.isEmpty()) return;
-    QFile f(path);
-    if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-      QTextStream out(&f);
-      out << repl_->toPlainText();
-    }
-  });
-  connect(btn_hide, &QToolButton::clicked, this, &CommandDockWidget::close_requested);
   tabs_->setCornerWidget(corner, Qt::BottomRightCorner);
 
   // 2. Problems tab (GUI-5.3)
@@ -215,16 +202,21 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
           &CommandDockWidget::command_requested);
   diag_tab_idx_ = tabs_->addTab(diagnostics_, "Problems (0)");
 
-  // 3. Script tab
+  // 3. Script tab (supports Python CadQuery/Paramak scripts and cad2dagmc CLI workflows)
   auto* script_page = new QWidget(tabs_);
   auto* s_lay = new QVBoxLayout(script_page);
   s_lay->setContentsMargins(4, 4, 4, 4);
   auto* s_bar = new QHBoxLayout();
   auto* btn_run = new QPushButton("Run Script", script_page);
   btn_run->setProperty("primary", true);
+  script_mode_combo_ = new QComboBox(script_page);
+  script_mode_combo_->addItem("Auto (Python / CLI)", "auto");
+  script_mode_combo_->addItem("Python CAD (CadQuery / Paramak)", "python");
+  script_mode_combo_->addItem("CLI Commands", "cli");
   auto* btn_open = new QPushButton("Open...", script_page);
   auto* btn_save = new QPushButton("Save...", script_page);
   s_bar->addWidget(btn_run);
+  s_bar->addWidget(script_mode_combo_);
   s_bar->addWidget(btn_open);
   s_bar->addWidget(btn_save);
   s_bar->addStretch();
@@ -232,13 +224,29 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   script_editor_ = new QPlainTextEdit(script_page);
   script_editor_->setFont(compact_mono_font());
   script_editor_->setPlaceholderText(
-      "# Enter cad2dagmc commands (one per line):\n"
-      "# import model.step\n# heal 1e-6\n# imprint 0 priority\n"
-      "# material * steel\n# facet 0.01 15\n# verify 1000\n# export model.h5m\n");
+      "# Enter a Python CAD script (CadQuery / Paramak) OR cad2dagmc CLI commands:\n"
+      "#   import cadquery as cq\n"
+      "#   result = cq.Workplane(\"XY\").box(10, 10, 10).faces(\">Z\").hole(3)\n"
+      "#\n"
+      "# Or CLI commands:\n"
+      "#   import model.step / heal 1e-6 / imprint 0 priority / facet 0.01 15 / export model.h5m\n");
 
-  connect(btn_run, &QPushButton::clicked, this, [this] {
+  auto looks_like_python = [](const QString& text) -> bool {
+    static const QRegularExpression kPyRe(
+        R"((?:^|\n)\s*(?:import\s+(?:cadquery|paramak|build123d|OCP|math|numpy)\b|from\s+(?:cadquery|paramak|build123d|OCP)\b|def\s+\w+\s*\(|class\s+\w+|show_object\s*\(|\w+\s*=\s*))");
+    return kPyRe.match(text).hasMatch();
+  };
+
+  connect(btn_run, &QPushButton::clicked, this, [this, looks_like_python] {
+    const QString text = script_editor_->toPlainText();
+    if (text.trimmed().isEmpty()) return;
+    const QString mode = script_mode_combo_ ? script_mode_combo_->currentData().toString() : "auto";
+    if (mode == "python" || (mode == "auto" && looks_like_python(text))) {
+      emit python_script_requested(text);
+      return;
+    }
     QStringList cmds;
-    for (const QString& line : script_editor_->toPlainText().split('\n')) {
+    for (const QString& line : text.split('\n')) {
       const QString trimmed = line.trimmed();
       if (!trimmed.isEmpty() && !trimmed.startsWith('#')) cmds.append(trimmed);
     }
@@ -246,16 +254,22 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   });
   connect(btn_open, &QPushButton::clicked, this, [this] {
     const QString path = open_file_dialog(
-        this, "Open Script", "Scripts (*.c2d *.txt *.jou);;All Files (*)");
+        this, "Open Script", "Scripts (*.py *.c2d *.txt *.jou);;Python CAD (*.py);;All Files (*)");
     if (path.isEmpty()) return;
     std::ifstream in{path.toStdString()};
     std::ostringstream buf;
     buf << in.rdbuf();
     script_editor_->setPlainText(QString::fromStdString(buf.str()));
+    if (script_mode_combo_) {
+      script_mode_combo_->setCurrentIndex(
+          QFileInfo(path).suffix().toLower() == "py" ? 1 : 0);
+    }
   });
-  connect(btn_save, &QPushButton::clicked, this, [this] {
+  connect(btn_save, &QPushButton::clicked, this, [this, looks_like_python] {
+    const bool is_py = looks_like_python(script_editor_->toPlainText());
     const QString path = save_file_dialog(
-        this, "Save Script", "workflow.c2d", "cad2dagmc Script (*.c2d)");
+        this, "Save Script", is_py ? "model.py" : "workflow.c2d",
+        "Python CAD (*.py);;cad2dagmc Script (*.c2d)");
     if (path.isEmpty()) return;
     std::ofstream out{path.toStdString()};
     out << script_editor_->toPlainText().toStdString();
@@ -297,6 +311,41 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   h_lay->addLayout(h_bar);
   h_lay->addWidget(history_list_, 1);
   tabs_->addTab(hist_page, "History");
+
+  auto history_text = [this] {
+    QStringList lines;
+    for (int i = 0; i < history_list_->count(); ++i) lines.append(history_list_->item(i)->text());
+    return lines.join('\n');
+  };
+  connect(btn_copy, &QToolButton::clicked, this, [this, script_page, hist_page, history_text] {
+    QWidget* cur = tabs_->currentWidget();
+    if (cur == script_page) QApplication::clipboard()->setText(script_editor_->toPlainText());
+    else if (cur == error_view_) QApplication::clipboard()->setText(error_view_->toPlainText());
+    else if (cur == hist_page) QApplication::clipboard()->setText(history_text());
+    else QApplication::clipboard()->setText(repl_->toPlainText());
+  });
+  connect(btn_clear, &QToolButton::clicked, this, [this, script_page, hist_page] {
+    QWidget* cur = tabs_->currentWidget();
+    if (cur == script_page) script_editor_->clear();
+    else if (cur == error_view_) error_view_->clear();
+    else if (cur == hist_page) { history_list_->clear(); history_combo_->clear(); }
+    else repl_->clear_console();
+  });
+  connect(btn_save_log, &QToolButton::clicked, this, [this, script_page, hist_page, btn_save, history_text] {
+    QWidget* cur = tabs_->currentWidget();
+    if (cur == script_page) { btn_save->click(); return; }
+    const QString def = (cur == error_view_) ? "cad2dagmc_errors.log"
+                      : ((cur == hist_page) ? "cad2dagmc_history.c2d" : "cad2dagmc_console.log");
+    const QString path = save_file_dialog(this, "Save Tab Content", def, "Log / Script (*.log *.txt *.c2d)");
+    if (path.isEmpty()) return;
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      QTextStream out(&f);
+      out << (cur == error_view_ ? error_view_->toPlainText()
+                                 : (cur == hist_page ? history_text() : repl_->toPlainText()));
+    }
+  });
+  connect(btn_hide, &QToolButton::clicked, this, &CommandDockWidget::close_requested);
 
   main_lay->addWidget(tabs_);
 }

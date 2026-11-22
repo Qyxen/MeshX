@@ -23,8 +23,8 @@ namespace cad2dagmc::gui {
 namespace {
 bool is_supported_cad_extension(const QString& path) {
   static const QStringList kExts = {
-      "step", "stp", "iges", "igs", "brep", "h5m",
-      "msh",  "vtk", "stl",  "obj", "off",  "ply"};
+      "step", "stp", "iges", "igs", "brep", "py",
+      "h5m",  "msh", "vtk",  "stl", "obj",  "off", "ply"};
   return kExts.contains(QFileInfo(path).suffix().toLower());
 }
 }  // namespace
@@ -219,6 +219,10 @@ void MainWindow::open_cad_file(const QString& path) {
     command_dock_->log_error("Unsupported file extension: " + path);
     return;
   }
+  if (QFileInfo(path).suffix().toLower() == "py") {
+    open_python_cad_file(path);
+    return;
+  }
   last_import_path_ = path;
   add_recent_file(path);
   const QString cmd = "import " + quote_command_arg(path);
@@ -283,9 +287,10 @@ void MainWindow::dropEvent(QDropEvent* event) {
 
 void MainWindow::on_import() {
   const QStringList paths = open_files_dialog(
-      this, "Import CAD, Mesh, or DAGMC File(s)",
-      "All Supported (*.step *.stp *.iges *.igs *.brep *.h5m *.msh *.vtk *.stl *.obj *.off *.ply);;"
+      this, "Import CAD, Python Script, Mesh, or DAGMC File(s)",
+      "All Supported (*.step *.stp *.iges *.igs *.brep *.py *.h5m *.msh *.vtk *.stl *.obj *.off *.ply);;"
       "CAD B-Rep (*.step *.stp *.iges *.igs *.brep);;"
+      "Python CAD — CadQuery / Paramak (*.py);;"
       "Mesh & DAGMC (*.h5m *.msh *.vtk *.stl *.obj *.off *.ply);;All Files (*)");
   QStringList cmds;
   for (const QString& p : paths) cmds.append("import " + quote_command_arg(p));

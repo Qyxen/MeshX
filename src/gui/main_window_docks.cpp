@@ -197,7 +197,7 @@ void MainWindow::setup_docks() {
   // 1. Import
   step_cards_[0] = new CollapsibleCard("1.", "Import Geometry", false, panel);
   auto* imp_btns = new QHBoxLayout();
-  auto* btn_imp_cad = new QPushButton("Import CAD / Mesh...", step_cards_[0]);
+  auto* btn_imp_cad = new QPushButton("Import CAD / .py...", step_cards_[0]);
   auto* btn_open_prj = new QPushButton("Open Project...", step_cards_[0]);
   connect(btn_imp_cad, &QPushButton::clicked, this, &MainWindow::on_import);
   connect(btn_open_prj, &QPushButton::clicked, this, &MainWindow::on_open_project);
@@ -333,7 +333,7 @@ void MainWindow::setup_docks() {
   });
   step_cards_[4]->body_layout()->addWidget(volume_tets_cb_);
   deflection_ = new QDoubleSpinBox(step_cards_[4]);
-  deflection_->setDecimals(6); deflection_->setRange(0.0, 10.0); deflection_->setValue(settings_.deflection);
+  deflection_->setDecimals(6); deflection_->setRange(0.0, 1000.0); deflection_->setValue(settings_.deflection);
   connect(deflection_, &QDoubleSpinBox::valueChanged, this, [this, mark_fac_dirty](double v) { settings_.deflection = v; mark_fac_dirty(); });
   angular_deg_ = new QDoubleSpinBox(step_cards_[4]);
   angular_deg_->setRange(1.0, 60.0); angular_deg_->setValue(settings_.angular_deg);
@@ -479,6 +479,8 @@ void MainWindow::setup_docks() {
   connect(command_dock_, &CommandDockWidget::command_requested, this,
           [this](const QString& cmd) { execute_command(cmd, true); });
   connect(command_dock_, &CommandDockWidget::script_requested, this, &MainWindow::enqueue_commands);
+  connect(command_dock_, &CommandDockWidget::python_script_requested, this,
+          [this](const QString& code) { run_python_cad_code(code); });
   connect(command_dock_, &CommandDockWidget::error_logged, this, [this] {
     if (cmd_dock_) cmd_dock_->show();
     if (toast_) toast_->show_message("Operation error — check Console / Problems", true);

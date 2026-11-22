@@ -24,7 +24,7 @@ void MainWindow::setup_menus_and_toolbar() {
     return a;
   };
 
-  act_import_ = make_act("Import", "Ctrl+I", "Import STEP, IGES, BREP, H5M, VTK, or STL");
+  act_import_ = make_act("Import", "Ctrl+I", "Import STEP, IGES, BREP, Python (.py), H5M, VTK, or STL");
   connect(act_import_, &QAction::triggered, this, &MainWindow::on_import);
   act_open_proj_ = make_act("Open", "Ctrl+O", "Open a saved .cad2dagmc project folder");
   connect(act_open_proj_, &QAction::triggered, this, &MainWindow::on_open_project);
