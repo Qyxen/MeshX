@@ -371,10 +371,7 @@ void test_main_window_smoke() {
   win.execute_command("clip off", false);
   GUI_REQUIRE(hud->isHidden());
 
-  // Verify MainToolBar has Grid, Ortho, Color By, Clip, Edges, Shaded, Wireframe, X-Ray icons
-  win.execute_command("grid off", false);
-  win.execute_command("ortho on", false);
-  win.execute_command("colorby material", false);
+  // Verify MainToolBar has Grid (default off), Ortho, Color By, Clip, Edges, Shaded, Wireframe, X-Ray icons
   QAction* grid_act = nullptr;
   QAction* ortho_act = nullptr;
   for (QAction* a : win.findChildren<QAction*>()) {
@@ -382,10 +379,14 @@ void test_main_window_smoke() {
     else if (a->text() == "Ortho") ortho_act = a;
   }
   GUI_REQUIRE(grid_act && !grid_act->isChecked());
+  win.execute_command("ortho on", false);
+  win.execute_command("colorby material", false);
   GUI_REQUIRE(ortho_act && ortho_act->isChecked());
   win.execute_command("grid on", false);
   win.execute_command("ortho off", false);
   GUI_REQUIRE(grid_act->isChecked() && !ortho_act->isChecked());
+  win.execute_command("grid off", false);
+  GUI_REQUIRE(!grid_act->isChecked());
   win.viewport()->set_measure_plane(MeasurePlane::XY);
   GUI_REQUIRE(win.viewport()->measure_plane() == MeasurePlane::XY && ortho_act->isChecked());
   win.viewport()->set_measure_plane(MeasurePlane::YZ);

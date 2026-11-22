@@ -303,7 +303,7 @@ void MainWindow::on_preferences() {
   vf->setContentsMargins(8, 8, 8, 8);
   vf->setVerticalSpacing(6);
   auto* grid_cb = new QCheckBox("Show ground reference grid by default", vp);
-  grid_cb->setChecked(true);
+  grid_cb->setChecked(act_grid_ ? act_grid_->isChecked() : false);
   auto* ortho_cb = new QCheckBox("Use orthographic projection", vp);
   vf->addRow(grid_cb);
   vf->addRow(ortho_cb);

@@ -355,7 +355,8 @@ void ViewportWidget::paintGL() {
     shader_->setUniformValue("u_fill_dir", (cam_b * 0.35f - cam_r * 0.72f - cam_u * 0.30f).normalized());
     shader_->setUniformValue("u_use_override", 0);
 
-    if (show_grid_ && !grid_vertex_data_.empty()) {
+    const bool draw_grid_or_plane = show_grid_ || (pick_mode_ == PickMode::Measure && measure_plane_ != MeasurePlane::Dist3D);
+    if (draw_grid_or_plane && !grid_vertex_data_.empty()) {
       shader_->setUniformValue("u_clip_enabled", 0);
       shader_->setUniformValue("u_unlit", 1);
       shader_->setUniformValue("u_alpha", 1.0f);

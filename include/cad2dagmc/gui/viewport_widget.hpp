@@ -179,7 +179,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   float clip_drag_start_pos_ = 0.5f;
   bool clip_flipped_ = false;
   bool clip_dragging_ = false;
-  bool show_grid_ = true;
+  bool show_grid_ = false;
   bool dark_theme_ = false;
   QPoint press_mouse_;
   QPoint last_mouse_;

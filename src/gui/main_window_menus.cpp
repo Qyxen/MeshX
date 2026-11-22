@@ -78,7 +78,7 @@ void MainWindow::setup_menus_and_toolbar() {
   });
   act_grid_ = make_act("Grid", "", "Toggle ground reference grid (G)");
   act_grid_->setCheckable(true);
-  act_grid_->setChecked(true);
+  act_grid_->setChecked(false);
   connect(act_grid_, &QAction::toggled, this, [this](bool on) {
     viewport_->set_show_grid(on);
     command_dock_->echo_command(on ? "grid on" : "grid off");
