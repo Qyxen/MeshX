@@ -56,7 +56,7 @@ const Tokens& light_tokens() {
       QColor(22, 163, 74),
       QColor(37, 99, 235),
       QColor(100, 116, 139),
-      Rgb{0.5882f, 0.5882f, 0.6667f},  // viewport_bottom (#9696aa classic CAD horizon)
+      Rgb{0.710f, 0.710f, 0.784f},  // viewport_bottom (#b5b5c8 soft light cool horizon)
       Rgb{0.2039f, 0.2039f, 0.4000f},  // viewport_top (#343466 classic CAD top)
       Rgb{0.48f, 0.50f, 0.60f},
       Rgb{0.34f, 0.36f, 0.48f},

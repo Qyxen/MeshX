@@ -50,8 +50,8 @@ void test_theme_and_icons() {
   GUI_REQUIRE(!light.isEmpty());
   GUI_REQUIRE(!dark.isEmpty());
   GUI_REQUIRE(light != dark);
-  GUI_REQUIRE(!light.contains('@'));
-  GUI_REQUIRE(!dark.contains('@'));
+  GUI_REQUIRE(!light.contains('@') && !dark.contains('@'));
+  GUI_REQUIRE(!QString(backdrop_vertex_shader()).contains("clamp("));
 
   // GUI-1.7: WCAG AA contrast check (>= 4.5:1) for all text/surface token pairs
   for (ThemeMode m : {ThemeMode::Light, ThemeMode::Dark}) {

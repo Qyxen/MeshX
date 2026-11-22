@@ -124,7 +124,7 @@ out float v_t;
 void main() {
   vec2 pos[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
   vec2 p = pos[gl_VertexID];
-  v_t = clamp(p.y * 0.5 + 0.5, 0.0, 1.0);
+  v_t = p.y * 0.5 + 0.5;
   gl_Position = vec4(p, 0.999, 1.0);
 }
 )";
@@ -138,7 +138,7 @@ uniform vec3 u_bottom;
 uniform vec3 u_top;
 out vec4 frag_color;
 void main() {
-  frag_color = vec4(mix(u_bottom, u_top, v_t), 1.0);
+  frag_color = vec4(mix(u_bottom, u_top, clamp(v_t, 0.0, 1.0)), 1.0);
 }
 )";
 }
