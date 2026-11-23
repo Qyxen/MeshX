@@ -164,14 +164,14 @@ Do **not** duplicate `Project`, `AppState`, or `ViewportWidget` per workbench. A
 
 ## Phase F6: Tests, Verification & Packaging Gates
 
-- [ ] **Step F6.1 — Unit & Integration Tests:**
+- [x] **Step F6.1 — Unit & Integration Tests:**
   - `tests/unit/test_fem_quality.cpp`: Known regular tet (`Jacobian = 1.0`), skewed/degenerate tet, inverted tet (`Jacobian < 0`), hanging-node rejection, `TET4` vs `TET10` curvature error convergence.
   - `tests/unit/test_exodus_io.cpp`: Write multi-block + multi-sideset + nodeset `.exo`, verify NetCDF dimensions/variables (`eb_names`, `ss_names`, `elem_ss`, `side_ss` local face numbering `1..4`), and round-trip via `read_exodus()`.
   - `tests/unit/test_fem_refine.cpp`: Twisted/curved thin-wall model initially failing quality threshold converges to `passed == true` via `auto_refine_fem()`.
-- [ ] **Step F6.2 — GUI Widget Tests (`tests/gui/test_gui_widgets.cpp`):**
+- [x] **Step F6.2 — GUI Widget Tests (`tests/gui/test_gui_widgets.cpp`):**
   - Verify switching `WorkbenchMode::Dagmc <-> WorkbenchMode::Fem` updates toolbar actions, explorer stack, and pipeline stack without resetting `Project` geometry.
   - Test creating a Sideset, running 3D Gmsh meshing + quality check, activating `ElementQuality` color mode + section slice, and exporting `.exo`.
-- [ ] **Step F6.3 — CI & Packaging (`ci.yml`, `CMakeLists.txt`):**
+- [x] **Step F6.3 — CI & Packaging (`ci.yml`, `CMakeLists.txt`):**
   - Add `libnetcdf-dev` to Ubuntu CI and CPack `.deb` runtime dependency list.
   - Enforce `python3 tools/check_repo_hygiene.py` (`<= 500` lines per file, SPDX headers, clean layer DAG).
 

@@ -85,20 +85,32 @@ void test_workbench_switching_and_fem_slice() {
   FEM_GUI_REQUIRE(win.app_state()->selection().volumes.count(1) == 1);
   FEM_GUI_REQUIRE(win.fem_explorer()->blocks_tree()->topLevelItemCount() == 2);
 
-  // Exercise FEM 3D meshing + quality audit + tet section slice + .exo export
+  // Exercise FEM Explorer sets/fields, 3D meshing, quality audit, slice, & Exodus export
   if (api::is_gmsh_backend_available()) {
     win.execute_command("imprint 0 error", false);
     wait_idle(win);
     emit win.fem_explorer()->block_assign_requested(11, "fuel");
+    emit win.fem_explorer()->sideset_from_plane_requested(0, 0.0, "x0_wall", "Dirichlet");
+    emit win.fem_explorer()->sizing_field_requested("Volume", 1, 0.2, 1.8);
+    FEM_GUI_REQUIRE(win.fem_explorer()->sidesets_tree()->topLevelItemCount() >= 1);
+
     emit win.fem_pipeline()->mesh_requested();
     wait_idle(win);
     FEM_GUI_REQUIRE(win.snapshot().tet_count > 10);
     FEM_GUI_REQUIRE(win.snapshot().fem_blocks.size() == 2);
 
+    emit win.fem_pipeline()->verify_requested();
+    wait_idle(win);
+
     // Trigger clip plane & quality map mode and verify tet slice geometry builds cleanly
+    win.viewport()->set_color_by(ColorByMode::ElementBlock);
     win.viewport()->set_color_by(ColorByMode::FemQuality);
     win.viewport()->set_clip_plane(ClipAxis::X, 0.5f);
     QApplication::processEvents();
+
+    win.execute_command("exportmesh " + QString::fromStdString((tmp / "gui_exp.msh").string()), false);
+    wait_idle(win);
+    FEM_GUI_REQUIRE(fs::exists(tmp / "gui_exp.msh"));
 
     api::MeshBuffer mbuf;
     mbuf.nodes = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};

@@ -280,7 +280,7 @@ install(DIRECTORY python/meshx
 set(CPACK_PACKAGE_NAME "meshx")
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
 set(CPACK_PACKAGE_CONTACT "approx-infinity")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Convert CAD geometry into watertight DAGMC .h5m models")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Convert CAD geometry into watertight DAGMC .h5m and FEM Exodus II .exo meshes")
 set(CPACK_GENERATOR "DEB")
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "gmsh")

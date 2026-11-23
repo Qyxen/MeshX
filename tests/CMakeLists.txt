@@ -37,6 +37,12 @@ target_link_libraries(test_exodus_io
   PRIVATE meshx::verify TKPrim TKBRep TKMath TKernel meshx_warnings
 )
 
+add_executable(test_fem_refine unit/test_fem_refine.cpp)
+target_link_libraries(test_fem_refine
+  PRIVATE meshx::api meshx::verify TKPrim TKBO TKBool TKTopAlgo TKBRep TKMath TKernel meshx_warnings
+)
+target_include_directories(test_fem_refine SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+
 add_executable(test_verify unit/test_verify.cpp)
 target_link_libraries(test_verify
   PRIVATE meshx::verify TKPrim TKBRep TKMath TKernel meshx_warnings
@@ -75,6 +81,8 @@ if(Catch2_FOUND)
   target_compile_definitions(test_h5m_io PRIVATE MESHX_USE_CATCH2=1)
   target_link_libraries(test_exodus_io PRIVATE Catch2::Catch2WithMain)
   target_compile_definitions(test_exodus_io PRIVATE MESHX_USE_CATCH2=1)
+  target_link_libraries(test_fem_refine PRIVATE Catch2::Catch2WithMain)
+  target_compile_definitions(test_fem_refine PRIVATE MESHX_USE_CATCH2=1)
   target_link_libraries(test_verify PRIVATE Catch2::Catch2WithMain)
   target_compile_definitions(test_verify PRIVATE MESHX_USE_CATCH2=1)
   target_link_libraries(test_api_pipeline PRIVATE Catch2::Catch2WithMain)
@@ -93,6 +101,7 @@ add_test(NAME materials_tags_tests COMMAND test_materials_tags)
 add_test(NAME faceting_tests COMMAND test_faceting)
 add_test(NAME h5m_io_tests COMMAND test_h5m_io)
 add_test(NAME exodus_io_tests COMMAND test_exodus_io)
+add_test(NAME fem_refine_tests COMMAND test_fem_refine)
 add_test(NAME verify_tests COMMAND test_verify)
 add_test(NAME api_pipeline_tests COMMAND test_api_pipeline)
 add_test(NAME golden_corpus_tests COMMAND test_golden_corpus)
