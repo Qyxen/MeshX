@@ -10,12 +10,17 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(MESHX_WITH_GUI    "Build Qt6 desktop GUI"            OFF)
 option(MESHX_WITH_PYTHON "Build Python bindings (nanobind)" OFF)
 option(MESHX_WITH_MOAB   "Enable optional MOAB H5M backend" OFF)
+option(MESHX_WITH_EXODUS "Enable system NetCDF Exodus II I/O when available" ON)
 option(MESHX_BUILD_TESTS "Build unit and integration tests" ON)
 
 # Required core external dependencies (verified via CONFIG/Find modules)
 find_package(OpenCASCADE CONFIG REQUIRED)
 find_package(HDF5 REQUIRED COMPONENTS C)
 find_package(nlohmann_json QUIET)
+if(MESHX_WITH_EXODUS)
+  find_path(NETCDF_INCLUDE_DIR NAMES netcdf.h)
+  find_library(NETCDF_LIBRARY NAMES netcdf)
+endif()
 
 # Workaround for Debian/Ubuntu OCCT packages that list optional dev libs
 # (libtbb.so, fontconfig) in INTERFACE_LINK_LIBRARIES when only runtime libs exist.
@@ -95,19 +100,29 @@ target_link_libraries(meshx_facet
   PRIVATE TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKTopAlgo TKMesh meshx_warnings
 )
 
-# DAGMC data model, materials/BCs/graveyard, H5M reader/writer, companion I/O
+# DAGMC data model, materials/BCs/graveyard, H5M + Exodus II + companion I/O
 add_library(meshx_dagmc STATIC
   src/dagmc/dagmc_model.cpp
   src/dagmc/materials.cpp
   src/dagmc/h5m_writer.cpp
   src/dagmc/h5m_reader.cpp
   src/dagmc/companion_io.cpp
+  src/dagmc/companion_vtu.cpp
+  src/dagmc/exodus_cdf.cpp
+  src/dagmc/exodus_netcdf.cpp
+  src/dagmc/exodus_io.cpp
+  src/dagmc/exodus_reader.cpp
 )
 add_library(meshx::dagmc ALIAS meshx_dagmc)
 target_link_libraries(meshx_dagmc
   PUBLIC meshx::facet
   PRIVATE TKernel TKMath TKBRep TKG3d TKGeomBase HDF5::HDF5 meshx_warnings
 )
+if(MESHX_WITH_EXODUS AND NETCDF_INCLUDE_DIR AND NETCDF_LIBRARY)
+  target_include_directories(meshx_dagmc SYSTEM PRIVATE ${NETCDF_INCLUDE_DIR})
+  target_link_libraries(meshx_dagmc PRIVATE ${NETCDF_LIBRARY})
+  target_compile_definitions(meshx_dagmc PUBLIC MESHX_HAS_NETCDF=1)
+endif()
 
 # Verification & reporting (watertight, orientation, ray-parity, overlaps, OpenMC)
 add_library(meshx_verify STATIC

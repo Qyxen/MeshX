@@ -2,6 +2,7 @@
 #include "meshx/facet/faceted_model.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <map>
 #include <unordered_map>
 #include <unordered_set>
@@ -270,6 +271,39 @@ std::size_t weld_volume_open_vertices(FacetModel& mesh,
     }
   }
   return welded;
+}
+
+double tet4_scaled_jacobian(Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
+  auto corner_sj = [](Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3) -> double {
+    const Vec3 e1 = p1 - p0;
+    const Vec3 e2 = p2 - p0;
+    const Vec3 e3 = p3 - p0;
+    const double denom = length(e1) * length(e2) * length(e3);
+    if (denom <= 1e-24) return 0.0;
+    constexpr double kSqrt2 = 1.4142135623730950488;
+    return kSqrt2 * dot(cross(e1, e2), e3) / denom;
+  };
+  return std::min({corner_sj(a, b, c, d), corner_sj(b, a, d, c),
+                   corner_sj(c, d, a, b), corner_sj(d, c, b, a)});
+}
+
+double tet4_aspect_ratio(Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
+  const double max_edge = std::max({
+      length(b - a), length(c - a), length(d - a),
+      length(c - b), length(d - b), length(d - c),
+  });
+  const double abs_vol = std::abs(dot(cross(b - a, c - a), d - a)) / 6.0;
+  const double area_sum = 0.5 * (length(cross(b - a, c - a)) +
+                                 length(cross(b - a, d - a)) +
+                                 length(cross(c - a, d - a)) +
+                                 length(cross(c - b, d - b)));
+  if (abs_vol <= 1e-24 || area_sum <= 1e-24) {
+    return std::numeric_limits<double>::infinity();
+  }
+  const double inradius = (3.0 * abs_vol) / area_sum;
+  constexpr double kSqrt24 = 4.8989794855663561964;
+  return (inradius > 1e-24) ? (max_edge / (kSqrt24 * inradius))
+                            : std::numeric_limits<double>::infinity();
 }
 
 }  // namespace meshx

@@ -7,28 +7,6 @@
 #include <set>
 
 namespace meshx {
-namespace {
-
-double tet4_scaled_jacobian(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d) {
-  // Knupp scaled Jacobian using vertex edge vectors at corner a, normalized across all 4 vertices.
-  auto corner_sj = [](const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& p3) -> double {
-    const Vec3 e1 = p1 - p0;
-    const Vec3 e2 = p2 - p0;
-    const Vec3 e3 = p3 - p0;
-    const double l1 = length(e1);
-    const double l2 = length(e2);
-    const double l3 = length(e3);
-    const double denom = l1 * l2 * l3;
-    if (denom <= 1e-24) return 0.0;
-    // Regular tetrahedron has scaled determinant sqrt(2)/2 -> scale by sqrt(2) so regular tet == 1.0.
-    constexpr double kSqrt2 = 1.4142135623730950488;
-    return kSqrt2 * dot(cross(e1, e2), e3) / denom;
-  };
-  return std::min({corner_sj(a, b, c, d), corner_sj(b, a, d, c),
-                   corner_sj(c, d, a, b), corner_sj(d, c, b, a)});
-}
-
-}  // namespace
 
 std::pair<double, std::size_t> volume_tet4_scaled_jacobian(const FacetModel& mesh,
                                                            std::uint32_t vol_idx) {

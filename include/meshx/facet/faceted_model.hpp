@@ -80,6 +80,10 @@ void sync_fem_sets_from_mesh(FacetModel& model);
 // Extract open half-edge coordinate pairs across all volumes.
 std::vector<std::pair<Vec3, Vec3>> collect_open_edge_segments(const FacetModel& model);
 
+// Compute Knupp scaled Jacobian in [-1, 1] (regular tet == 1.0) and normalized aspect ratio (>= 1.0).
+double tet4_scaled_jacobian(Vec3 a, Vec3 b, Vec3 c, Vec3 d);
+double tet4_aspect_ratio(Vec3 a, Vec3 b, Vec3 c, Vec3 d);
+
 // Derive conformal boundary + shared interface FacetSurfaces directly from volume tets.
 void skin_tet_volumes_to_surfaces(FacetModel& model);
 

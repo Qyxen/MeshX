@@ -92,17 +92,17 @@ Do **not** duplicate `Project`, `AppState`, or `ViewportWidget` per workbench. A
 
 **Target modules:** `CMakeLists.txt`, `meshx_dagmc` (or dedicated `exodus_io.cpp`)
 
-- [ ] **Step F3.1 — Optional/Standard NetCDF Dependency (`CMakeLists.txt`):**
+- [x] **Step F3.1 — Optional/Standard NetCDF Dependency (`CMakeLists.txt`):**
   - `find_package(NetCDF QUIET)` / `pkg_check_modules(NETCDF netcdf)` using Ubuntu's standard `libnetcdf-dev` (keep a clean guard `MESHX_WITH_EXODUS` defaulting `ON` when `libnetcdf` is found; add `libnetcdf-dev` to CI & `.deb` deps).
-- [ ] **Step F3.2 — Native Exodus II Writer (`write_exodus`):**
+- [x] **Step F3.2 — Native Exodus II Writer (`write_exodus`):**
   - Write standard Exodus II `.exo` / `.e` files directly via NetCDF C API (~250 lines):
     - Global dims (`num_dim = 3`, `num_nodes`, `num_elem`, `num_el_blk`, `num_side_sets`, `num_node_sets`), `coor_names` (`x`, `y`, `z`), `coordx/y/z`.
     - Element blocks (`connect1..N` with `elem_type = "TETRA4"` or `"TETRA10"`, `eb_prop1`, `eb_names`).
     - Sidesets (`ss_prop1`, `ss_names`, `elem_ss*`, `side_ss*` mapping each surface triangle to its owning parent tetrahedron and Exodus 1-based local face index `1..4`).
     - Nodesets (`ns_prop1`, `ns_names`, `node_ns*`).
-- [ ] **Step F3.3 — Native Exodus II Reader (Inspection & Round-Trip):**
+- [x] **Step F3.3 — Native Exodus II Reader (Inspection & Round-Trip):**
   - Implement `read_exodus()` so `.exo` files can be imported back into MeshX for 3D inspection, section slicing, and quality verification.
-- [ ] **Step F3.4 — VTU & Gmsh `.msh` Parity:**
+- [x] **Step F3.4 — VTU & Gmsh `.msh` Parity:**
   - Upgrade `write_vtu()` / `write_vtk()` to include `block_id`, `scaled_jacobian`, and `aspect_ratio` cell arrays for ParaView.
   - Align `write_gmsh_msh()` `$PhysicalNames` with FEM Block names, Sideset names, and Nodeset names.
 
