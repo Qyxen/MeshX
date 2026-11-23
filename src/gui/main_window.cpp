@@ -24,7 +24,7 @@ namespace {
 bool is_supported_cad_extension(const QString& path) {
   static const QStringList kExts = {
       "step", "stp", "iges", "igs", "brep", "py",
-      "h5m",  "msh", "vtk",  "stl", "obj",  "off", "ply"};
+      "h5m",  "exo", "e", "msh", "vtk",  "stl", "obj",  "off", "ply"};
   return kExts.contains(QFileInfo(path).suffix().toLower());
 }
 }  // namespace
@@ -95,6 +95,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
   QSettings settings("meshx", "meshx-gui");
   apply_theme(settings.value("theme", "light").toString() == "dark" ? ThemeMode::Dark : ThemeMode::Light);
+  const WorkbenchMode saved_wb = (settings.value("workbench", "dagmc").toString() == "fem")
+                                     ? WorkbenchMode::Fem : WorkbenchMode::Dagmc;
+  app_state_.set_workbench(saved_wb);
+  sync_workbench_ui(saved_wb);
   if (settings.contains("geometry")) restoreGeometry(settings.value("geometry").toByteArray());
   if (settings.contains("windowState_v8")) restoreState(settings.value("windowState_v8").toByteArray());
   else reset_workspace_layout();
@@ -122,6 +126,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
   }
   QSettings settings("meshx", "meshx-gui");
   settings.setValue("theme", theme_ == ThemeMode::Dark ? "dark" : "light");
+  settings.setValue("workbench", app_state_.workbench() == WorkbenchMode::Fem ? "fem" : "dagmc");
   settings.setValue("geometry", saveGeometry());
   settings.setValue("windowState_v8", saveState());
   QMainWindow::closeEvent(event);
@@ -132,6 +137,9 @@ void MainWindow::refresh_snapshot() {
   snapshot_.surfaces = project_.surfaces();
   snapshot_.vol_mesh_sizes = project_.volume_mesh_sizes();
   snapshot_.surf_mesh_sizes = project_.surface_mesh_sizes();
+  snapshot_.curve_mesh_sizes = project_.curve_mesh_sizes();
+  snapshot_.sidesets = project_.sidesets();
+  snapshot_.nodesets = project_.nodesets();
   snapshot_.has_geometry = project_.has_geometry();
   snapshot_.has_facets = project_.has_facets();
   snapshot_.triangle_count =
@@ -288,10 +296,10 @@ void MainWindow::dropEvent(QDropEvent* event) {
 void MainWindow::on_import() {
   const QStringList paths = open_files_dialog(
       this, "Import CAD, Python Script, Mesh, or DAGMC File(s)",
-      "All Supported (*.step *.stp *.iges *.igs *.brep *.py *.h5m *.msh *.vtk *.stl *.obj *.off *.ply);;"
+      "All Supported (*.step *.stp *.iges *.igs *.brep *.py *.h5m *.exo *.e *.msh *.vtk *.stl *.obj *.off *.ply);;"
       "CAD B-Rep (*.step *.stp *.iges *.igs *.brep);;"
       "Python CAD — CadQuery / Paramak (*.py);;"
-      "Mesh & DAGMC (*.h5m *.msh *.vtk *.stl *.obj *.off *.ply);;All Files (*)");
+      "Mesh, DAGMC & Exodus (*.h5m *.exo *.e *.msh *.vtk *.stl *.obj *.off *.ply);;All Files (*)");
   QStringList cmds;
   for (const QString& p : paths) cmds.append("import " + quote_command_arg(p));
   if (!cmds.isEmpty()) enqueue_commands(cmds);

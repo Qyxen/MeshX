@@ -137,4 +137,12 @@ if(MESHX_WITH_GUI)
   set_tests_properties(gui_widget_tests PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
   )
+
+  add_executable(test_fem_gui gui/test_fem_gui.cpp)
+  target_link_libraries(test_fem_gui PRIVATE meshx_gui_lib TKPrim TKBRep TKMath TKernel meshx_warnings)
+  target_include_directories(test_fem_gui SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+  add_test(NAME fem_gui_tests COMMAND test_fem_gui)
+  set_tests_properties(fem_gui_tests PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+  )
 endif()

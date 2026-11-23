@@ -56,6 +56,7 @@ void MainWindow::setup_docks() {
   connect(filter_grp, &QButtonGroup::idClicked, tree_proxy_, &ProjectTreeFilterProxy::set_pill_mode);
 
   volume_tree_ = new QTreeView(tree_panel);
+  volume_tree_->setObjectName("VolumeTreeView");
   volume_tree_->setModel(tree_proxy_);
   volume_tree_->setUniformRowHeights(true);
   volume_tree_->setAlternatingRowColors(true);
@@ -177,7 +178,6 @@ void MainWindow::setup_docks() {
             update_surface_properties(sid);
           });
   explorer_tabs_->addTab(materials_panel_, "Materials && BCs");
-  tree_dock_->setWidget(explorer_tabs_);
   addDockWidget(Qt::LeftDockWidgetArea, tree_dock_);
 
   // Right Dock: PIPELINE & INSPECTOR (7 Left-Aligned Collapsible Step Cards + Stacked Inspector)
@@ -458,12 +458,7 @@ void MainWindow::setup_docks() {
     execute_command(QString("meshsize surf %1 %2 %3").arg(sid).arg(mn).arg(mx), false);
   });
 
-  auto* right_split = new QSplitter(Qt::Vertical, pipe_dock_);
-  right_split->addWidget(scroll);
-  right_split->addWidget(props_panel_);
-  right_split->setStretchFactor(0, 3);
-  right_split->setStretchFactor(1, 2);
-  pipe_dock_->setWidget(right_split);
+  setup_fem_docks(scroll);
   addDockWidget(Qt::RightDockWidgetArea, pipe_dock_);
 
   // Bottom Dock: COMMAND LINE & DIAGNOSTICS (compact, no bulky top chrome)

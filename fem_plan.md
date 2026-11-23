@@ -131,20 +131,20 @@ Do **not** duplicate `Project`, `AppState`, or `ViewportWidget` per workbench. A
 
 **Target modules:** `include/meshx/gui/`, `src/gui/`
 
-- [ ] **Step F5.1 — Top-Row Workbench Switcher (`main_window_menus.cpp`, `main_window.hpp`):**
+- [x] **Step F5.1 — Top-Row Workbench Switcher (`main_window_menus.cpp`, `main_window.hpp`):**
   - Add `enum class WorkbenchMode { Dagmc, Fem };` to `AppState` / `MainWindow`.
   - Place a clean segmented control or combo box (`Workbench: DAGMC | FEM`) on the **top engineering toolbar** (plus `View -> Workbench` menu & `Ctrl+1` / `Ctrl+2` shortcuts; persist choice in `QSettings`).
   - Switching workbenches swaps only active UI views (`QStackedWidget`) while preserving the loaded CAD model, selection, camera, and undo stack.
-- [ ] **Step F5.2 — Workbench Toolbar Actions:**
+- [x] **Step F5.2 — Workbench Toolbar Actions:**
   - Shared left group: `Import`, `Open`, `Save`, `Fit`, `Pick (V/S/M)`, `Theme`.
   - **DAGMC group:** `Run All`, `Verify DAGMC`, `Export .h5m`.
   - **FEM group:** `Mesh 3D`, `Auto-Refine`, `Check Quality`, `Export Exodus (.exo)`.
-- [ ] **Step F5.3 — New FEM Left Explorer Page (`fem_explorer_panel.hpp/.cpp`):**
+- [x] **Step F5.3 — New FEM Left Explorer Page (`fem_explorer_panel.hpp/.cpp`):**
   - Hosted inside `explorer_stack_` (`QStackedWidget`, page 1):
     - **Blocks Tab:** Tree of Element Blocks (`Block ID`, `Volume Name`, `Material`, `Tet Count`, `Min Jacobian` badge, visibility checkbox).
     - **Sidesets & Nodesets Tab:** Create/rename/delete Sidesets from selected surfaces or plane queries, assign FEM BC types (`Dirichlet`, `Neumann`, `Convection`, `Symmetry`, `Interface`), and manage Nodesets.
     - **Sizing Fields Tab:** Add/edit/remove entity-restricted size rules (`Volume`, `Surface`, `Curve`, target edge length, curvature pts/circle).
-- [ ] **Step F5.4 — New FEM Right Pipeline Page (`fem_pipeline_panel.hpp/.cpp`):**
+- [x] **Step F5.4 — New FEM Right Pipeline Page (`fem_pipeline_panel.hpp/.cpp`):**
   - Hosted inside `pipeline_stack_` (`QStackedWidget`, page 1):
     - 7-step FEM stepper:
       1. `Import CAD / Mesh`
@@ -155,7 +155,7 @@ Do **not** duplicate `Project`, `AppState`, or `ViewportWidget` per workbench. A
       6. `Element Quality Audit & Auto-Refine`
       7. `Export (.exo / .msh / .vtu)`
     - FEM Context Inspector: displays block tet count, min/mean scaled Jacobian, max aspect ratio, and quick refine buttons.
-- [ ] **Step F5.5 — 3D Viewport FEM Visualization (`viewport_scene.cpp`, `viewport_widget.cpp`, `viewport_overlay.cpp`):**
+- [x] **Step F5.5 — 3D Viewport FEM Visualization (`viewport_scene.cpp`, `viewport_widget.cpp`, `viewport_overlay.cpp`):**
   - Add FEM color modes: **Element Quality** (blue→yellow→red heat map by Scaled Jacobian / Aspect Ratio), **Element Block**, and **Sideset**.
   - **Interactive Tet Cross-Section Clipping:** When a section plane (`clip x/y/z`) cuts through a volumetric mesh in FEM mode, extract and render the intersected interior `TET4` faces clipped cleanly at the plane so users inspect interior tet grading and thin layers directly in 3D.
   - **Click-to-Zoom on Worst Element:** Clicking an inverted/low-Jacobian issue in `Problems` or `Report` frames the camera on that tetrahedron.

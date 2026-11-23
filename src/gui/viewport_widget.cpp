@@ -49,6 +49,7 @@ ViewportWidget::~ViewportWidget() {
                     &graveyard_vao_, &clip_gizmo_vao_}) {
     if (*a) glDeleteVertexArrays(1, a);
   }
+  destroy_tet_slice_gl();
   doneCurrent();
 }
 
@@ -140,7 +141,7 @@ void ViewportWidget::rebuild_mesh_vertices() {
                                  hidden_volumes_, hovered_volume_, selected_surface_);
   }
   buffers_dirty_ = true; colors_dirty_ = false; grid_dirty_ = true;
-  graveyard_dirty_ = true; clip_gizmo_dirty_ = true;
+  graveyard_dirty_ = true; clip_gizmo_dirty_ = true; tet_slice_dirty_ = true;
 }
 
 void ViewportWidget::recolor_mesh_vertices() {
@@ -151,6 +152,7 @@ void ViewportWidget::recolor_mesh_vertices() {
                                color_by_, vol_materials_, surf_bcs_, selected_volumes_,
                                hidden_volumes_, hovered_volume_, selected_surface_);
   colors_dirty_ = true;
+  tet_slice_dirty_ = true;
 }
 
 void ViewportWidget::fit_view() { camera_.fit_bbox(mesh_bbox_); update(); }
@@ -177,6 +179,7 @@ void ViewportWidget::set_clip_plane(ClipAxis axis, float normalized_pos) {
   clip_axis_ = axis;
   clip_pos_ = std::clamp(normalized_pos, 0.0f, 1.0f);
   clip_gizmo_dirty_ = true;
+  tet_slice_dirty_ = true;
   hud_->set_clip_state(static_cast<int>(axis), static_cast<int>(std::lround(clip_pos_ * 1000.0f)),
                        active_clip_world_coord());
   layout_hud();
@@ -184,7 +187,7 @@ void ViewportWidget::set_clip_plane(ClipAxis axis, float normalized_pos) {
   emit clip_axis_changed(axis);
 }
 
-void ViewportWidget::flip_clip_plane() { clip_flipped_ = !clip_flipped_; update(); }
+void ViewportWidget::flip_clip_plane() { clip_flipped_ = !clip_flipped_; tet_slice_dirty_ = true; update(); }
 void ViewportWidget::set_show_grid(bool show) { show_grid_ = show; update(); emit grid_toggled(show); }
 
 void ViewportWidget::set_graveyard_preview(bool enabled, double margin_fraction, double thickness) {
@@ -263,6 +266,7 @@ void ViewportWidget::initializeGL() {
   setup_vao(grid_vao_, grid_vbo_);
   setup_vao(graveyard_vao_, graveyard_vbo_);
   setup_vao(clip_gizmo_vao_, clip_gizmo_vbo_);
+  setup_tet_slice_gl();
 }
 
 void ViewportWidget::upload_buffers() {
@@ -307,6 +311,7 @@ void ViewportWidget::upload_buffers() {
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(clip_gizmo_vertex_data_.size() * sizeof(float)),
                  clip_gizmo_vertex_data_.data(), GL_STATIC_DRAW);
   }
+  rebuild_and_upload_tet_slice();
 }
 
 void ViewportWidget::resizeGL(int w, int h) { glViewport(0, 0, w, h); }
@@ -459,7 +464,10 @@ void ViewportWidget::paintGL() {
       glBindVertexArray(0);
     }
 
-    if (clip_on) glDisable(GL_CLIP_DISTANCE0);
+    if (clip_on) {
+      draw_tet_slice();
+      glDisable(GL_CLIP_DISTANCE0);
+    }
     shader_->release();
     glDisable(GL_DEPTH_TEST);
   }

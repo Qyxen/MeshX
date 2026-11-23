@@ -197,6 +197,8 @@ if(MESHX_WITH_GUI)
     include/meshx/gui/project_tree_model.hpp
     include/meshx/gui/collapsible_card.hpp
     include/meshx/gui/diagnostics_panel.hpp
+    include/meshx/gui/fem_explorer_panel.hpp
+    include/meshx/gui/fem_pipeline_panel.hpp
     include/meshx/gui/materials_panel.hpp
     include/meshx/gui/properties_panel.hpp
     include/meshx/gui/command_dock.hpp
@@ -219,11 +221,15 @@ if(MESHX_WITH_GUI)
     src/gui/viewport_hud.cpp
     src/gui/viewport_overlay.cpp
     src/gui/viewport_scene.cpp
+    src/gui/viewport_scene_fem.cpp
     src/gui/viewport_input.cpp
     src/gui/viewport_widget.cpp
+    src/gui/fem_explorer_panel.cpp
+    src/gui/fem_pipeline_panel.cpp
     src/gui/main_window_menus.cpp
     src/gui/main_window_docks.cpp
     src/gui/main_window_export.cpp
+    src/gui/main_window_workbench.cpp
     src/gui/python_cad_ui.cpp
     src/gui/main_window.cpp
   )

@@ -21,6 +21,13 @@ enum class ColorByMode {
   BoundaryCondition = 3,
   CadColor = 4,
   QualityHeatmap = 5,
+  ElementBlock = 6,
+  FemQuality = 7,
+};
+
+struct TetSliceBuffers {
+  std::vector<float> tris;   // 9 floats/vert: pos(3) + normal(3) + rgb(3)
+  std::vector<float> edges;  // 9 floats/vert: pos(3) + normal(3) + rgb(3)
 };
 
 struct ViewportVertexBuffers {
@@ -76,6 +83,12 @@ void update_scene_colors_in_place(
     const std::set<std::uint32_t>& hidden_volumes,
     std::uint32_t hovered_volume,
     std::uint32_t selected_surface);
+
+// Builds slice triangles + interior tet edges for a tetrahedral mesh intersected by clip_plane.
+TetSliceBuffers build_tet_slice_buffers(const api::MeshBuffer& mesh,
+                                          const std::array<double, 4>& clip_plane,
+                                          bool color_by_quality,
+                                          const std::set<std::uint32_t>& hidden_volumes);
 
 // Builds a subtle reference grid centered on the model (plane_mode: 0=bottom XY, 1=XY, 2=YZ, 3=XZ).
 std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme, int plane_mode = 0);

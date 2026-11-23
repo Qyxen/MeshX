@@ -371,6 +371,7 @@ void MainWindow::refresh_volume_tree() {
   sync_selection_to_tree(app_state_.selection().volumes);
   if (materials_panel_) materials_panel_->refresh(snapshot_.volumes);
   if (props_panel_) props_panel_->set_known_materials(tree_model_->known_materials());
+  refresh_fem_views();
 }
 
 void MainWindow::sync_selection_to_tree(const std::set<std::uint32_t>& selected) {

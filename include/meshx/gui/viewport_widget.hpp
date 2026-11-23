@@ -131,6 +131,10 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
  private:
   void rebuild_mesh_vertices();
   void recolor_mesh_vertices();
+  void setup_tet_slice_gl();
+  void destroy_tet_slice_gl();
+  void rebuild_and_upload_tet_slice();
+  void draw_tet_slice();
   void upload_buffers();
   void layout_hud();
   bool screen_ray(const QPoint& pos, Vec3& origin, Vec3& dir) const;
@@ -161,6 +165,8 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   std::vector<float> grid_vertex_data_;
   std::vector<float> graveyard_vertex_data_;
   std::vector<float> clip_gizmo_vertex_data_;
+  std::vector<float> tet_slice_tri_data_;
+  std::vector<float> tet_slice_edge_data_;
   std::size_t geometry_rebuild_count_ = 0;
   std::size_t color_update_count_ = 0;
   bool buffers_dirty_ = false;
@@ -168,6 +174,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   bool grid_dirty_ = true;
   bool graveyard_dirty_ = false;
   bool clip_gizmo_dirty_ = false;
+  bool tet_slice_dirty_ = false;
   bool show_graveyard_ = false;
   double graveyard_margin_ = 0.20;
   double graveyard_thickness_ = 5.0;
@@ -217,6 +224,10 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   GLuint graveyard_vbo_ = 0;
   GLuint clip_gizmo_vao_ = 0;
   GLuint clip_gizmo_vbo_ = 0;
+  GLuint tet_slice_tri_vao_ = 0;
+  GLuint tet_slice_tri_vbo_ = 0;
+  GLuint tet_slice_edge_vao_ = 0;
+  GLuint tet_slice_edge_vbo_ = 0;
   std::unique_ptr<QOpenGLShaderProgram> bg_shader_;
   std::unique_ptr<QOpenGLShaderProgram> shader_;
 };

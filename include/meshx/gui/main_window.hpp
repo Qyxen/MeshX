@@ -14,6 +14,7 @@
 #include <QMainWindow>
 #include <QMenu>
 #include <QProgressBar>
+#include <QScrollArea>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStringList>
@@ -32,6 +33,8 @@
 #include "meshx/gui/app_state.hpp"
 #include "meshx/gui/collapsible_card.hpp"
 #include "meshx/gui/command_dock.hpp"
+#include "meshx/gui/fem_explorer_panel.hpp"
+#include "meshx/gui/fem_pipeline_panel.hpp"
 #include "meshx/gui/materials_panel.hpp"
 #include "meshx/gui/pipeline_state.hpp"
 #include "meshx/gui/pipeline_worker.hpp"
@@ -62,6 +65,20 @@ class MainWindow : public QMainWindow {
   void execute_command(const QString& raw, bool from_console = true);
   void enqueue_commands(const QStringList& commands);
   void run_from_step(StepId start_step);
+  void set_workbench(WorkbenchMode mode);
+  WorkbenchMode workbench() const { return app_state_.workbench(); }
+  SegmentedControl* workbench_switcher() const { return workbench_seg_; }
+  QStackedWidget* explorer_stack() const { return explorer_stack_; }
+  QStackedWidget* pipeline_stack() const { return pipeline_stack_; }
+  FemExplorerPanel* fem_explorer() const { return fem_explorer_; }
+  FemPipelinePanel* fem_pipeline() const { return fem_pipeline_; }
+  QAction* act_run_dagmc() const { return act_run_; }
+  QAction* act_verify_dagmc() const { return act_verify_; }
+  QAction* act_export_dagmc() const { return act_export_; }
+  QAction* act_fem_mesh() const { return act_fem_mesh_; }
+  QAction* act_fem_refine() const { return act_fem_refine_; }
+  QAction* act_fem_verify() const { return act_fem_verify_; }
+  QAction* act_fem_export() const { return act_fem_export_; }
   bool is_busy() const { return worker_ != nullptr; }
   ViewportWidget* viewport() const { return viewport_; }
   const ProjectSnapshot& snapshot() const { return snapshot_; }
@@ -84,6 +101,10 @@ class MainWindow : public QMainWindow {
  private:
   void setup_menus_and_toolbar();
   void setup_docks();
+  void setup_fem_docks(QScrollArea* dagmc_pipe_scroll);
+  void setup_workbench_toolbar(QToolBar* tb, QMenu* view_menu);
+  void sync_workbench_ui(WorkbenchMode mode);
+  void refresh_fem_views();
   void setup_status_bar();
   void apply_theme(ThemeMode mode);
   void refresh_icons();
@@ -137,6 +158,12 @@ class MainWindow : public QMainWindow {
   void on_export_python();
   void on_preferences();
   void on_run_all();
+  void on_fem_mesh();
+  void on_fem_auto_refine();
+  void on_fem_verify();
+  void on_export_exodus();
+  void on_export_vtu();
+  void on_export_msh();
   void on_toggle_theme();
 
   api::Project project_;
@@ -160,7 +187,18 @@ class MainWindow : public QMainWindow {
   QDockWidget* tree_dock_ = nullptr;
   QDockWidget* pipe_dock_ = nullptr;
   QDockWidget* cmd_dock_ = nullptr;
+  QStackedWidget* explorer_stack_ = nullptr;
+  QStackedWidget* pipeline_stack_ = nullptr;
   QTabWidget* explorer_tabs_ = nullptr;
+  FemExplorerPanel* fem_explorer_ = nullptr;
+  FemPipelinePanel* fem_pipeline_ = nullptr;
+  SegmentedControl* workbench_seg_ = nullptr;
+  QAction* act_fem_mesh_ = nullptr;
+  QAction* act_fem_refine_ = nullptr;
+  QAction* act_fem_verify_ = nullptr;
+  QAction* act_fem_export_ = nullptr;
+  QAction* act_wb_dagmc_ = nullptr;
+  QAction* act_wb_fem_ = nullptr;
   QTreeView* volume_tree_ = nullptr;
   ProjectTreeModel* tree_model_ = nullptr;
   ProjectTreeFilterProxy* tree_proxy_ = nullptr;

@@ -38,6 +38,10 @@ struct ProjectSnapshot {
   std::vector<api::SurfaceSummary> surfaces;
   std::map<std::uint32_t, api::MeshSizeOverride> vol_mesh_sizes;
   std::map<std::uint32_t, api::MeshSizeOverride> surf_mesh_sizes;
+  std::map<std::uint32_t, api::MeshSizeOverride> curve_mesh_sizes;
+  std::vector<api::FemSidesetRule> sidesets;
+  std::vector<api::FemNodesetRule> nodesets;
+  std::map<std::uint32_t, api::FemBlockInfo> fem_blocks;
   bool has_geometry = false;
   bool has_facets = false;
   std::size_t triangle_count = 0;
