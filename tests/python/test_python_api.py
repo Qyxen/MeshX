@@ -45,7 +45,19 @@ def test_end_to_end():
         meshx.retag(h5m_v1, h5m_v2, "vacuum", "steel")
         rep3 = meshx.verify_h5m(h5m_v2, ray_samples=500)
         assert rep3.passed and rep3.watertight
-        print("Phase 10 Python API test PASSED!")
+
+        # Verify Python FEM setup + Exodus export + re-import bindings
+        exo_path = tmp_dir / "cube.exo"
+        vtu_path = tmp_dir / "cube.vtu"
+        p.set_volume_block([1], 10, "cube_block")
+        p.set_volume_mesh_size(1, 0.2, 1.0)
+        p.create_sideset([1], sideset_id=5, name="bc_outer", bc_type="Neumann")
+        p.create_nodeset([0, 1], nodeset_id=7, name="pin_nodes")
+        p.export_exodus(exo_path, vtu_path=vtu_path)
+        assert exo_path.exists() and vtu_path.exists()
+        p_exo = meshx.Project(units="cm").import_cad(exo_path)
+        assert len(p_exo.volumes) == 1 and p_exo.volumes[0].name == "cube_block"
+        print("Phase 10 + Phase F4 Python API test PASSED!")
 
 
 def test_cad_extract_and_unit_scaling():

@@ -141,6 +141,7 @@ target_link_libraries(meshx_verify
 add_library(meshx_api STATIC
   src/api/inspect.cpp
   src/api/project.cpp
+  src/api/project_fem.cpp
   src/api/python_cad.cpp
   src/api/python_cad_script.cpp
   src/api/recipe.cpp

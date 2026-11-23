@@ -24,6 +24,26 @@ class _CVerifyResult(ctypes.Structure):
     ]
 
 
+class _CFemVerifyResult(ctypes.Structure):
+    _fields_ = [
+        ("passed", ctypes.c_int),
+        ("conformal_boundary", ctypes.c_int),
+        ("elem_order", ctypes.c_int),
+        ("total_blocks", ctypes.c_size_t),
+        ("total_tets", ctypes.c_size_t),
+        ("total_tet10", ctypes.c_size_t),
+        ("inverted_tets", ctypes.c_size_t),
+        ("poor_tets", ctypes.c_size_t),
+        ("boundary_mismatches", ctypes.c_size_t),
+        ("min_scaled_jacobian", ctypes.c_double),
+        ("avg_scaled_jacobian", ctypes.c_double),
+        ("max_aspect_ratio", ctypes.c_double),
+        ("min_dihedral_deg", ctypes.c_double),
+        ("max_dihedral_deg", ctypes.c_double),
+        ("max_rel_volume_error", ctypes.c_double),
+    ]
+
+
 @dataclass
 class VolumeInfo:
     id: int
@@ -54,6 +74,45 @@ class VerifyReport:
             total_open_edges=r.total_open_edges,
             total_ray_leaks=r.total_ray_leaks,
             total_faceted_overlaps=r.total_faceted_overlaps,
+        )
+
+
+@dataclass
+class FemQualityReport:
+    passed: bool
+    conformal_boundary: bool
+    elem_order: int
+    total_blocks: int
+    total_tets: int
+    total_tet10: int
+    inverted_tets: int
+    poor_tets: int
+    boundary_mismatches: int
+    min_scaled_jacobian: float
+    avg_scaled_jacobian: float
+    max_aspect_ratio: float
+    min_dihedral_deg: float
+    max_dihedral_deg: float
+    max_rel_volume_error: float
+
+    @classmethod
+    def _from_c(cls, r: _CFemVerifyResult) -> "FemQualityReport":
+        return cls(
+            passed=bool(r.passed),
+            conformal_boundary=bool(r.conformal_boundary),
+            elem_order=r.elem_order,
+            total_blocks=r.total_blocks,
+            total_tets=r.total_tets,
+            total_tet10=r.total_tet10,
+            inverted_tets=r.inverted_tets,
+            poor_tets=r.poor_tets,
+            boundary_mismatches=r.boundary_mismatches,
+            min_scaled_jacobian=r.min_scaled_jacobian,
+            avg_scaled_jacobian=r.avg_scaled_jacobian,
+            max_aspect_ratio=r.max_aspect_ratio,
+            min_dihedral_deg=r.min_dihedral_deg,
+            max_dihedral_deg=r.max_dihedral_deg,
+            max_rel_volume_error=r.max_rel_volume_error,
         )
 
 
@@ -164,6 +223,45 @@ def _lib() -> ctypes.CDLL:
     lib.meshx_export_dagmc_ex.restype = c_int
     lib.meshx_export_tet_h5m.argtypes = [c_vp, c_char_p]
     lib.meshx_export_tet_h5m.restype = c_int
+
+    lib.meshx_set_volume_block.argtypes = [
+        c_vp, ctypes.POINTER(ctypes.c_uint32), c_size, ctypes.c_uint32, c_char_p
+    ]
+    lib.meshx_set_volume_block.restype = c_size
+    lib.meshx_create_sideset.argtypes = [
+        c_vp, ctypes.POINTER(ctypes.c_uint32), c_size, ctypes.c_uint32, c_char_p, c_char_p
+    ]
+    lib.meshx_create_sideset.restype = ctypes.c_uint32
+    lib.meshx_create_sideset_plane.argtypes = [
+        c_vp, c_double, c_double, c_double, c_double, c_double, c_double,
+        ctypes.c_uint32, c_char_p, c_char_p, c_double,
+    ]
+    lib.meshx_create_sideset_plane.restype = ctypes.c_uint32
+    lib.meshx_create_nodeset.argtypes = [
+        c_vp, ctypes.POINTER(ctypes.c_uint32), c_size, ctypes.c_uint32, c_char_p
+    ]
+    lib.meshx_create_nodeset.restype = ctypes.c_uint32
+    lib.meshx_create_nodeset_surfaces.argtypes = [
+        c_vp, ctypes.POINTER(ctypes.c_uint32), c_size, ctypes.c_uint32, c_char_p
+    ]
+    lib.meshx_create_nodeset_surfaces.restype = ctypes.c_uint32
+    lib.meshx_set_volume_mesh_size.argtypes = [c_vp, ctypes.c_uint32, c_double, c_double]
+    lib.meshx_set_surface_mesh_size.argtypes = [c_vp, ctypes.c_uint32, c_double, c_double]
+    lib.meshx_set_curve_mesh_size.argtypes = [c_vp, ctypes.c_uint32, c_double, c_double]
+    lib.meshx_generate_fem_mesh.argtypes = [
+        c_vp, c_double, c_double, c_int, c_char_p, c_int, c_double
+    ]
+    lib.meshx_generate_fem_mesh.restype = c_int
+    lib.meshx_auto_refine_fem.argtypes = [
+        c_vp, c_int, c_double, c_double, c_double, c_int
+    ]
+    lib.meshx_auto_refine_fem.restype = c_int
+    lib.meshx_verify_fem.argtypes = [
+        c_vp, c_double, ctypes.POINTER(_CFemVerifyResult)
+    ]
+    lib.meshx_verify_fem.restype = c_int
+    lib.meshx_export_exodus.argtypes = [c_vp, c_char_p, c_char_p, c_char_p, c_char_p]
+    lib.meshx_export_exodus.restype = c_int
 
     lib.meshx_volume_count.argtypes = [c_vp]
     lib.meshx_volume_count.restype = c_size
@@ -432,6 +530,145 @@ class Project:
         )
         if tet_h5m_path:
             self._check(self._lib.meshx_export_tet_h5m(self._ptr, str(tet_h5m_path).encode()))
+
+    def set_volume_block(
+        self, volume_ids: list[int], block_id: int, name: str = ""
+    ) -> int:
+        arr = (ctypes.c_uint32 * len(volume_ids))(*volume_ids)
+        return int(
+            self._lib.meshx_set_volume_block(
+                self._ptr, arr, len(volume_ids), block_id, name.encode()
+            )
+        )
+
+    def create_sideset(
+        self,
+        surface_ids: list[int],
+        sideset_id: int = 0,
+        name: str = "",
+        bc_type: str = "",
+    ) -> int:
+        arr = (ctypes.c_uint32 * len(surface_ids))(*surface_ids)
+        return int(
+            self._lib.meshx_create_sideset(
+                self._ptr, arr, len(surface_ids), sideset_id,
+                name.encode(), bc_type.encode(),
+            )
+        )
+
+    def create_sideset_by_plane(
+        self,
+        point: tuple[float, float, float],
+        normal: tuple[float, float, float],
+        sideset_id: int = 0,
+        name: str = "",
+        bc_type: str = "",
+        tol: float = 1e-4,
+    ) -> int:
+        return int(
+            self._lib.meshx_create_sideset_plane(
+                self._ptr,
+                point[0], point[1], point[2],
+                normal[0], normal[1], normal[2],
+                sideset_id, name.encode(), bc_type.encode(), tol,
+            )
+        )
+
+    def create_nodeset(
+        self, node_indices: list[int], nodeset_id: int = 0, name: str = ""
+    ) -> int:
+        arr = (ctypes.c_uint32 * len(node_indices))(*node_indices)
+        return int(
+            self._lib.meshx_create_nodeset(
+                self._ptr, arr, len(node_indices), nodeset_id, name.encode()
+            )
+        )
+
+    def create_nodeset_by_surfaces(
+        self, surface_ids: list[int], nodeset_id: int = 0, name: str = ""
+    ) -> int:
+        arr = (ctypes.c_uint32 * len(surface_ids))(*surface_ids)
+        return int(
+            self._lib.meshx_create_nodeset_surfaces(
+                self._ptr, arr, len(surface_ids), nodeset_id, name.encode()
+            )
+        )
+
+    def set_volume_mesh_size(
+        self, volume_id: int, min_size: float = 0.0, max_size: float = 0.0
+    ) -> "Project":
+        self._lib.meshx_set_volume_mesh_size(self._ptr, volume_id, min_size, max_size)
+        return self
+
+    def set_surface_mesh_size(
+        self, surface_id: int, min_size: float = 0.0, max_size: float = 0.0
+    ) -> "Project":
+        self._lib.meshx_set_surface_mesh_size(self._ptr, surface_id, min_size, max_size)
+        return self
+
+    def set_curve_mesh_size(
+        self, curve_id: int, min_size: float = 0.0, max_size: float = 0.0
+    ) -> "Project":
+        self._lib.meshx_set_curve_mesh_size(self._ptr, curve_id, min_size, max_size)
+        return self
+
+    def mesh_fem(
+        self,
+        max_size: float = 0.0,
+        min_size: float = 0.0,
+        order: int = 1,
+        mesher: str = "gmsh",
+        curvature_sizing: bool = True,
+        size_gradation: float = 1.0,
+    ) -> "Project":
+        self._check(
+            self._lib.meshx_generate_fem_mesh(
+                self._ptr, max_size, min_size, int(order),
+                mesher.encode(), int(curvature_sizing), size_gradation,
+            )
+        )
+        return self
+
+    def auto_refine_fem(
+        self,
+        max_iters: int = 4,
+        min_jacobian: float = 0.15,
+        max_rel_vol_error: float = 0.01,
+        max_size: float = 0.0,
+        order: int = 1,
+    ) -> "Project":
+        self._check(
+            self._lib.meshx_auto_refine_fem(
+                self._ptr, int(max_iters), min_jacobian, max_rel_vol_error,
+                max_size, int(order),
+            )
+        )
+        return self
+
+    def check_quality(self, min_jacobian: float = 0.10) -> FemQualityReport:
+        res = _CFemVerifyResult()
+        self._check(
+            self._lib.meshx_verify_fem(self._ptr, min_jacobian, ctypes.byref(res))
+        )
+        return FemQualityReport._from_c(res)
+
+    def export_exodus(
+        self,
+        exo_path: str | Path,
+        *,
+        msh_path: str | Path | None = None,
+        vtu_path: str | Path | None = None,
+        report_json_path: str | Path | None = None,
+    ) -> None:
+        self._check(
+            self._lib.meshx_export_exodus(
+                self._ptr,
+                str(exo_path).encode(),
+                str(msh_path).encode() if msh_path else None,
+                str(vtu_path).encode() if vtu_path else None,
+                str(report_json_path).encode() if report_json_path else None,
+            )
+        )
 
     @property
     def tet_count(self) -> int:

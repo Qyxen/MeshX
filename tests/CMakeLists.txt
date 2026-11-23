@@ -44,7 +44,7 @@ target_link_libraries(test_verify
 
 add_executable(test_api_pipeline unit/test_api_pipeline.cpp)
 target_link_libraries(test_api_pipeline
-  PRIVATE meshx::api TKPrim TKSTEP TKXSBase TKBRep TKMath TKernel meshx_warnings
+  PRIVATE meshx::api meshx_c TKPrim TKSTEP TKXSBase TKBRep TKMath TKernel meshx_warnings
 )
 target_include_directories(test_api_pipeline SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
 

@@ -112,7 +112,7 @@ Do **not** duplicate `Project`, `AppState`, or `ViewportWidget` per workbench. A
 
 **Target modules:** `meshx_api`, `meshx_c`, `meshx` CLI, `python/meshx`
 
-- [ ] **Step F4.1 — `meshx::api::Project` FEM Methods (`include/meshx/api/project.hpp`):**
+- [x] **Step F4.1 — `meshx::api::Project` FEM Methods (`include/meshx/api/project.hpp`):**
   - `set_volume_block(volume_ids, block_id, block_name)`
   - `create_sideset(surface_ids, sideset_id, name, bc_type)` / `create_sideset_by_plane(...)`
   - `create_nodeset(node_ids, ...)` / `create_nodeset_by_surfaces(...)`
@@ -120,9 +120,9 @@ Do **not** duplicate `Project`, `AppState`, or `ViewportWidget` per workbench. A
   - `auto_refine_fem(const FemAutoRefineSpec& spec, ProgressSink, CancelToken)`
   - `Result<FemQualitySummary> verify_fem(double min_jacobian = 0.1)`
   - `Status export_fem(exo_path, msh_path = "", vtu_path = "", report_json_path = "")`
-- [ ] **Step F4.2 — C ABI & Python (`c_api.h`, `python/meshx/project.py`):**
+- [x] **Step F4.2 — C ABI & Python (`c_api.h`, `python/meshx/project.py`):**
   - Expose `meshx_generate_fem_mesh`, `meshx_verify_fem`, `meshx_export_exodus`, plus clean Python methods (`proj.mesh_fem(...)`, `proj.check_quality()`, `proj.export_exodus(...)`).
-- [ ] **Step F4.3 — CLI & Declarative Recipe (`src/cli/main.cpp`, `src/api/recipe.cpp`):**
+- [x] **Step F4.3 — CLI & Declarative Recipe (`src/cli/main.cpp`, `src/api/recipe.cpp`):**
   - Support `workbench: fem` in `recipe.yaml` and `meshx fem-convert in.step out.exo [--order 1|2] [--max-size ...] [--min-jacobian 0.1]`.
 
 ---

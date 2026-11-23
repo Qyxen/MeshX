@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "meshx/api/project.hpp"
 #include "meshx/api/python_cad.hpp"
+#include "project_impl.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
-#include <optional>
 #include <set>
-#include <utility>
-
 #include "meshx/core/predicates.hpp"
 #include "meshx/dagmc/companion_io.hpp"
-#include "meshx/dagmc/dagmc_model.hpp"
+#include "meshx/dagmc/exodus_io.hpp"
 #include "meshx/dagmc/h5m_reader.hpp"
 #include "meshx/dagmc/h5m_writer.hpp"
 #include "meshx/dagmc/materials.hpp"
@@ -21,10 +19,8 @@
 #include "meshx/geom/cad_import.hpp"
 #include "meshx/geom/healer.hpp"
 #include "meshx/geom/imprint.hpp"
-#include "meshx/geom/model.hpp"
 #include "meshx/geom/persistence.hpp"
 #include "meshx/verify/openmc_verify.hpp"
-#include "meshx/verify/verify.hpp"
 
 namespace meshx::api {
 namespace {
@@ -66,28 +62,11 @@ VerifySummary to_verify_summary(const verify::VerifyReport& r) {
   VerifySummary out{r.passed, r.watertight, r.total_volumes, r.total_surfaces,
                     r.total_triangles, r.total_open_edges, r.total_ray_leaks,
                     r.total_faceted_overlaps, verify::format_verify_report_text(r), {}};
-  for (const auto& iss : r.issues) {
-    const char* sev = (iss.severity == verify::Severity::Info) ? "info"
-                      : (iss.severity == verify::Severity::Warning ? "warning" : "error");
-    out.issues.push_back(IssueSummary{sev, iss.code, iss.entity_id, iss.location, iss.message});
-  }
+  for (const auto& iss : r.issues) out.issues.push_back(to_issue_summary(iss));
   return out;
 }
 
 }  // namespace
-
-struct Project::Impl {
-  LengthUnit working_unit = LengthUnit::Centimeter;
-  geom::Model geom_model;
-  std::optional<DagmcModel> dagmc_model;
-  std::optional<verify::VerifyReport> last_verify;
-  std::vector<IssueSummary> last_openmc_issues;
-  bool want_graveyard = false;
-  GraveyardOptions graveyard_opts;
-  std::map<std::uint32_t, MeshSizeOverride> vol_mesh_sizes;
-  std::map<std::uint32_t, MeshSizeOverride> surf_mesh_sizes;
-  explicit Impl(LengthUnit u) : working_unit(u), geom_model(u) {}
-};
 
 Project::Project(LengthUnit working_unit) : impl_(std::make_unique<Impl>(working_unit)) {}
 Project::~Project() = default;
@@ -101,7 +80,15 @@ Status Project::import_cad(std::string_view filepath) {
     if (hres.is_err()) return Status::err(hres.error().code, hres.error().message);
     impl_->geom_model = geom::Model(impl_->working_unit);
     impl_->dagmc_model = std::move(hres.value());
-    impl_->last_verify.reset(); impl_->last_openmc_issues.clear();
+    impl_->reset_verification();
+    return Status::ok();
+  }
+  if (has_ext_ci(filepath, ".exo") || has_ext_ci(filepath, ".e")) {
+    auto eres = read_exodus_as_dagmc(filepath);
+    if (eres.is_err()) return Status::err(eres.error().code, eres.error().message);
+    impl_->geom_model = geom::Model(impl_->working_unit);
+    impl_->dagmc_model = std::move(eres.value());
+    impl_->reset_verification();
     return Status::ok();
   }
   const geom::CadFormat fmt = geom::probe_cad_format(filepath);
@@ -260,9 +247,18 @@ void Project::set_surface_mesh_size(std::uint32_t surface_id, double min_size, d
   if (min_size <= 0.0 && max_size <= 0.0) impl_->surf_mesh_sizes.erase(surface_id);
   else impl_->surf_mesh_sizes[surface_id] = MeshSizeOverride{min_size, max_size};
 }
-void Project::clear_mesh_size_overrides() { impl_->vol_mesh_sizes.clear(); impl_->surf_mesh_sizes.clear(); }
+void Project::set_curve_mesh_size(std::uint32_t curve_id, double min_size, double max_size) {
+  if (min_size <= 0.0 && max_size <= 0.0) impl_->curve_mesh_sizes.erase(curve_id);
+  else impl_->curve_mesh_sizes[curve_id] = MeshSizeOverride{min_size, max_size};
+}
+void Project::clear_mesh_size_overrides() {
+  impl_->vol_mesh_sizes.clear();
+  impl_->surf_mesh_sizes.clear();
+  impl_->curve_mesh_sizes.clear();
+}
 std::map<std::uint32_t, MeshSizeOverride> Project::volume_mesh_sizes() const { return impl_->vol_mesh_sizes; }
 std::map<std::uint32_t, MeshSizeOverride> Project::surface_mesh_sizes() const { return impl_->surf_mesh_sizes; }
+std::map<std::uint32_t, MeshSizeOverride> Project::curve_mesh_sizes() const { return impl_->curve_mesh_sizes; }
 
 Status Project::facet(double deflection, double angular_deg, ProgressSink progress,
                       CancelToken cancel, double min_mesh_size, double max_mesh_size,
@@ -443,55 +439,6 @@ BBox Project::bbox() const {
     for (const Vec3& p : impl_->dagmc_model->mesh.nodes) box.expand(p);
   }
   return box;
-}
-
-MeshBuffer Project::mesh_buffer() const {
-  MeshBuffer buf;
-  if (!impl_->dagmc_model.has_value()) return buf;
-  const FacetModel& mesh = impl_->dagmc_model->mesh;
-  buf.nodes = mesh.nodes;
-  for (const FacetSurface& s : mesh.surfaces) {
-    std::uint32_t vid = 0;
-    if (s.fwd_vol >= 0 && static_cast<std::size_t>(s.fwd_vol) < mesh.volumes.size()) vid = mesh.volumes[s.fwd_vol].global_id;
-    else if (s.rev_vol >= 0 && static_cast<std::size_t>(s.rev_vol) < mesh.volumes.size()) vid = mesh.volumes[s.rev_vol].global_id;
-    for (const auto& t : s.tris) {
-      buf.triangles.push_back(t); buf.tri_volume_ids.push_back(vid); buf.tri_surface_ids.push_back(s.global_id);
-    }
-  }
-  if (impl_->last_verify.has_value()) {
-    const auto& rep = *impl_->last_verify;
-    for (const auto& oe : rep.open_edge_coords) buf.open_edges.emplace_back(oe.a, oe.b);
-    for (const auto& vv : rep.volumes) {
-      if (vv.open_edges > 0 || vv.non_manifold_edges > 0 || vv.ray_parity_leaks > 0 || vv.signed_volume <= 0.0) {
-        buf.issue_volume_ids.insert(vv.global_id);
-      }
-    }
-    for (const auto& iss : rep.issues) {
-      if (iss.code == "faceted_overlap") {
-        if (iss.entity_id != 0) { buf.overlap_volume_ids.insert(iss.entity_id); buf.issue_volume_ids.insert(iss.entity_id); }
-        buf.issue_markers.push_back(DiagnosticMarker{iss.location, 2, iss.entity_id});
-      } else if (iss.code == "ray_parity_leak") {
-        buf.issue_markers.push_back(DiagnosticMarker{iss.location, 1, iss.entity_id});
-      }
-    }
-  } else if (buf.triangles.size() <= 250000) {
-    buf.open_edges = collect_open_edge_segments(mesh);
-    if (!buf.open_edges.empty()) {
-      for (std::uint32_t vi = 0; vi < mesh.volumes.size(); ++vi) {
-        if (count_volume_open_edges(mesh, vi) > 0) buf.issue_volume_ids.insert(mesh.volumes[vi].global_id);
-      }
-    }
-  }
-  for (const auto& iss : impl_->last_openmc_issues) {
-    if (iss.code == "openmc_lost_particle") buf.issue_markers.push_back(DiagnosticMarker{iss.location, 1, iss.entity_id});
-  }
-  return buf;
-}
-
-bool Project::has_geometry() const { return !impl_->geom_model.empty(); }
-bool Project::has_facets() const { return impl_->dagmc_model.has_value(); }
-std::size_t Project::tetrahedra_count() const {
-  return impl_->dagmc_model.has_value() ? total_tetrahedra(impl_->dagmc_model->mesh) : 0;
 }
 
 }  // namespace meshx::api
