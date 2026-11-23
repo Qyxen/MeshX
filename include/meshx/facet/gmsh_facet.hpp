@@ -21,6 +21,7 @@ struct GmshSurfaceEntity {
   int phys_tag = 0;
   BBox bbox;
   std::vector<std::array<std::uint32_t, 3>> tris;
+  std::vector<std::array<std::uint32_t, 6>> tri6;
 };
 
 struct GmshVolumeEntity {
@@ -29,6 +30,7 @@ struct GmshVolumeEntity {
   BBox bbox;
   std::vector<int> surface_tags;  // Unsigned Gmsh surface entity tags
   std::vector<std::array<std::uint32_t, 4>> tets;
+  std::vector<std::array<std::uint32_t, 10>> tet10;
 };
 
 struct GmshMshData {

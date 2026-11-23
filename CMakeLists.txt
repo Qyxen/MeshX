@@ -86,6 +86,7 @@ add_library(meshx_facet STATIC
   src/facet/gmsh_msh_io.cpp
   src/facet/facet_import.cpp
   src/facet/faceting.cpp
+  src/facet/fem_refine.cpp
 )
 add_library(meshx::facet ALIAS meshx_facet)
 target_include_directories(meshx_facet SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})

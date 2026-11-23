@@ -64,30 +64,21 @@ std::vector<Vec3> compact_referenced_nodes(
   std::vector<std::uint32_t> remap(raw_nodes.size(),
                                    std::numeric_limits<std::uint32_t>::max());
   std::vector<Vec3> compact;
+  auto remap_idx = [&](std::uint32_t old_idx) -> std::uint32_t {
+    if (remap[old_idx] == std::numeric_limits<std::uint32_t>::max()) {
+      remap[old_idx] = static_cast<std::uint32_t>(compact.size());
+      compact.push_back(raw_nodes[old_idx]);
+    }
+    return remap[old_idx];
+  };
   // Compact surface vertices first [0..N_surf) so H5M and 3D volume tets share indices 1-to-1.
   for (auto& s : surfaces) {
-    for (auto& t : s.tris) {
-      for (int k = 0; k < 3; ++k) {
-        const std::uint32_t old_idx = t[static_cast<std::size_t>(k)];
-        if (remap[old_idx] == std::numeric_limits<std::uint32_t>::max()) {
-          remap[old_idx] = static_cast<std::uint32_t>(compact.size());
-          compact.push_back(raw_nodes[old_idx]);
-        }
-        t[static_cast<std::size_t>(k)] = remap[old_idx];
-      }
-    }
+    for (auto& t : s.tris) for (int k = 0; k < 3; ++k) t[k] = remap_idx(t[k]);
+    for (auto& t6 : s.tri6) for (int k = 0; k < 6; ++k) t6[k] = remap_idx(t6[k]);
   }
   for (auto& v : volumes) {
-    for (auto& tet : v.tets) {
-      for (int k = 0; k < 4; ++k) {
-        const std::uint32_t old_idx = tet[static_cast<std::size_t>(k)];
-        if (remap[old_idx] == std::numeric_limits<std::uint32_t>::max()) {
-          remap[old_idx] = static_cast<std::uint32_t>(compact.size());
-          compact.push_back(raw_nodes[old_idx]);
-        }
-        tet[static_cast<std::size_t>(k)] = remap[old_idx];
-      }
-    }
+    for (auto& tet : v.tets) for (int k = 0; k < 4; ++k) tet[k] = remap_idx(tet[k]);
+    for (auto& tet10 : v.tet10) for (int k = 0; k < 10; ++k) tet10[k] = remap_idx(tet10[k]);
   }
   return compact;
 }
@@ -219,44 +210,57 @@ std::string build_gmsh_geo_script(const std::string& brep_filename,
   out << "Mesh.Algorithm = " << alg2d << ";\n";
   out << "Mesh.AlgorithmSwitchOnFailure = 1;\n";
   out << "Mesh.LcIntegrationPrecision = " << (safe_fallback ? "1e-3" : "1e-4") << ";\n";
-  out << "Mesh.MeshSizeFromCurvature = " << (safe_fallback ? 0 : pts_per_circle) << ";\n";
+  out << "Mesh.MeshSizeFromCurvature = " << ((safe_fallback || !spec.curvature_sizing) ? 0 : pts_per_circle) << ";\n";
+  out << "Mesh.MeshSizeExtendFromBoundary = " << ((spec.size_gradation > 0.0) ? 1 : 0) << ";\n";
   out << "Mesh.MeshSizeMin = " << global_min << ";\n";
   out << "Mesh.MeshSizeMax = " << global_max << ";\n";
+  out << "Mesh.ElementOrder = " << (spec.element_order == 2 ? 2 : 1) << ";\n";
+  if (spec.generate_volume_tets && spec.optimize_mesh) out << "Mesh.Optimize = 1;\n";
 
-  // Apply local per-volume and per-surface mesh size limits using BBox fields.
-  std::vector<int> box_fields;
-  int field_id = 1;
+  // Entity-restricted sizing fields (Step F1.2) prevent bleed across nested shells.
   const double pad = std::max(1e-5, diag * 1e-5);
-  auto add_box_override = [&](const BBox& box, const FacetingOverride& ov) {
+  int field_id = 1;
+  bool has_fields = false;
+  out << "c_fields() = {};\n";
+  auto emit_restrict = [&](const char* kind_fn, const std::string& var, const BBox& box,
+                           const FacetingOverride& ov, int mode) {
     if (ov.max_mesh_size <= 0.0 && ov.min_mesh_size <= 0.0) return;
+    has_fields = true;
     const double vin = (ov.max_mesh_size > 0.0) ? ov.max_mesh_size : ov.min_mesh_size;
-    out << "Field[" << field_id << "] = Box;\n";
-    out << "Field[" << field_id << "].VIn = " << vin << ";\n";
-    out << "Field[" << field_id << "].VOut = " << global_max << ";\n";
-    out << "Field[" << field_id << "].XMin = " << (box.lo.x - pad) << ";\n";
-    out << "Field[" << field_id << "].YMin = " << (box.lo.y - pad) << ";\n";
-    out << "Field[" << field_id << "].ZMin = " << (box.lo.z - pad) << ";\n";
-    out << "Field[" << field_id << "].XMax = " << (box.hi.x + pad) << ";\n";
-    out << "Field[" << field_id << "].YMax = " << (box.hi.y + pad) << ";\n";
-    out << "Field[" << field_id << "].ZMax = " << (box.hi.z + pad) << ";\n";
-    box_fields.push_back(field_id++);
+    out << var << "() = " << kind_fn << " In BoundingBox{" << (box.lo.x - pad) << ", "
+        << (box.lo.y - pad) << ", " << (box.lo.z - pad) << ", " << (box.hi.x + pad)
+        << ", " << (box.hi.y + pad) << ", " << (box.hi.z + pad) << "};\n";
+    out << "If (#" << var << "() > 0)\n";
+    out << "  Field[" << field_id << "] = Constant;\n";
+    out << "  Field[" << field_id << "].VIn = " << vin << ";\n";
+    out << "  Field[" << field_id << "].VOut = " << global_max << ";\n";
+    out << "  Field[" << (field_id + 1) << "] = Restrict;\n";
+    out << "  Field[" << (field_id + 1) << "].InField = " << field_id << ";\n";
+    if (mode == 3) {
+      out << "  Field[" << (field_id + 1) << "].VolumesList = {" << var << "()};\n";
+      out << "  Field[" << (field_id + 1) << "].SurfacesList = {Boundary{ Volume{" << var << "()}; }};\n";
+      out << "  Field[" << (field_id + 1) << "].CurvesList = {Boundary{ Surface{Boundary{ Volume{" << var << "()}; }}; }};\n";
+    } else if (mode == 2) {
+      out << "  Field[" << (field_id + 1) << "].SurfacesList = {" << var << "()};\n";
+      out << "  Field[" << (field_id + 1) << "].CurvesList = {Boundary{ Surface{" << var << "()}; }};\n";
+    } else {
+      out << "  Field[" << (field_id + 1) << "].CurvesList = {" << var << "()};\n";
+    }
+    out << "  c_fields() += {" << (field_id + 1) << "};\nEndIf\n";
+    field_id += 2;
   };
-
   for (const auto& [vid, ov] : spec.per_volume) {
-    if (const auto* v = model.find_volume(vid)) add_box_override(v->bbox, ov);
+    if (const auto* v = model.find_volume(vid)) emit_restrict("Volume", "mv_" + std::to_string(field_id), v->bbox, ov, 3);
   }
   for (const auto& [sid, ov] : spec.per_surface) {
-    if (const auto* s = model.find_surface(sid)) add_box_override(s->bbox, ov);
+    if (const auto* s = model.find_surface(sid)) emit_restrict("Surface", "ms_" + std::to_string(field_id), s->bbox, ov, 2);
   }
-  if (!box_fields.empty()) {
-    out << "Field[" << field_id << "] = Min;\n";
-    out << "Field[" << field_id << "].FieldsList = {";
-    for (std::size_t i = 0; i < box_fields.size(); ++i) {
-      if (i > 0) out << ", ";
-      out << box_fields[i];
-    }
-    out << "};\n";
-    out << "Background Field = " << field_id << ";\n";
+  for (const auto& [cid, ov] : spec.per_curve) {
+    for (const auto& c : model.curves()) if (c.id == cid) { emit_restrict("Curve", "mc_" + std::to_string(field_id), c.bbox, ov, 1); break; }
+  }
+  if (has_fields) {
+    out << "If (#c_fields() > 0)\n  Field[" << field_id << "] = Min;\n  Field[" << field_id
+        << "].FieldsList = {c_fields()};\n  Background Field = " << field_id << ";\nEndIf\n";
   }
 
   if (spec.generate_volume_tets) {
@@ -347,6 +351,7 @@ Result<FacetModel> build_facet_model_from_gmsh_msh(const geom::Model& model,
     fs.global_id = gs.id.value;
     fs.bc = gs.bc;
     fs.tris = msh.surfaces[gmsh_for_geom[si]].tris;
+    fs.tri6 = msh.surfaces[gmsh_for_geom[si]].tri6;
     fs.fwd_vol = find_vol_idx(gs.fwd_vol);
     fs.rev_vol = find_vol_idx(gs.rev_vol);
     if (fs.fwd_vol >= 0 && static_cast<std::size_t>(fs.fwd_vol) < out.volumes.size()) {
@@ -386,9 +391,11 @@ Result<FacetModel> build_facet_model_from_gmsh_msh(const geom::Model& model,
     if (best_mv != std::numeric_limits<std::size_t>::max()) {
       vol_used[best_mv] = true;
       out.volumes[vi].tets = msh.volumes[best_mv].tets;
+      out.volumes[vi].tet10 = msh.volumes[best_mv].tet10;
     }
   }
 
+  out.elem_order = (!out.volumes.empty() && !out.volumes[0].tet10.empty()) ? 2 : 1;
   out.nodes = compact_referenced_nodes(msh.nodes, out.surfaces, out.volumes);
   return Result<FacetModel>::ok(std::move(out));
 }

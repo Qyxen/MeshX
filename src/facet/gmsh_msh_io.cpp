@@ -76,15 +76,45 @@ std::string strip_quotes(std::string s) {
 std::size_t ensure_surface_slot(GmshMshData& data, std::unordered_map<int, std::size_t>& map,
                                 int tag, int phys = 0) {
   auto [it, ins] = map.emplace(tag, data.surfaces.size());
-  if (ins) data.surfaces.push_back(GmshSurfaceEntity{tag, phys, {}, {}});
+  if (ins) data.surfaces.push_back(GmshSurfaceEntity{tag, phys, {}, {}, {}});
   return it->second;
 }
 
 std::size_t ensure_volume_slot(GmshMshData& data, std::unordered_map<int, std::size_t>& map,
                                int tag, int phys = 0) {
   auto [it, ins] = map.emplace(tag, data.volumes.size());
-  if (ins) data.volumes.push_back(GmshVolumeEntity{tag, phys, {}, {}, {}});
+  if (ins) data.volumes.push_back(GmshVolumeEntity{tag, phys, {}, {}, {}, {}});
   return it->second;
+}
+
+template <typename TagT>
+void push_gmsh_element(GmshMshData& data, const FastNodeLookup& node_map,
+                       std::unordered_map<int, std::size_t>& surf_map,
+                       std::unordered_map<int, std::size_t>& vol_map,
+                       int dim, int tag, int etype, const TagT* p) {
+  if (dim == 2 && (etype == 2 || etype == 9)) {
+    auto& se = data.surfaces[ensure_surface_slot(data, surf_map, tag)];
+    const std::uint32_t i0 = node_map.find(p[0]), i1 = node_map.find(p[1]), i2 = node_map.find(p[2]);
+    if (i0 == kInvalidNode || i1 == kInvalidNode || i2 == kInvalidNode) return;
+    se.tris.push_back({i0, i1, i2});
+    if (etype == 9) {
+      const std::uint32_t i3 = node_map.find(p[3]), i4 = node_map.find(p[4]), i5 = node_map.find(p[5]);
+      if (i3 != kInvalidNode && i4 != kInvalidNode && i5 != kInvalidNode) se.tri6.push_back({i0, i1, i2, i3, i4, i5});
+    }
+  } else if (dim == 3 && (etype == 4 || etype == 11)) {
+    auto& ve = data.volumes[ensure_volume_slot(data, vol_map, tag)];
+    const std::uint32_t i0 = node_map.find(p[0]), i1 = node_map.find(p[1]), i2 = node_map.find(p[2]), i3 = node_map.find(p[3]);
+    if (i0 == kInvalidNode || i1 == kInvalidNode || i2 == kInvalidNode || i3 == kInvalidNode) return;
+    ve.tets.push_back({i0, i1, i2, i3});
+    if (etype == 11) {
+      std::array<std::uint32_t, 10> t10{i0, i1, i2, i3, 0, 0, 0, 0, 0, 0};
+      for (int k = 4; k < 10; ++k) {
+        t10[static_cast<std::size_t>(k)] = node_map.find(p[k]);
+        if (t10[static_cast<std::size_t>(k)] == kInvalidNode) return;
+      }
+      ve.tet10.push_back(t10);
+    }
+  }
 }
 
 bool parse_physical_names(std::istream& in, GmshMshData& data) {
@@ -294,24 +324,12 @@ Result<bool> parse_gmsh_msh4_binary_stream(
         if (!read_pod(in, dim) || !read_pod(in, tag) || !read_pod(in, etype) || !read_pod(in, n_in)) {
           return Result<bool>::err(ErrorCode::IoError, "Malformed binary $Elements block");
         }
-        if (dim == 2 && etype == 2) {
-          auto& tris = data.surfaces[ensure_surface_slot(data, surf_idx_by_tag, tag)].tris;
-          tris.reserve(tris.size() + n_in);
-          buf.resize(n_in * 4);
+        if ((dim == 2 && (etype == 2 || etype == 9)) || (dim == 3 && (etype == 4 || etype == 11))) {
+          const std::size_t npe = static_cast<std::size_t>(gmsh_element_node_count(etype));
+          buf.resize(n_in * (1 + npe));
           if (n_in > 0) in.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size() * sizeof(std::size_t)));
           for (std::size_t i = 0; i < n_in; ++i) {
-            const std::uint32_t i0 = node_map.find(buf[i * 4 + 1]), i1 = node_map.find(buf[i * 4 + 2]), i2 = node_map.find(buf[i * 4 + 3]);
-            if (i0 != kInvalidNode && i1 != kInvalidNode && i2 != kInvalidNode) tris.push_back({i0, i1, i2});
-          }
-        } else if (dim == 3 && etype == 4) {
-          auto& tets = data.volumes[ensure_volume_slot(data, vol_idx_by_tag, tag)].tets;
-          tets.reserve(tets.size() + n_in);
-          buf.resize(n_in * 5);
-          if (n_in > 0) in.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size() * sizeof(std::size_t)));
-          for (std::size_t i = 0; i < n_in; ++i) {
-            const std::uint32_t i0 = node_map.find(buf[i * 5 + 1]), i1 = node_map.find(buf[i * 5 + 2]),
-                                i2 = node_map.find(buf[i * 5 + 3]), i3 = node_map.find(buf[i * 5 + 4]);
-            if (i0 != kInvalidNode && i1 != kInvalidNode && i2 != kInvalidNode && i3 != kInvalidNode) tets.push_back({i0, i1, i2, i3});
+            push_gmsh_element(data, node_map, surf_idx_by_tag, vol_idx_by_tag, dim, tag, etype, &buf[i * (1 + npe) + 1]);
           }
         } else {
           const int nn = gmsh_element_node_count(etype);
@@ -444,29 +462,13 @@ Result<GmshMshData> parse_gmsh_msh4(std::string_view msh_path) {
         in >> dim >> tag >> etype >> n_in;
         std::string rest;
         std::getline(in, rest);
-        if (dim == 2 && etype == 2) {
-          auto& tris = data.surfaces[ensure_surface_slot(data, surf_idx_by_tag, tag)].tris;
-          tris.reserve(tris.size() + n_in);
+        if ((dim == 2 && (etype == 2 || etype == 9)) || (dim == 3 && (etype == 4 || etype == 11))) {
+          const int npe = gmsh_element_node_count(etype);
           for (std::size_t i = 0; i < n_in; ++i) {
-            std::uint64_t etag = 0, n0 = 0, n1 = 0, n2 = 0;
-            if (in >> etag >> n0 >> n1 >> n2) {
-              const std::uint32_t i0 = node_map.find(n0), i1 = node_map.find(n1), i2 = node_map.find(n2);
-              if (i0 != kInvalidNode && i1 != kInvalidNode && i2 != kInvalidNode) tris.push_back({i0, i1, i2});
-            }
-            std::getline(in, rest);
-          }
-        } else if (dim == 3 && etype == 4) {
-          auto& tets = data.volumes[ensure_volume_slot(data, vol_idx_by_tag, tag)].tets;
-          tets.reserve(tets.size() + n_in);
-          for (std::size_t i = 0; i < n_in; ++i) {
-            std::uint64_t etag = 0, n0 = 0, n1 = 0, n2 = 0, n3 = 0;
-            if (in >> etag >> n0 >> n1 >> n2 >> n3) {
-              const std::uint32_t i0 = node_map.find(n0), i1 = node_map.find(n1),
-                                  i2 = node_map.find(n2), i3 = node_map.find(n3);
-              if (i0 != kInvalidNode && i1 != kInvalidNode && i2 != kInvalidNode && i3 != kInvalidNode) {
-                tets.push_back({i0, i1, i2, i3});
-              }
-            }
+            std::uint64_t etag = 0, nn[10]{};
+            bool ok = static_cast<bool>(in >> etag);
+            for (int k = 0; k < npe && ok; ++k) ok = static_cast<bool>(in >> nn[k]);
+            if (ok) push_gmsh_element(data, node_map, surf_idx_by_tag, vol_idx_by_tag, dim, tag, etype, nn);
             std::getline(in, rest);
           }
         } else {

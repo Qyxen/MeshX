@@ -88,7 +88,7 @@ MESHX_TEST("Phase 6.3 & 6.4: T-junction sealing and inverted-volume orientation 
   for (auto& t : s.tris) std::swap(t[1], t[2]);
 
   fm.surfaces.push_back(std::move(s));
-  fm.volumes.push_back(FacetVolume{1, "cracked_cube", "steel", {0}, {}});
+  fm.volumes.push_back(FacetVolume{1, "cracked_cube", "steel", {0}, {}, 0, {}});
 
   MESHX_CHECK(count_volume_open_edges(fm, 0) > 0);
   const std::size_t splits = seal_volume_tjunctions(fm, 0, 1e-5);
@@ -142,7 +142,7 @@ MESHX_TEST("Gmsh backend: .geo script generation, .msh v4.1 parser, and topology
   MESHX_CHECK(geo.find("Mesh.AlgorithmSwitchOnFailure = 1;") != std::string::npos);
   MESHX_CHECK(geo.find("Mesh.MeshSizeFromCurvature = 30;") != std::string::npos);
   MESHX_CHECK(geo.find("Mesh.Binary = 1;") != std::string::npos);
-  MESHX_CHECK(geo.find("Field[1] = Box;") != std::string::npos);
+  MESHX_CHECK(geo.find("= Restrict;") != std::string::npos);
   MESHX_CHECK(geo.find("Mesh 2;") != std::string::npos);
   const std::string safe_geo = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec, true);
   MESHX_CHECK(safe_geo.find("Mesh.Algorithm = 1;") != std::string::npos);
@@ -362,8 +362,74 @@ MESHX_TEST("OCCT TKMesh handles torus seams, large min_mesh_size recovery, and o
       {0, 4, 7}, {0, 7, 3}, {1, 2, 6}, {1, 6, 5},
   };
   cracked.surfaces.push_back(std::move(s));
-  cracked.volumes.push_back(FacetVolume{1, "split_corner", "steel", {0}, {}});
+  cracked.volumes.push_back(FacetVolume{1, "split_corner", "steel", {0}, {}, 0, {}});
   MESHX_CHECK(count_volume_open_edges(cracked, 0) > 0);
   MESHX_CHECK(seal_volume_tjunctions(cracked, 0, 1e-5) >= 1);
   MESHX_CHECK(count_volume_open_edges(cracked, 0) == 0);
+}
+
+MESHX_TEST("Phase F1: Entity-restricted Gmsh sizing, TET10 order-2, FEM sets, and auto_refine") {
+  geom::Model gm;
+  MESHX_REQUIRE(gm.set_shape(BRepPrimAPI_MakeSphere(5.0).Shape()).is_ok());
+  gm.volumes_mut()[0].name = "core";
+  gm.volumes_mut()[0].material = "fuel";
+  gm.surfaces_mut()[0].bc = "Convection";
+
+  // 1. Verify entity-restricted Restrict fields + Order 2 in generated .geo script
+  FacetingSpec spec;
+  spec.backend = MesherBackend::Gmsh;
+  spec.generate_volume_tets = true;
+  spec.element_order = 2;
+  spec.per_volume[gm.volumes()[0].id] = {0.0, 0.0, 0.3, 1.8};
+  spec.per_surface[gm.surfaces()[0].id] = {0.0, 0.0, 0.2, 1.5};
+  if (!gm.curves().empty()) {
+    spec.per_curve[gm.curves()[0].id] = {0.0, 0.0, 0.2, 1.0};
+  }
+  const std::string geo = build_gmsh_geo_script("a.brep", "a.msh", gm, spec);
+  MESHX_CHECK(geo.find("= Restrict;") != std::string::npos);
+  MESHX_CHECK(geo.find("= Box;") == std::string::npos);
+  MESHX_CHECK(geo.find("Mesh.ElementOrder = 2;") != std::string::npos);
+
+  // 2. Live quadratic Gmsh TET10 + TRI6 execution + FEM block/sideset/nodeset sync
+  if (is_gmsh_available()) {
+    auto fres = facet_geom_model(gm, spec);
+    MESHX_REQUIRE(fres.is_ok());
+    const FacetModel& fm = fres.value().model;
+    MESHX_CHECK(fm.elem_order == 2);
+    MESHX_CHECK(total_tri6(fm) > 0);
+    MESHX_CHECK(total_tet10(fm) > 0);
+    MESHX_CHECK(fm.volumes[0].block_id == 1);
+    MESHX_REQUIRE(fm.sidesets.size() == 1);
+    MESHX_CHECK(fm.sidesets[0].bc_type == "Convection");
+    const auto snodes = collect_surface_node_indices(fm, {1});
+    MESHX_CHECK(!snodes.empty());
+  }
+
+  // 3. Conformal verification-driven auto_refine converges to tight volume accuracy
+  FacetingSpec coarse_spec;
+  coarse_spec.backend = MesherBackend::Occt;
+  coarse_spec.deflection = 0.8;  // deliberately coarse (~>5% sphere volume error)
+  coarse_spec.angular_deg = 40.0;
+  AutoRefineOptions aropts;
+  aropts.max_iters = 5;
+  aropts.max_rel_volume_error = 0.005;
+  auto rref = auto_refine_geom_model(gm, coarse_spec, aropts);
+  MESHX_REQUIRE(rref.is_ok());
+  MESHX_CHECK(rref.value().converged);
+  MESHX_CHECK(rref.value().iterations_run >= 2);
+  MESHX_CHECK(rref.value().total_open_edges == 0);
+  MESHX_CHECK(rref.value().faceting.accuracy.max_rel_volume_error <= 0.005);
+  MESHX_CHECK(!rref.value().refined_volumes.empty());
+
+  if (is_gmsh_available()) {
+    FacetingSpec tet_spec;
+    tet_spec.backend = MesherBackend::Gmsh;
+    tet_spec.generate_volume_tets = true;
+    tet_spec.max_mesh_size = 2.0;
+    auto gref = auto_refine_geom_model(gm, tet_spec, aropts);
+    MESHX_REQUIRE(gref.is_ok());
+    MESHX_CHECK(gref.value().converged);
+    MESHX_CHECK(gref.value().inverted_tets == 0);
+    MESHX_CHECK(gref.value().min_scaled_jacobian > 0.1);
+  }
 }

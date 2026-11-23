@@ -486,6 +486,7 @@ Result<FacetingResult> facet_geom_model(const geom::Model& model,
   }
 
   out.flipped_volumes = orient_volumes_outward(out.model);
+  sync_fem_sets_from_mesh(out.model);
   out.quality = compute_facet_quality(out.model);
   out.quality.total_tetrahedra = total_tetrahedra(out.model);
   out.accuracy = audit_faceting_accuracy(model, out.model);
