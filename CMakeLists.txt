@@ -112,6 +112,8 @@ target_link_libraries(meshx_dagmc
 # Verification & reporting (watertight, orientation, ray-parity, overlaps, OpenMC)
 add_library(meshx_verify STATIC
   src/verify/verify.cpp
+  src/verify/fem_verify.cpp
+  src/verify/fem_verify_report.cpp
   src/verify/openmc_verify.cpp
 )
 add_library(meshx::verify ALIAS meshx_verify)

@@ -73,17 +73,17 @@ Do **not** duplicate `Project`, `AppState`, or `ViewportWidget` per workbench. A
 
 **Target module:** `meshx_verify`
 
-- [ ] **Step F2.1 — Element Quality Engine (`include/meshx/verify/fem_verify.hpp`, `src/verify/fem_verify.cpp`):**
+- [x] **Step F2.1 — Element Quality Engine (`include/meshx/verify/fem_verify.hpp`, `src/verify/fem_verify.cpp`):**
   - Compute per-tetrahedron metrics using Knupp's algebraic shape metrics:
     - **Scaled Jacobian** $\in [-1, 1]$ (flag `< 0` inverted, `< 0.1` poor)
     - **Aspect Ratio** (`longest_edge / inradius` normalized)
     - **Min / Max Dihedral Angle** (degrees)
     - **Element Edge Length** min / max / distribution
   - Compute per-block summaries (`min_jacobian`, `avg_jacobian`, `max_aspect_ratio`, `inverted_count`, `poor_count`, `cad_vs_mesh_vol_error`).
-- [ ] **Step F2.2 — FEM Topology & Set Audits:**
+- [x] **Step F2.2 — FEM Topology & Set Audits:**
   - **Boundary Conformity Audit:** Verify every boundary triangle of every `TET4`/`TET10` volume matches a `FacetSurface` triangle with identical node indices (0 hanging nodes, 0 orphan faces).
   - **Block & Sideset Coverage:** Flag volumes missing a Block assignment, duplicate block IDs, or empty Sidesets/Nodesets.
-- [ ] **Step F2.3 — Viewport Heat-Map & Diagnostic Markers:**
+- [x] **Step F2.3 — Viewport Heat-Map & Diagnostic Markers:**
   - Return worst-element centroid coordinates (`DiagnosticMarker`) and per-surface / per-element quality scalars so the GUI highlights poor elements and zooms directly to them on click.
 
 ---
