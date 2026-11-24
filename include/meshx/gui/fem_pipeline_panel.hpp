@@ -8,7 +8,6 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSpinBox>
-#include <QStackedWidget>
 #include <QWidget>
 
 #include <array>
@@ -123,7 +122,7 @@ class FemPipelinePanel : public QWidget {
   QLabel* local_cur_elems_lbl_ = nullptr;
   QLabel* local_status_lbl_ = nullptr;
   QComboBox* local_mode_cb_ = nullptr;
-  QStackedWidget* local_stack_ = nullptr;
+  QWidget* local_ent_page_ = nullptr;
   FemLocalRegionWidget* region_widget_ = nullptr;
   QPushButton* btn_local_refine_ = nullptr;
   std::map<std::uint32_t, std::size_t> vol_tet_counts_;

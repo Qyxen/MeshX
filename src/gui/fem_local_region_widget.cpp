@@ -2,6 +2,7 @@
 #include "meshx/gui/fem_local_region_widget.hpp"
 
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QRegularExpression>
 #include <QVBoxLayout>
@@ -13,9 +14,19 @@ namespace meshx::gui {
 namespace {
 
 void mk_compact_combo(QComboBox* cb) {
+  cb->setMinimumWidth(0);
   cb->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-  cb->setMinimumContentsLength(8);
+  cb->setMinimumContentsLength(5);
   cb->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+QPushButton* mk_tool_btn(QWidget* p, const QString& text, const QString& tip, bool checkable = true) {
+  auto* b = new QPushButton(text, p);
+  b->setMinimumWidth(0);
+  b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  b->setCheckable(checkable);
+  b->setToolTip(tip);
+  return b;
 }
 
 QDoubleSpinBox* mk_spin(QWidget* p, double lo, double hi, double val, int dec, const char* special = nullptr) {
@@ -60,66 +71,64 @@ FemLocalRegionWidget::FemLocalRegionWidget(QWidget* parent) : QWidget(parent) {
   rrow->setSpacing(3);
   reg_cb_ = new QComboBox(this);
   mk_compact_combo(reg_cb_);
-  reg_cb_->addItem("<New Visual Region>", 0);
+  reg_cb_->addItem("<New Region>", 0);
   auto* btn_new = new QPushButton("+", this);
-  btn_new->setMaximumWidth(26);
+  btn_new->setStyleSheet("padding: 2px 4px;");
+  btn_new->setFixedWidth(28);
   btn_new->setToolTip("Start a new partial refinement region.");
   auto* btn_del = new QPushButton("Del", this);
-  btn_del->setMaximumWidth(36);
+  btn_del->setStyleSheet("padding: 2px 6px;");
+  btn_del->setFixedWidth(40);
   btn_del->setToolTip("Delete selected refinement region.");
   rrow->addWidget(reg_cb_, 1);
   rrow->addWidget(btn_new);
   rrow->addWidget(btn_del);
   f->addRow("Region:", rrow);
 
-  auto* tools_row = new QHBoxLayout();
-  tools_row->setSpacing(3);
-  btn_paint_ = new QPushButton("Paint", this);
-  btn_paint_->setCheckable(true);
-  btn_paint_->setToolTip("Drag on 3D model to paint (click again to exit, Right-drag rotates).");
-  btn_erase_ = new QPushButton("Eraser", this);
-  btn_erase_->setCheckable(true);
-  btn_erase_->setToolTip("Drag on 3D model to erase selection (E, click again to exit).");
-  btn_lasso_ = new QPushButton("Lasso", this);
-  btn_lasso_->setCheckable(true);
-  btn_lasso_->setToolTip("Freeform lasso (click again to exit, Right-drag rotates).");
-  btn_zone_ = new QPushButton("3D Zone", this);
-  btn_zone_->setCheckable(true);
-  btn_zone_->setToolTip("Press & drag 3D zone (click again to exit, Right-drag rotates).");
-  tools_row->addWidget(btn_paint_, 1);
-  tools_row->addWidget(btn_erase_, 1);
-  tools_row->addWidget(btn_lasso_, 1);
-  tools_row->addWidget(btn_zone_, 1);
-  f->addRow("Mouse Tool:", tools_row);
+  auto* tools_grid = new QGridLayout();
+  tools_grid->setContentsMargins(0, 0, 0, 0);
+  tools_grid->setSpacing(3);
+  tools_grid->setColumnStretch(0, 1);
+  tools_grid->setColumnStretch(1, 1);
+  btn_paint_ = mk_tool_btn(this, "Paint", "Drag on 3D model to paint (click again to exit, Right-drag rotates).");
+  btn_lasso_ = mk_tool_btn(this, "Lasso", "Freeform lasso (click again to exit, Right-drag rotates).");
+  btn_zone_ = mk_tool_btn(this, "3D Zone", "Press & drag 3D zone (click again to exit, Right-drag rotates).");
+  btn_erase_ = mk_tool_btn(this, "Eraser", "Drag on 3D model to erase selection (E, click again to exit).");
+  tools_grid->addWidget(btn_paint_, 0, 0);
+  tools_grid->addWidget(btn_lasso_, 0, 1);
+  tools_grid->addWidget(btn_zone_, 1, 0);
+  tools_grid->addWidget(btn_erase_, 1, 1);
+  f->addRow("Tools:", tools_grid);
 
   zone_shape_cb_ = new QComboBox(this);
   mk_compact_combo(zone_shape_cb_);
-  zone_shape_cb_->addItems({"Sphere", "Box", "Cylinder", "Painted (Brush/Lasso)"});
-  f->addRow("Zone Shape:", zone_shape_cb_);
+  zone_shape_cb_->addItems({"Sphere", "Box", "Cylinder", "Painted"});
+  f->addRow("Shape:", zone_shape_cb_);
+
+  rad_sl_ = new QSlider(Qt::Horizontal, this);
+  rad_sl_->setMinimumWidth(0);
+  rad_sl_->setRange(1, 200);
+  rad_sl_->setValue(15);
+  f->addRow("Size / Rad:", rad_sl_);
 
   auto* sz_row = new QHBoxLayout();
   sz_row->setSpacing(3);
-  rad_sl_ = new QSlider(Qt::Horizontal, this);
-  rad_sl_->setRange(1, 200);
-  rad_sl_->setValue(15);
   rad_sb_ = mk_spin(this, 0.001, 1e5, 1.5, 3);
-  rad_sb_->setMaximumWidth(74);
-  auto* btn_pclr = new QPushButton("Clear", this);
-  btn_pclr->setMaximumWidth(44);
-  sz_row->addWidget(rad_sl_, 1);
-  sz_row->addWidget(rad_sb_);
-  sz_row->addWidget(btn_pclr);
-  f->addRow("Size / Rad:", sz_row);
+  auto* btn_pclr = new QPushButton("Clear Brush", this);
+  btn_pclr->setMinimumWidth(0);
+  sz_row->addWidget(rad_sb_, 1);
+  sz_row->addWidget(btn_pclr, 1);
+  f->addRow("", sz_row);
 
-  sel_info_lbl_ = new QLabel("Use Paint, Lasso, or drag 3D Zone in viewport.", this);
+  sel_info_lbl_ = new QLabel("Use Paint, Lasso, 3D Zone, or Eraser in view.", this);
   sel_info_lbl_->setProperty("role", "muted");
   sel_info_lbl_->setWordWrap(true);
   f->addRow(sel_info_lbl_);
 
   scope_cb_ = new QComboBox(this);
   mk_compact_combo(scope_cb_);
-  scope_cb_->addItem("All Overlapping Entities", false);
-  scope_cb_->addItem("Scoped Volumes / Surfaces", true);
+  scope_cb_->addItem("All Overlapping", false);
+  scope_cb_->addItem("Scoped Vol / Surf", true);
   f->addRow("Scope:", scope_cb_);
 
   scope_ids_w_ = new QWidget(this);
@@ -151,12 +160,15 @@ FemLocalRegionWidget::FemLocalRegionWidget(QWidget* parent) : QWidget(parent) {
   cur_elems_lbl_ = new QLabel("—", this);
   f->addRow("Min Size:", min_sz_sb_);
   f->addRow("Max Size:", max_sz_sb_);
-  f->addRow("Max Elements:", max_elems_sb_);
-  f->addRow("Current Elems:", cur_elems_lbl_);
+  f->addRow("Max Elems:", max_elems_sb_);
+  f->addRow("Cur Elems:", cur_elems_lbl_);
 
   auto* b_row = new QHBoxLayout();
+  b_row->setSpacing(4);
   auto* btn_apply = new QPushButton("Save Region", this);
+  btn_apply->setMinimumWidth(0);
   auto* btn_clear = new QPushButton("Clear All", this);
+  btn_clear->setMinimumWidth(0);
   b_row->addWidget(btn_apply, 2);
   b_row->addWidget(btn_clear, 1);
 
@@ -313,7 +325,7 @@ void FemLocalRegionWidget::refresh_regions(const ProjectSnapshot& snap) {
   const std::uint32_t prev = selected_region_id();
   reg_cb_->blockSignals(true);
   reg_cb_->clear();
-  reg_cb_->addItem("<New Visual Region>", 0);
+  reg_cb_->addItem("<New Region>", 0);
   static const char* kShapes[] = {"Sphere", "Box", "Cylinder", "Painted"};
   for (const auto& r : snap.refinement_regions) {
     const QString pend = snap.pending_local_regions.count(r.id) ? " *" : "";

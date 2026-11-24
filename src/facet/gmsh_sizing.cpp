@@ -15,8 +15,8 @@ namespace meshx {
 namespace {
 
 std::vector<Vec3> cluster_painted_points(const std::vector<Vec3>& pts, double radius) {
-  if (pts.size() <= 48) return pts;
-  const double step = std::max(radius * 0.45, 1e-5);
+  if (pts.size() <= 16) return pts;
+  const double step = std::max(radius * 0.75, 1e-5);
   struct Cell { Vec3 sum{}; int n = 0; };
   std::map<std::tuple<long long, long long, long long>, Cell> grid;
   for (const Vec3& p : pts) {
@@ -28,11 +28,11 @@ std::vector<Vec3> cluster_painted_points(const std::vector<Vec3>& pts, double ra
     ++c.n;
   }
   std::vector<Vec3> out;
-  out.reserve(std::min<std::size_t>(48, grid.size()));
-  const std::size_t stride = std::max<std::size_t>(1, grid.size() / 48);
+  out.reserve(std::min<std::size_t>(16, grid.size()));
+  const std::size_t stride = std::max<std::size_t>(1, grid.size() / 16);
   std::size_t idx = 0;
   for (const auto& [_, c] : grid) {
-    if ((idx++ % stride) == 0 && out.size() < 48) out.push_back(c.sum / static_cast<double>(c.n));
+    if ((idx++ % stride) == 0 && out.size() < 16) out.push_back(c.sum / static_cast<double>(c.n));
   }
   return out;
 }
@@ -354,7 +354,31 @@ void emit_gmsh_sizing_fields(std::ostringstream& out,
           << "  c_fields() += {" << rfid << "};\n"
           << "EndIf\n";
     } else {
-      out << "c_fields() += {" << shape_fid << "};\n";
+      // Restrict overlapping-all regions to overlapping CAD volumes so unrelated solids skip Field eval
+      std::string vtags;
+      std::size_t n_ov = 0;
+      RefinementRegion padded = r;
+      padded.thickness = std::max(r.thickness, thick);
+      for (std::size_t vi = 0; vi < model.volumes().size(); ++vi) {
+        if (refinement_region_overlaps_bbox(padded, model.volumes()[vi].bbox)) {
+          if (!vtags.empty()) vtags += ",";
+          vtags += std::to_string(vi + 1);
+          ++n_ov;
+        }
+      }
+      if (!vtags.empty() && n_ov < model.volumes().size()) {
+        const std::string svar = "rs_reg_" + std::to_string(field_id);
+        const int rfid = field_id++;
+        out << svar << "() = Abs(Boundary{ Volume{" << vtags << "}; });\n"
+            << "Field[" << rfid << "] = Restrict;\n"
+            << "Field[" << rfid << "].InField = " << shape_fid << ";\n"
+            << "Field[" << rfid << "].VolumesList = {" << vtags << "};\n"
+            << "Field[" << rfid << "].SurfacesList = {" << svar << "()};\n"
+            << "Field[" << rfid << "].CurvesList = {Abs(Boundary{ Surface{" << svar << "()}; })};\n"
+            << "c_fields() += {" << rfid << "};\n";
+      } else {
+        out << "c_fields() += {" << shape_fid << "};\n";
+      }
     }
   }
   if (has_fields) {

@@ -82,15 +82,19 @@ void MainWindow::wire_fem_region_controls() {
           });
 
   connect(rw, &FemLocalRegionWidget::region_upsert_requested, this,
-          [this](const api::RefinementRegionInfo& r) {
+          [this, rw](const api::RefinementRegionInfo& r) {
             if (worker_) return;
             if (r.shape == 3 && r.points.empty()) {
               command_dock_->log_error("Paint or lasso a surface patch in the 3D view first.");
               return;
             }
             if (r.id == 0 || !project_.update_refinement_region(r.id, r)) project_.add_refinement_region(r);
-            if (viewport_) viewport_->set_preview_region(r, false);
+            if (viewport_) {
+              viewport_->set_preview_region(r, false);
+              if (r.shape == 3) viewport_->clear_live_brush_cache();
+            }
             mark_dirty(); refresh_snapshot(); refresh_volume_tree();
+            if (viewport_) viewport_->set_refinement_regions(snapshot_.refinement_regions, rw->selected_region_id());
           });
   connect(rw, &FemLocalRegionWidget::region_delete_requested, this, [this](std::uint32_t rid) {
     if (worker_) return;
@@ -107,6 +111,7 @@ void MainWindow::wire_fem_region_controls() {
   connect(rw, &FemLocalRegionWidget::active_region_changed, this, [this](std::uint32_t aid) {
     if (viewport_) {
       viewport_->set_preview_region({}, false);
+      if (aid == 0) viewport_->clear_live_brush_cache();
       viewport_->set_refinement_regions(snapshot_.refinement_regions, aid);
     }
   });

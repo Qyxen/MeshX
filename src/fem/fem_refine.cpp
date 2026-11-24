@@ -76,7 +76,8 @@ void promote_fem_mesh_to_order2(FacetModel& mesh) {
 }
 
 Result<FacetingResult> generate_fem_volume_mesh(const geom::Model& model,
-                                                const FacetingSpec& spec) {
+                                                const FacetingSpec& spec,
+                                                const std::set<std::size_t>* optimize_vols) {
   const bool fast_promote = (spec.element_order == 2 && spec.fast_order2 &&
                              spec.generate_volume_tets && spec.backend == MesherBackend::Gmsh);
   FacetingSpec run_spec = spec;
@@ -88,7 +89,7 @@ Result<FacetingResult> generate_fem_volume_mesh(const geom::Model& model,
   bool modified = false;
   if (spec.generate_volume_tets && spec.optimize_mesh) {
     report_progress(spec.progress, 0.85, "Optimizing 3D volume blocks");
-    if (optimize_fem_blocks(out.model, &model, 0.20) > 0) {
+    if (optimize_fem_blocks(out.model, &model, 0.20, optimize_vols) > 0) {
       out.flipped_volumes += orient_volumes_outward(out.model);
       modified = true;
     }
@@ -214,7 +215,7 @@ Result<AutoRefineResult> auto_refine_geom_model(const geom::Model& model,
     if (cur_spec.cancel.is_cancelled()) {
       return Result<AutoRefineResult>::err(ErrorCode::Cancelled, "Auto-refine cancelled");
     }
-    auto fres = generate_fem_volume_mesh(model, cur_spec);
+    auto fres = generate_fem_volume_mesh(model, cur_spec, opts.local_mode ? &scoped_vols : nullptr);
     if (fres.is_err()) {
       if (iter > 0 && !out.faceting.model.volumes.empty()) break;
       return Result<AutoRefineResult>::err(fres.error().code, fres.error().message);
@@ -252,7 +253,7 @@ Result<AutoRefineResult> auto_refine_geom_model(const geom::Model& model,
         out.min_scaled_jacobian = std::min(out.min_scaled_jacobian, sj);
         out.inverted_tets += inv;
         const bool is_thin_shell = (vi < cad_aspect.size() && cad_aspect[vi] > 500.0);
-        const bool monitor_sj = opts.local_mode ? true : (has_scoped_targets ? (scoped_vols.count(vi) != 0) : !is_thin_shell);
+        const bool monitor_sj = !is_thin_shell && (opts.local_mode || !has_scoped_targets || scoped_vols.count(vi) != 0);
         if (inv > 0 || (monitor_sj && sj < opts.min_scaled_jacobian)) {
           bad_vol_indices.insert(vi);
         }
@@ -260,6 +261,20 @@ Result<AutoRefineResult> auto_refine_geom_model(const geom::Model& model,
     }
 
     if (bad_vol_indices.empty()) {
+      out.converged = true;
+      break;
+    }
+    bool explicit_region_pass = opts.local_mode && !active_region_ids.empty() &&
+                                opts.target_volumes.empty() && opts.target_surfaces.empty();
+    if (explicit_region_pass) {
+      for (const auto& r : cur_spec.regions) {
+        if (active_region_ids.count(r.id) != 0 && r.max_mesh_size <= 0.0 && r.min_mesh_size <= 0.0) {
+          explicit_region_pass = false;
+          break;
+        }
+      }
+    }
+    if (explicit_region_pass && out.total_open_edges == 0 && out.inverted_tets == 0) {
       out.converged = true;
       break;
     }

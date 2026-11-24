@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "meshx/api/project.hpp"
 #include "project_impl.hpp"
+#include "project_fem_splice.hpp"
 
 #include <set>
 
@@ -339,10 +340,25 @@ Status Project::local_auto_refine_fem(const FemAutoRefineSpec& spec,
     aopts.max_elements_per_surface[SurfaceId{sid}] = cap;
   }
 
-  auto rres = auto_refine_geom_model(impl_->geom_model, fspec, aopts);
-  if (rres.is_err()) return Status::err(rres.error().code, rres.error().message);
+  FacetModel spliced;
+  AutoRefineResult rval;
+  Status splice_status = Status::ok();
+  const bool used_splice =
+      impl_->dagmc_model.has_value() && fspec.generate_volume_tets &&
+      detail::try_splice_local_component(impl_->geom_model, impl_->dagmc_model->mesh, fspec, aopts,
+                                         target_vol_set, target_surf_set, target_reg_set,
+                                         spliced, rval, splice_status);
+  if (used_splice) {
+    if (splice_status.is_err()) return splice_status;
+  } else {
+    auto rres = auto_refine_geom_model(impl_->geom_model, fspec, aopts);
+    if (rres.is_err()) return Status::err(rres.error().code, rres.error().message);
+    rval = std::move(rres.value());
+    spliced = std::move(rval.faceting.model);
+  }
 
-  const FacetingSpec& applied = rres.value().applied_spec;
+  const FacetModel& applied_mesh = spliced; (void)applied_mesh;
+  const FacetingSpec& applied = rval.applied_spec;
   for (std::uint32_t vid : target_vol_set) {
     auto it = applied.per_volume.find(VolumeId{vid});
     if (it != applied.per_volume.end()) impl_->refined_vol_sizes[vid] = it->second;
@@ -359,19 +375,19 @@ Status Project::local_auto_refine_fem(const FemAutoRefineSpec& spec,
     }
     impl_->pending_local_regions.erase(rid);
   }
-  for (VolumeId vid : rres.value().refined_volumes) {
+  for (VolumeId vid : rval.refined_volumes) {
     auto it = applied.per_volume.find(vid);
     if (it != applied.per_volume.end()) impl_->refined_vol_sizes[vid.value] = it->second;
     impl_->pending_local_vols.erase(vid.value);
   }
-  for (SurfaceId sid : rres.value().refined_surfaces) {
+  for (SurfaceId sid : rval.refined_surfaces) {
     auto it = applied.per_surface.find(sid);
     if (it != applied.per_surface.end()) impl_->refined_surf_sizes[sid.value] = it->second;
     impl_->pending_local_surfs.erase(sid.value);
   }
   impl_->refined_hotspots = applied.hotspots;
 
-  store_mesh_into_project(*impl_, std::move(rres.value().faceting.model));
+  store_mesh_into_project(*impl_, std::move(spliced));
   return Status::ok();
 }
 

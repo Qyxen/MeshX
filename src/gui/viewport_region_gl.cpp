@@ -61,11 +61,6 @@ void append_region_wire(std::vector<float>& dst, const api::RefinementRegionInfo
       const Vec3 off = (k == 0 ? u : (k == 1 ? -u : (k == 2 ? v : -v))) * rad;
       push_seg(dst, p0 + off, p1 + off, col);
     }
-  } else if (r.shape == 3 && !r.points.empty()) {
-    const std::size_t stride = std::max<std::size_t>(1, r.points.size() / 20);
-    for (std::size_t i = 0; i < r.points.size(); i += stride) {
-      add_circle(dst, r.points[i], {1, 0, 0}, {0, 1, 0}, std::max(1e-5, r.radius), col, 14);
-    }
   }
 }
 
@@ -85,11 +80,10 @@ void ViewportWidget::recolor_surface_only() {
 
 void ViewportWidget::set_refinement_regions(const std::vector<api::RefinementRegionInfo>& regions,
                                             std::uint32_t active_region_id) {
-  const bool active_changed = (active_region_id_ != active_region_id);
   refinement_regions_ = regions;
   active_region_id_ = active_region_id;
   region_wire_dirty_ = true;
-  if (active_changed || has_preview_region_) recolor_surface_only();
+  recolor_surface_only();
   update();
 }
 
@@ -119,6 +113,14 @@ void ViewportWidget::set_brush_radius(double radius) {
     region_wire_dirty_ = true;
     if (!zone_dragging_) recolor_surface_only();
   }
+  update();
+}
+
+void ViewportWidget::clear_live_brush_cache() {
+  painted_tri_indices_.clear();
+  dirty_paint_tris_.clear();
+  saved_unpainted_rgb_.clear();
+  recolor_surface_only();
   update();
 }
 

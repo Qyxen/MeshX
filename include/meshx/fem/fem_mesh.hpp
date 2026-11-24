@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -49,14 +50,16 @@ std::pair<double, std::size_t> volume_tet4_scaled_jacobian(const FacetModel& mes
 // skipping ultra-thin sheets (D/t > 2000) to recover quality without stalling.
 std::size_t optimize_fem_blocks(FacetModel& mesh,
                                 const geom::Model* cad = nullptr,
-                                double quality_threshold = 0.20);
+                                double quality_threshold = 0.20,
+                                const std::set<std::size_t>* active_vols = nullptr);
 
 // Promote linear TRI3/TET4 conformal mesh to straight-edged quadratic TRI6/TET10 in Gmsh node order.
 void promote_fem_mesh_to_order2(FacetModel& mesh);
 
 // Generate 3D FEM volume mesh (surface + tet faceting followed by per-block tet optimization).
 Result<FacetingResult> generate_fem_volume_mesh(const geom::Model& model,
-                                                const FacetingSpec& spec = {});
+                                                const FacetingSpec& spec = {},
+                                                const std::set<std::size_t>* optimize_vols = nullptr);
 
 // Verification-driven conformal auto-refinement loop (Step F1.3 / Step 8.8).
 Result<AutoRefineResult> auto_refine_geom_model(const geom::Model& model,

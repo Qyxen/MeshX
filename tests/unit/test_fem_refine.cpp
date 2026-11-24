@@ -352,5 +352,42 @@ MESHX_TEST("Global Auto-Refine respects max_total_elements and Local Auto-Refine
   MESHX_REQUIRE(proj.local_auto_refine_fem(lspec).is_ok());
   MESHX_CHECK(proj.pending_local_refine_regions().empty());
 
+  // 2 disjoint solids: explicit Painted region refines Vol 1 in 1 pass and keeps Vol 2 untouched
+  {
+    const fs::path dj_p = tmp / "disjoint_boxes.brep";
+    BRep_Builder b2;
+    TopoDS_Compound c2;
+    b2.MakeCompound(c2);
+    b2.Add(c2, BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 8.0, 8.0, 8.0).Shape());
+    b2.Add(c2, BRepPrimAPI_MakeBox(gp_Pnt(30, 0, 0), 8.0, 8.0, 8.0).Shape());
+    geom::Model g2;
+    MESHX_REQUIRE(g2.set_shape(c2).is_ok());
+    MESHX_REQUIRE(geom::save_model_project(g2, (tmp / "dj_tmp").string()).is_ok());
+    fs::copy_file(tmp / "dj_tmp" / "geometry.brep", dj_p, fs::copy_options::overwrite_existing);
+
+    api::Project p_dj;
+    MESHX_REQUIRE(p_dj.import_cad(dj_p.string()).is_ok());
+    api::FemAutoRefineSpec dj_spec;
+    dj_spec.mesh.mesher = "gmsh";
+    dj_spec.mesh.max_mesh_size = 4.0;
+    dj_spec.max_iters = 4;
+    MESHX_REQUIRE(p_dj.auto_refine_fem(dj_spec).is_ok());
+    const std::size_t v2_before = p_dj.volume_tet_counts().at(2);
+
+    api::RefinementRegionInfo rp;
+    rp.shape = 3;
+    rp.points = {{4.0, 4.0, 0.0}};
+    rp.radius = 2.0;
+    rp.max_mesh_size = 1.2;
+    p_dj.add_refinement_region(rp);
+    MESHX_REQUIRE(p_dj.local_auto_refine_fem(dj_spec).is_ok());
+    MESHX_CHECK(p_dj.volume_tet_counts().at(2) == v2_before);
+    MESHX_CHECK(p_dj.volume_tet_counts().at(1) > v2_before);
+    const auto q_dj = p_dj.verify_fem(0.10);
+    MESHX_REQUIRE(q_dj.is_ok());
+    MESHX_CHECK(q_dj.value().conformal_boundary);
+    MESHX_CHECK(q_dj.value().inverted_tets == 0);
+  }
+
   fs::remove_all(tmp);
 }

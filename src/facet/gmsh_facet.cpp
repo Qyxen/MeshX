@@ -171,7 +171,7 @@ std::string build_gmsh_geo_script(const std::string& brep_filename,
       << "Merge \"" << brep_filename << "\";\n";
   const int alg2d = safe_fallback ? 1 : (spec.gmsh_algorithm_2d > 0 ? spec.gmsh_algorithm_2d : 5);
   out << "Mesh.Algorithm = " << alg2d << ";\nMesh.AlgorithmSwitchOnFailure = 1;\n"
-      << "Mesh.LcIntegrationPrecision = " << (safe_fallback ? "1e-3" : "1e-4") << ";\n"
+      << "Mesh.LcIntegrationPrecision = " << (safe_fallback ? "2e-3" : "1e-3") << ";\n"
       << "Mesh.MeshSizeFromCurvature = " << ((safe_fallback || !spec.curvature_sizing) ? 0 : pts_per_circle) << ";\n"
       << "Mesh.MeshSizeExtendFromBoundary = " << ((spec.size_gradation > 0.0) ? 1 : 0) << ";\n"
       << "Mesh.MeshSizeMin = " << plan.global_min << ";\nMesh.MeshSizeMax = " << plan.global_max << ";\n"

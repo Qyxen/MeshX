@@ -110,7 +110,9 @@ void ViewportWidget::apply_region_paint_highlight() {
   if (tri_vertex_data_.empty()) return;
   const std::size_t max_t = tri_vertex_data_.size() / 27;
   std::vector<std::uint8_t> seen(max_t, 0);
-  auto tint_tri = [&](std::size_t ti) {
+  const Rgb kPink{0.95f, 0.24f, 0.78f};
+  const Rgb kActive{0.05f, 0.85f, 0.96f};
+  auto tint_tri = [&](std::size_t ti, const Rgb& col) {
     if (ti >= max_t || seen[ti]) return;
     seen[ti] = 1;
     std::array<float, 9> orig{};
@@ -120,16 +122,15 @@ void ViewportWidget::apply_region_paint_highlight() {
       orig[static_cast<std::size_t>(k) * 3 + 0] = tri_vertex_data_[off + 6];
       orig[static_cast<std::size_t>(k) * 3 + 1] = tri_vertex_data_[off + 7];
       orig[static_cast<std::size_t>(k) * 3 + 2] = tri_vertex_data_[off + 8];
-      tri_vertex_data_[off + 6] = tri_vertex_data_[off + 6] * 0.28f + 0.95f * 0.72f;
-      tri_vertex_data_[off + 7] = tri_vertex_data_[off + 7] * 0.28f + 0.24f * 0.72f;
-      tri_vertex_data_[off + 8] = tri_vertex_data_[off + 8] * 0.28f + 0.78f * 0.72f;
+      tri_vertex_data_[off + 6] = tri_vertex_data_[off + 6] * 0.28f + col.r * 0.72f;
+      tri_vertex_data_[off + 7] = tri_vertex_data_[off + 7] * 0.28f + col.g * 0.72f;
+      tri_vertex_data_[off + 8] = tri_vertex_data_[off + 8] * 0.28f + col.b * 0.72f;
     }
     saved_unpainted_rgb_.try_emplace(ti, orig);
   };
-  for (std::size_t ti : painted_tri_indices_) tint_tri(ti);
-  if (mesh_bvh_.empty()) return;
   std::vector<std::uint32_t> cand;
-  auto tint_zone = [&](const api::RefinementRegionInfo& z) {
+  auto tint_zone = [&](const api::RefinementRegionInfo& z, const Rgb& col) {
+    if (mesh_bvh_.empty()) return;
     cand.clear();
     std::set<std::uint32_t> sv(z.scope_volumes.begin(), z.scope_volumes.end());
     std::set<std::uint32_t> ss(z.scope_surfaces.begin(), z.scope_surfaces.end());
@@ -147,7 +148,7 @@ void ViewportWidget::apply_region_paint_highlight() {
         if (!in_scope(i)) continue;
         const auto& t = cached_mesh_.triangles[i];
         const Vec3 c = (cached_mesh_.nodes[t[0]] + cached_mesh_.nodes[t[1]] + cached_mesh_.nodes[t[2]]) / 3.0;
-        if (point_in_region_shape(z, c)) tint_tri(i);
+        if (point_in_region_shape(z, c)) tint_tri(i, col);
       }
     } else if (!z.points.empty()) {
       const double rad = std::max(1e-4, z.radius), r2 = rad * rad;
@@ -160,12 +161,20 @@ void ViewportWidget::apply_region_paint_highlight() {
         if (!in_scope(i)) continue;
         const auto& t = cached_mesh_.triangles[i];
         const Vec3 &va = cached_mesh_.nodes[t[0]], &vb = cached_mesh_.nodes[t[1]], &vc = cached_mesh_.nodes[t[2]];
-        for (const Vec3& sp : z.points) { if (point_triangle_dist_sq(sp, va, vb, vc) <= r2) { tint_tri(i); break; } }
+        for (const Vec3& sp : z.points) { if (point_triangle_dist_sq(sp, va, vb, vc) <= r2) { tint_tri(i, col); break; } }
       }
     }
   };
-  for (const auto& r : refinement_regions_) tint_zone(r);
-  if (has_preview_region_) tint_zone(preview_region_);
+  if (active_region_id_ != 0) {
+    for (const auto& r : refinement_regions_) {
+      if (r.id == active_region_id_) tint_zone(r, kActive);
+    }
+  }
+  for (const auto& r : refinement_regions_) {
+    if (r.id != active_region_id_) tint_zone(r, kPink);
+  }
+  for (std::size_t ti : painted_tri_indices_) tint_tri(ti, kPink);
+  if (has_preview_region_) tint_zone(preview_region_, kPink);
 }
 
 void ViewportWidget::emit_painted_region_summary() {

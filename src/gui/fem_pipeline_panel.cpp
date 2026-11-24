@@ -15,8 +15,9 @@ namespace meshx::gui {
 namespace {
 
 void configure_compact_combo(QComboBox* cb) {
+  cb->setMinimumWidth(0);
   cb->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-  cb->setMinimumContentsLength(8);
+  cb->setMinimumContentsLength(6);
   cb->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 }
 
@@ -263,8 +264,8 @@ FemPipelinePanel::FemPipelinePanel(QWidget* parent) : QWidget(parent) {
   configure_compact_combo(local_mode_cb_);
   local_mode_cb_->addItem("Whole Volume / Surface");
   local_mode_cb_->addItem("Partial Region (Zone / Paint / Lasso)");
-  local_stack_ = new QStackedWidget(cards_[6]);
-  auto* ent_page = new QWidget(local_stack_);
+  local_ent_page_ = new QWidget(cards_[6]);
+  auto* ent_page = local_ent_page_;
   auto* lform = make_form_layout();
   auto* lt_row = new QHBoxLayout();
   lt_row->setSpacing(4);
@@ -299,7 +300,9 @@ FemPipelinePanel::FemPipelinePanel(QWidget* parent) : QWidget(parent) {
 
   auto* lbtns = new QHBoxLayout();
   auto* btn_set_local = new QPushButton("Set Target", ent_page);
+  btn_set_local->setMinimumWidth(0);
   auto* btn_clr_local = new QPushButton("Clear", ent_page);
+  btn_clr_local->setMinimumWidth(0);
   connect(btn_set_local, &QPushButton::clicked, this, [this] {
     const auto in = local_target_input();
     emit local_target_apply_requested(in.kind, in.ids, in.min_size, in.max_size, in.max_elements);
@@ -315,19 +318,29 @@ FemPipelinePanel::FemPipelinePanel(QWidget* parent) : QWidget(parent) {
   ent_lay->addWidget(local_status_lbl_);
   ent_lay->addLayout(lbtns);
 
-  region_widget_ = new FemLocalRegionWidget(local_stack_);
-  local_stack_->addWidget(ent_page);
-  local_stack_->addWidget(region_widget_);
-  connect(local_mode_cb_, qOverload<int>(&QComboBox::currentIndexChanged),
-          local_stack_, &QStackedWidget::setCurrentIndex);
+  region_widget_ = new FemLocalRegionWidget(cards_[6]);
+  region_widget_->setVisible(false);
+  connect(local_mode_cb_, qOverload<int>(&QComboBox::currentIndexChanged), this,
+          [this](int idx) {
+            if (local_ent_page_) local_ent_page_->setVisible(idx == 0);
+            if (region_widget_) region_widget_->setVisible(idx == 1);
+            if (cards_[6]) {
+              if (auto* bl = cards_[6]->body_widget()->layout()) bl->invalidate();
+              if (auto* ol = cards_[6]->layout()) { ol->invalidate(); ol->activate(); }
+              cards_[6]->updateGeometry();
+              cards_[6]->adjustSize();
+            }
+          });
 
   btn_local_refine_ = new QPushButton("Local Auto-Refine", cards_[6]);
+  btn_local_refine_->setMinimumWidth(0);
   btn_local_refine_->setToolTip(
       "Refine only newly modified/targeted volumes, surfaces, or partial regions.");
   connect(btn_local_refine_, &QPushButton::clicked, this, &FemPipelinePanel::local_refine_requested);
 
   cards_[6]->body_layout()->addWidget(local_mode_cb_);
-  cards_[6]->body_layout()->addWidget(local_stack_);
+  cards_[6]->body_layout()->addWidget(local_ent_page_);
+  cards_[6]->body_layout()->addWidget(region_widget_);
   cards_[6]->body_layout()->addWidget(btn_local_refine_);
   lay->addWidget(cards_[6]);
 

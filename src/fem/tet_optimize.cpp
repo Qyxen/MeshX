@@ -280,7 +280,9 @@ void refresh_tet10_midnodes(std::vector<Vec3>& nodes,
 
 std::size_t optimize_fem_blocks(FacetModel& mesh,
                                 const geom::Model* cad,
-                                double quality_threshold) {
+                                double quality_threshold,
+                                const std::set<std::size_t>* active_vols) {
+  if (active_vols && active_vols->empty()) return 0;
   std::vector<bool> pinned(mesh.nodes.size(), false);
   std::unordered_set<std::uint64_t> surf_edges;
   for (const auto& s : mesh.surfaces) {
@@ -304,6 +306,7 @@ std::size_t optimize_fem_blocks(FacetModel& mesh,
   std::vector<bool> moved(mesh.nodes.size(), false);
   std::size_t actions = 0;
   for (std::size_t vi = 0; vi < mesh.volumes.size(); ++vi) {
+    if (active_vols && active_vols->count(vi) == 0) continue;
     auto& vol = mesh.volumes[vi];
     if (vol.tets.empty() && vol.tet10.empty()) continue;
 

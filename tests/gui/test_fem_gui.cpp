@@ -240,7 +240,22 @@ void test_workbench_switching_and_fem_slice() {
     QApplication::processEvents();
     FEM_GUI_REQUIRE(win.snapshot().refinement_regions.size() == 1);
     FEM_GUI_REQUIRE(rw->current_elements_label()->text().contains("elems"));
-    FEM_GUI_REQUIRE(rw->scope_mode_combo()->minimumSizeHint().width() >= 60);
+    FEM_GUI_REQUIRE(rw->scope_mode_combo()->minimumSizeHint().width() >= 50);
+    // Verify Partial Region fits inside the 295px right dock and Whole mode collapses blank space
+    auto* card7 = qobject_cast<CollapsibleCard*>(rw->parentWidget()->parentWidget());
+    FEM_GUI_REQUIRE(card7 != nullptr);
+    card7->set_expanded(true);
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(rw->minimumSizeHint().width() <= 275);
+    FEM_GUI_REQUIRE(rw->zone_button()->y() == rw->erase_button()->y());
+    FEM_GUI_REQUIRE(rw->erase_button()->x() > rw->zone_button()->x());
+    const int partial_card_h = card7->body_widget()->layout()->sizeHint().height();
+    win.fem_pipeline()->local_target_mode_combo()->setCurrentIndex(0);
+    QApplication::processEvents();
+    const int whole_card_h = card7->body_widget()->layout()->sizeHint().height();
+    FEM_GUI_REQUIRE(whole_card_h < partial_card_h - 60);
+    win.fem_pipeline()->local_target_mode_combo()->setCurrentIndex(1);
+    QApplication::processEvents();
     win.viewport()->set_pick_mode(PickMode::PaintRegion);
     win.viewport()->set_pick_mode(PickMode::LassoRegion);
     win.viewport()->set_pick_mode(PickMode::PlaceZone);
@@ -255,6 +270,13 @@ void test_workbench_switching_and_fem_slice() {
     emit win.viewport()->zone_commit_requested(drawn);
     QApplication::processEvents();
     FEM_GUI_REQUIRE(win.snapshot().refinement_regions.size() == 2);
+    // Selecting a saved region triggers distinct highlight recolor cleanly
+    const auto before_sel = win.viewport()->color_update_count();
+    emit rw->active_region_changed(win.snapshot().refinement_regions.front().id);
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.viewport()->color_update_count() > before_sel);
+    emit rw->active_region_changed(0);
+    QApplication::processEvents();
     FEM_GUI_REQUIRE(rw->shape_combo()->currentIndex() == 1);
     rw->zone_button()->click();  // Second click toggles selection mode OFF
     QApplication::processEvents();

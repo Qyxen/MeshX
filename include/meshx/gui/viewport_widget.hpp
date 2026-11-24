@@ -120,6 +120,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   double brush_radius() const { return brush_radius_; }
   std::size_t painted_triangle_count() const { return painted_tri_indices_.size(); }
   void clear_painted_selection();
+  void clear_live_brush_cache();
 
  signals:
   void selection_changed(const std::set<std::uint32_t>& selected_volumes);
