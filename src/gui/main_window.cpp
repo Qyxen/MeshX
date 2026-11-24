@@ -50,11 +50,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
               const std::uint32_t sid = *sel.surfaces.begin();
               viewport_->set_selected_surface(sid);
               update_surface_properties(sid);
+              if (fem_explorer_) fem_explorer_->sync_selection({}, sid);
             } else {
               viewport_->set_selected_volumes(sel.volumes);
               sync_selection_to_tree(sel.volumes);
               update_properties_panel(sel.volumes);
+              if (fem_explorer_) fem_explorer_->sync_selection(sel.volumes, 0);
             }
+            sync_fem_selection();
             update_status_badges();
           });
   connect(&app_state_, &AppState::visibility_changed, this,
@@ -145,8 +148,12 @@ void MainWindow::refresh_snapshot() {
   snapshot_.triangle_count =
       snapshot_.has_facets ? project_.mesh_buffer().triangles.size() : 0;
   snapshot_.tet_count = snapshot_.has_facets ? project_.tetrahedra_count() : 0;
+  snapshot_.source_unit_name = std::string(unit_name(project_.source_unit()));
+  snapshot_.unit_scale = project_.unit_scale();
   ++snapshot_.revision;
   if (props_panel_) props_panel_->set_project_summary(snapshot_);
+  sync_fem_snapshot();
+  sync_import_unit_ui();
   rebuild_override_chips();
   refresh_pipeline_cards();
   update_status_badges();
@@ -222,26 +229,30 @@ void MainWindow::run_next_queued_command() {
   }
 }
 
-void MainWindow::open_cad_file(const QString& path) {
+void MainWindow::open_cad_file(const QString& path, const QString& source_unit) {
   if (!is_supported_cad_extension(path)) {
     command_dock_->log_error("Unsupported file extension: " + path);
     return;
   }
+  const QString eff_unit = !source_unit.isEmpty()
+                               ? source_unit
+                               : QString::fromStdString(settings_.source_unit);
   if (QFileInfo(path).suffix().toLower() == "py") {
-    open_python_cad_file(path);
+    open_python_cad_file(path, QString(), eff_unit);
     return;
   }
   last_import_path_ = path;
   add_recent_file(path);
-  const QString cmd = "import " + quote_command_arg(path);
+  QString cmd = "import " + quote_command_arg(path);
+  if (!eff_unit.isEmpty()) cmd += " " + quote_command_arg(eff_unit);
   on_step_started(pipeline_state_, StepId::Import);
   refresh_pipeline_cards();
   auto timer = std::make_shared<QElapsedTimer>();
   timer->start();
   run_async_task(
       "Importing " + path + "...",
-      [this, p = path.toStdString()](ProgressSink, CancelToken) -> Status {
-        return project_.import_cad(p);
+      [this, p = path.toStdString(), u = eff_unit.toStdString()](ProgressSink, CancelToken) -> Status {
+        return project_.import_cad(p, u);
       },
       [this, path, cmd, timer](bool ok, const QString& err) {
         const double secs = static_cast<double>(timer->elapsed()) / 1000.0;

@@ -23,6 +23,8 @@ struct FemVerifyOptions {
   double max_rel_volume_error = 0.02;
   bool require_volume_tets = true;
   bool require_sidesets = false;
+  bool ignore_thin_shell_poor_warnings = true;
+  double thin_shell_aspect_threshold = 500.0;
   std::size_t max_markers = 64;
 };
 

@@ -2,16 +2,20 @@
 #include "test_runner.hpp"
 
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRep_Builder.hxx>
+#include <TopoDS_Compound.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Pnt.hxx>
 
 #include <filesystem>
 
 #include "meshx/api/project.hpp"
-#include "meshx/dagmc/exodus_io.hpp"
 #include "meshx/facet/faceting.hpp"
 #include "meshx/facet/gmsh_facet.hpp"
+#include "meshx/fem/exodus_io.hpp"
+#include "meshx/fem/fem_mesh.hpp"
 #include "meshx/geom/model.hpp"
 #include "meshx/geom/persistence.hpp"
 #include "meshx/verify/fem_verify.hpp"
@@ -43,6 +47,93 @@ MESHX_TEST("Phase F6: Skewed sliver tet triggers aspect-ratio, dihedral, and mar
   MESHX_CHECK(rep.min_dihedral_deg < 10.0);
   MESHX_REQUIRE(rep.markers.size() == 1);
   MESHX_APPROX(rep.markers[0].centroid.x, 0.5, 1e-6);
+}
+
+MESHX_TEST("Per-block tet optimizer eliminates poor interior sliver via 2-3 flip and smoothing") {
+  FacetModel m;
+  m.nodes = {
+      {0.0, 0.0, 0.0},   // 0
+      {1.0, 0.0, 0.0},   // 1
+      {0.0, 1.0, 0.0},   // 2
+      {0.2, 0.2, 0.01},  // 3 (nearly coplanar with 0-1-2 -> poor sliver)
+      {0.2, 0.2, 1.0},   // 4 (top apex)
+      {0.2, 0.2, -1.0},  // 5 (bottom apex)
+  };
+  // Surface boundary of bipyramid (0,1,2) equatorial ring + apices 4, 5 (node 3 is interior)
+  FacetSurface s;
+  s.global_id = 1;
+  s.fwd_vol = 0;
+  s.tris = {{0, 2, 4}, {2, 1, 4}, {1, 0, 4}, {0, 1, 5}, {1, 2, 5}, {2, 0, 5}};
+  m.surfaces.push_back(s);
+  // Partition bipyramid using interior node 3 inside top half (0,1,2,4) plus bottom tet (0,2,1,5)
+  FacetVolume v;
+  v.global_id = 1;
+  v.name = "bipyramid";
+  v.block_id = 1;
+  v.surf_indices = {0};
+  v.tets = {
+      {0, 1, 2, 3}, {0, 2, 4, 3}, {2, 1, 4, 3}, {1, 0, 4, 3}, {0, 2, 1, 5},
+  };
+  m.volumes.push_back(std::move(v));
+
+  const auto before = verify::verify_fem_mesh(m);
+  MESHX_REQUIRE(before.conformal_boundary);
+  MESHX_CHECK(before.min_scaled_jacobian < 0.08);
+  const std::size_t ops = optimize_fem_blocks(m, nullptr, 0.20);
+  MESHX_CHECK(ops > 0);
+  const auto after = verify::verify_fem_mesh(m);
+  MESHX_CHECK(after.conformal_boundary);
+  MESHX_CHECK(after.inverted_tets == 0);
+  MESHX_CHECK(after.min_scaled_jacobian > before.min_scaled_jacobian);
+}
+
+MESHX_TEST("Fast straight-edged TET10 promotion deduplicates edges and matches Gmsh edge order") {
+  FacetModel m;
+  m.nodes = {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 1.0, 1.0}};
+  FacetSurface s;
+  s.global_id = 1;
+  s.fwd_vol = 0;
+  s.tris = {{0, 2, 1}, {0, 1, 3}, {0, 3, 2}, {1, 2, 4}, {1, 4, 3}, {2, 3, 4}};
+  m.surfaces.push_back(s);
+  FacetVolume v;
+  v.global_id = 1;
+  v.block_id = 1;
+  v.surf_indices = {0};
+  v.tets = {{0, 1, 2, 3}, {1, 2, 3, 4}};
+  m.volumes.push_back(std::move(v));
+
+  promote_fem_mesh_to_order2(m);
+  MESHX_CHECK(m.elem_order == 2);
+  MESHX_REQUIRE(m.surfaces[0].tri6.size() == 6);
+  MESHX_REQUIRE(m.volumes[0].tet10.size() == 2);
+  MESHX_CHECK(m.nodes.size() == 14);  // 5 corners + 9 unique edges across 2 face-sharing tets
+  const auto& t0 = m.volumes[0].tet10[0];
+  MESHX_APPROX(length(m.nodes[t0[8]] - (m.nodes[t0[2]] + m.nodes[t0[3]]) * 0.5), 0.0, 1e-12);
+  MESHX_APPROX(length(m.nodes[t0[9]] - (m.nodes[t0[1]] + m.nodes[t0[3]]) * 0.5), 0.0, 1e-12);
+  const auto rep = verify::verify_fem_mesh(m);
+  MESHX_CHECK(rep.passed);
+  MESHX_CHECK(rep.conformal_boundary);
+  MESHX_CHECK(rep.total_tet10 == 2);
+
+  if (is_gmsh_available()) {
+    geom::Model gm;
+    MESHX_REQUIRE(gm.set_shape(BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 2.0, 4.0).Shape()).is_ok());
+    FacetingSpec fast_spec;
+    fast_spec.backend = MesherBackend::Gmsh;
+    fast_spec.generate_volume_tets = true;
+    fast_spec.element_order = 2;
+    fast_spec.fast_order2 = true;
+    fast_spec.max_mesh_size = 1.5;
+    const std::string geo = build_gmsh_geo_script("a.brep", "a.msh", gm, fast_spec);
+    MESHX_CHECK(geo.find("Mesh.SecondOrderLinear = 1;") != std::string::npos);
+    auto r = generate_fem_volume_mesh(gm, fast_spec);
+    MESHX_REQUIRE(r.is_ok());
+    const auto q = verify::verify_fem_mesh(r.value().model, &gm);
+    MESHX_CHECK(q.passed);
+    MESHX_CHECK(q.conformal_boundary);
+    MESHX_CHECK(q.elem_order == 2);
+    MESHX_CHECK(q.total_tet10 > 10);
+  }
 }
 
 MESHX_TEST("Phase F6: Curved cylinder mesh convergence and thin-wall auto_refine_fem") {
@@ -132,4 +223,134 @@ MESHX_TEST("Phase F6: Curved cylinder mesh convergence and thin-wall auto_refine
 
     std::filesystem::remove_all(tmp);
   }
+}
+
+MESHX_TEST("Scoped Auto-Refine refines only user-targeted volumes and skips thin sheets") {
+  if (!is_gmsh_available()) return;
+
+  BRep_Builder b;
+  TopoDS_Compound comp;
+  b.MakeCompound(comp);
+  b.Add(comp, BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 8.0, 8.0, 8.0).Shape());
+  b.Add(comp, BRepPrimAPI_MakeBox(gp_Pnt(20, 0, 0), 1000.0, 1000.0, 1.0).Shape());
+
+  geom::Model gm;
+  MESHX_REQUIRE(gm.set_shape(comp).is_ok());
+  FacetingSpec base;
+  base.backend = MesherBackend::Gmsh;
+  base.generate_volume_tets = true;
+  base.max_mesh_size = 200.0;
+  base.per_volume[gm.volumes()[0].id] = {0.0, 0.0, 0.4, 4.0};
+
+  AutoRefineOptions opts;
+  opts.max_iters = 2;
+  opts.min_scaled_jacobian = 0.25;
+  auto rref = auto_refine_geom_model(gm, base, opts);
+  MESHX_REQUIRE(rref.is_ok());
+  // Thin sheet (Vol 2, D/t ~ 1414) must not be flagged for poor SJ refinement.
+  for (const auto& vid : rref.value().refined_volumes) {
+    MESHX_CHECK(vid == gm.volumes()[0].id);
+  }
+}
+
+MESHX_TEST("Global Auto-Refine respects max_total_elements and Local Auto-Refine is stateful per edited volume") {
+  if (!is_gmsh_available()) return;
+
+  namespace fs = std::filesystem;
+  const fs::path tmp = fs::temp_directory_path() / "meshx_stateful_local_refine";
+  fs::remove_all(tmp);
+  fs::create_directories(tmp);
+  const fs::path brep_p = tmp / "two_boxes.brep";
+  {
+    BRep_Builder b;
+    TopoDS_Compound comp;
+    b.MakeCompound(comp);
+    b.Add(comp, BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 8.0, 8.0, 8.0).Shape());
+    b.Add(comp, BRepPrimAPI_MakeBox(gp_Pnt(8, 0, 0), 8.0, 8.0, 8.0).Shape());
+    geom::Model gm;
+    MESHX_REQUIRE(gm.set_shape(comp).is_ok());
+    MESHX_REQUIRE(geom::save_model_project(gm, (tmp / "cad_tmp").string()).is_ok());
+    fs::copy_file(tmp / "cad_tmp" / "geometry.brep", brep_p,
+                  fs::copy_options::overwrite_existing);
+  }
+
+  api::Project proj;
+  MESHX_REQUIRE(proj.import_cad(brep_p.string()).is_ok());
+  MESHX_REQUIRE(proj.imprint(0.0, "tolerant").is_ok());
+
+  api::FemAutoRefineSpec gspec;
+  gspec.mesh.mesher = "gmsh";
+  gspec.mesh.max_mesh_size = 4.0;
+  gspec.max_iters = 3;
+  gspec.min_scaled_jacobian = 0.25;
+  gspec.max_total_elements = 120;
+  MESHX_REQUIRE(proj.auto_refine_fem(gspec).is_ok());
+  MESHX_CHECK(proj.tetrahedra_count() > 10);
+
+  proj.set_volume_mesh_size(1, 0.3, 3.0);
+  proj.set_volume_mesh_size(2, 0.4, 3.5);
+  proj.set_volume_max_elements(2, 200);
+  const auto p1 = proj.pending_local_refine_volumes();
+  MESHX_REQUIRE(p1.size() == 2);
+  MESHX_CHECK(p1[0] == 1);
+  MESHX_CHECK(p1[1] == 2);
+
+  api::FemAutoRefineSpec lspec;
+  lspec.mesh.mesher = "gmsh";
+  lspec.mesh.max_mesh_size = 4.0;
+  lspec.max_iters = 2;
+  lspec.min_scaled_jacobian = 0.20;
+  lspec.max_total_elements = 50000;
+  MESHX_REQUIRE(proj.local_auto_refine_fem(lspec).is_ok());
+  MESHX_CHECK(proj.pending_local_refine_volumes().empty());
+
+  // Change only Volume 2; only Volume 2 should become pending for the next local refine pass.
+  proj.set_volume_mesh_size(2, 0.2, 1.5);
+  const auto p2 = proj.pending_local_refine_volumes();
+  MESHX_REQUIRE(p2.size() == 1);
+  MESHX_CHECK(p2[0] == 2);
+
+  MESHX_REQUIRE(proj.local_auto_refine_fem(lspec).is_ok());
+  MESHX_CHECK(proj.pending_local_refine_volumes().empty());
+  const auto q = proj.verify_fem(0.10);
+  MESHX_REQUIRE(q.is_ok());
+  MESHX_CHECK(q.value().conformal_boundary);
+  MESHX_CHECK(q.value().inverted_tets == 0);
+
+  // Partial RefinementRegions: Scoped Box on Vol 1 + All-overlapping Painted region on Vol 2
+  api::RefinementRegionInfo rbox;
+  rbox.shape = 1;  // Box
+  rbox.center = {2.0, 2.0, 2.0};
+  rbox.size = {2.5, 2.5, 2.5};
+  rbox.max_mesh_size = 0.6;
+  rbox.max_elements = 120;
+  rbox.scoped_only = true;
+  rbox.scope_volumes = {1};
+  const std::uint32_t id1 = proj.add_refinement_region(rbox);
+
+  api::RefinementRegionInfo rpaint;
+  rpaint.shape = 3;  // Painted
+  rpaint.points = {{12.0, 4.0, 4.0}, {13.0, 4.0, 4.0}};
+  rpaint.radius = 1.5;
+  rpaint.max_mesh_size = 0.7;
+  rpaint.scoped_only = false;
+  const std::uint32_t id2 = proj.add_refinement_region(rpaint);
+
+  MESHX_REQUIRE(proj.pending_local_refine_regions().size() == 2);
+  MESHX_REQUIRE(proj.local_auto_refine_fem(lspec).is_ok());
+  MESHX_CHECK(proj.pending_local_refine_regions().empty());
+  const auto rcnts = proj.region_element_counts();
+  MESHX_CHECK(rcnts.at(id1) > 0);
+  MESHX_CHECK(rcnts.at(id2) > 0);
+
+  // Update only Region 2; only Region 2 should become pending for the next pass.
+  rpaint.max_mesh_size = 0.45;
+  MESHX_REQUIRE(proj.update_refinement_region(id2, rpaint));
+  const auto pr2 = proj.pending_local_refine_regions();
+  MESHX_REQUIRE(pr2.size() == 1);
+  MESHX_CHECK(pr2[0] == id2);
+  MESHX_REQUIRE(proj.local_auto_refine_fem(lspec).is_ok());
+  MESHX_CHECK(proj.pending_local_refine_regions().empty());
+
+  fs::remove_all(tmp);
 }

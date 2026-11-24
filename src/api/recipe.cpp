@@ -76,6 +76,7 @@ Result<Recipe> load_recipe_file(std::string_view filepath) {
     else if (key == "min_jacobian") r.min_jacobian = std::stod(val);
     else if (key == "gmsh_algorithm_2d") r.gmsh_algorithm_2d = std::stoi(val);
     else if (key == "gmsh_algorithm_3d") r.gmsh_algorithm_3d = std::stoi(val);
+    else if (key == "gmsh_threads") r.gmsh_threads = std::stoi(val);
     else if (key == "volume_mesh") r.volume_tets = (val == "true" || val == "1");
     else if (key == "ray_samples") r.ray_samples = static_cast<std::size_t>(std::stoull(val));
     else if (key == "output") {
@@ -130,6 +131,7 @@ Status save_recipe_file(const Recipe& r, std::string_view filepath) {
   }
   out << "gmsh_algorithm_2d: " << r.gmsh_algorithm_2d << "\n";
   out << "gmsh_algorithm_3d: " << r.gmsh_algorithm_3d << "\n";
+  out << "gmsh_threads: " << r.gmsh_threads << "\n";
   out << "volume_mesh: " << (r.volume_tets ? "true" : "false") << "\n";
   out << "ray_samples: " << r.ray_samples << "\n";
   if (!r.output_exo.empty()) out << "output_exo: " << r.output_exo << "\n";
@@ -174,6 +176,7 @@ Result<VerifySummary> run_recipe(const Recipe& r,
     mspec.angular_deg = r.angular_deg;
     mspec.gmsh_algorithm_2d = r.gmsh_algorithm_2d;
     mspec.gmsh_algorithm_3d = r.gmsh_algorithm_3d;
+    mspec.gmsh_threads = r.gmsh_threads;
     if (proj.has_geometry()) {
       if (r.auto_refine) {
         FemAutoRefineSpec aspec;
@@ -208,7 +211,7 @@ Result<VerifySummary> run_recipe(const Recipe& r,
   if (proj.has_geometry()) {
     st = proj.facet(r.deflection, r.angular_deg, progress, cancel, r.min_mesh_size,
                     r.max_mesh_size, r.mesher, r.volume_tets, r.gmsh_algorithm_2d,
-                    r.gmsh_algorithm_3d);
+                    r.gmsh_algorithm_3d, r.gmsh_threads);
     if (st.is_err()) return Result<VerifySummary>::err(st.error().code, st.error().message);
   }
 

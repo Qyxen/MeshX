@@ -79,6 +79,24 @@ struct MeshSizeOverride {
   double max_size = 0.0;
 };
 
+struct RefinementRegionInfo {
+  std::uint32_t id = 0;
+  std::string name;
+  int shape = 0;  // 0=Sphere, 1=Box, 2=Cylinder, 3=Painted (Brush/Lasso)
+  Vec3 center{};
+  Vec3 size{1.0, 1.0, 1.0};
+  Vec3 axis{0.0, 0.0, 1.0};
+  double radius = 1.0;
+  double thickness = 0.0;
+  double min_mesh_size = 0.0;
+  double max_mesh_size = 0.0;
+  std::size_t max_elements = 0;
+  bool scoped_only = false;
+  std::vector<std::uint32_t> scope_volumes;
+  std::vector<std::uint32_t> scope_surfaces;
+  std::vector<Vec3> points;
+};
+
 struct DiagnosticMarker {
   Vec3 position;
   std::uint8_t kind = 0;  // 0=open_edge, 1=ray_leak, 2=overlap, 3=poor_tet
@@ -132,12 +150,14 @@ struct FemBlockInfo {
 struct FemMeshSpec {
   std::string mesher = "gmsh";  // "gmsh" or "occt"
   int element_order = 1;        // 1 = TET4, 2 = TET10
+  bool fast_order2 = false;     // Straight-edged TET10 promotion (~15x faster on NURBS shells)
   double min_mesh_size = 0.0;
   double max_mesh_size = 0.0;
   double deflection = 0.0;
   double angular_deg = 15.0;
   int gmsh_algorithm_2d = 5;
   int gmsh_algorithm_3d = 10;
+  int gmsh_threads = 4;
   bool curvature_sizing = true;
   double size_gradation = 1.0;
   bool optimize_mesh = true;
@@ -151,6 +171,7 @@ struct FemAutoRefineSpec {
   double max_rel_volume_error = 0.01;
   double refine_factor = 0.5;
   double min_size_floor = 0.0;
+  std::size_t max_total_elements = 2000000;
 };
 
 struct FemQualitySummary {
@@ -184,8 +205,10 @@ class Project {
   Project& operator=(Project&&) noexcept;
 
   // Pipeline steps
-  Status import_cad(std::string_view filepath);
+  Status import_cad(std::string_view filepath, std::string_view source_unit = "");
   Status import_brep_bytes(std::string_view brep_data, std::string_view source_unit = "");
+  LengthUnit source_unit() const;
+  double unit_scale() const;
   Status import_python_script(std::string_view script_path,
                               std::string_view python_executable = "",
                               std::string_view target_name = "",
@@ -233,6 +256,22 @@ class Project {
   std::map<std::uint32_t, MeshSizeOverride> volume_mesh_sizes() const;
   std::map<std::uint32_t, MeshSizeOverride> surface_mesh_sizes() const;
   std::map<std::uint32_t, MeshSizeOverride> curve_mesh_sizes() const;
+  void set_volume_max_elements(std::uint32_t volume_id, std::size_t max_elements);
+  void set_surface_max_elements(std::uint32_t surface_id, std::size_t max_elements);
+  std::map<std::uint32_t, std::size_t> volume_max_elements() const;
+  std::map<std::uint32_t, std::size_t> surface_max_elements() const;
+  std::map<std::uint32_t, std::size_t> volume_tet_counts() const;
+  std::map<std::uint32_t, std::size_t> surface_tri_counts() const;
+  std::vector<std::uint32_t> pending_local_refine_volumes() const;
+  std::vector<std::uint32_t> pending_local_refine_surfaces() const;
+  std::uint32_t add_refinement_region(const RefinementRegionInfo& region);
+  bool update_refinement_region(std::uint32_t region_id, const RefinementRegionInfo& region);
+  bool remove_refinement_region(std::uint32_t region_id);
+  void clear_refinement_regions();
+  std::vector<RefinementRegionInfo> refinement_regions() const;
+  std::vector<std::uint32_t> pending_local_refine_regions() const;
+  std::map<std::uint32_t, std::size_t> region_element_counts() const;
+  std::size_t count_region_elements(const RefinementRegionInfo& region) const;
 
   // FEM workbench setup, volumetric meshing, auto-refinement, quality audit, and Exodus II export
   std::size_t set_volume_block(const std::vector<std::uint32_t>& volume_ids,
@@ -268,6 +307,12 @@ class Project {
   Status auto_refine_fem(const FemAutoRefineSpec& spec = {},
                          ProgressSink progress = {},
                          CancelToken cancel = {});
+  Status local_auto_refine_fem(const FemAutoRefineSpec& spec = {},
+                               const std::vector<std::uint32_t>& target_volumes = {},
+                               const std::vector<std::uint32_t>& target_surfaces = {},
+                               ProgressSink progress = {},
+                               CancelToken cancel = {},
+                               const std::vector<std::uint32_t>& target_regions = {});
   Result<FemQualitySummary> verify_fem(double min_jacobian = 0.10,
                                        double max_aspect_ratio = 20.0,
                                        double max_rel_vol_error = 0.02);
@@ -286,7 +331,8 @@ class Project {
                std::string_view mesher = "occt",
                bool volume_tets = false,
                int gmsh_algorithm_2d = 5,
-               int gmsh_algorithm_3d = 10);
+               int gmsh_algorithm_3d = 10,
+               int gmsh_threads = 4);
   Result<VerifySummary> verify(std::size_t ray_samples = 1000,
                                std::size_t overlap_samples = 500,
                                bool require_materials = true);
@@ -343,6 +389,7 @@ struct Recipe {
   double min_jacobian = 0.10;
   int gmsh_algorithm_2d = 5;
   int gmsh_algorithm_3d = 10;
+  int gmsh_threads = 4;
   bool volume_tets = false;
   std::size_t ray_samples = 1000;
   std::string output_h5m;

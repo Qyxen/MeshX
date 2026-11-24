@@ -53,7 +53,10 @@ class MainWindow : public QMainWindow {
   explicit MainWindow(QWidget* parent = nullptr);
   ~MainWindow() override;
 
-  void open_cad_file(const QString& path);
+  void open_cad_file(const QString& path, const QString& source_unit = QString());
+  void set_import_source_unit(const QString& unit);
+  QComboBox* import_unit_combo() const { return import_unit_cb_; }
+  QLabel* import_unit_label() const { return import_unit_lbl_; }
   void open_python_cad_file(const QString& path,
                             const QString& target_var = QString(),
                             const QString& source_unit = QString(),
@@ -101,10 +104,17 @@ class MainWindow : public QMainWindow {
  private:
   void setup_menus_and_toolbar();
   void setup_docks();
+  void setup_import_unit_controls(QVBoxLayout* body);
+  void sync_import_unit_ui();
   void setup_fem_docks(QScrollArea* dagmc_pipe_scroll);
   void setup_workbench_toolbar(QToolBar* tb, QMenu* view_menu);
   void sync_workbench_ui(WorkbenchMode mode);
   void refresh_fem_views();
+  void sync_fem_snapshot();
+  void sync_fem_selection();
+  void sync_fem_region_snapshot();
+  void wire_fem_region_controls();
+  void run_fem_local_refine_regions();
   void setup_status_bar();
   void apply_theme(ThemeMode mode);
   void refresh_icons();
@@ -160,6 +170,7 @@ class MainWindow : public QMainWindow {
   void on_run_all();
   void on_fem_mesh();
   void on_fem_auto_refine();
+  void on_fem_local_refine();
   void on_fem_verify();
   void on_export_exodus();
   void on_export_vtu();
@@ -208,6 +219,7 @@ class MainWindow : public QMainWindow {
   CommandDockWidget* command_dock_ = nullptr;
   QMenu* recent_menu_ = nullptr;
   QButtonGroup* pick_group_ = nullptr;
+  QToolButton* btn_pick_mouse_ = nullptr;
   QToolButton* btn_pick_vol_ = nullptr;
   QToolButton* btn_pick_surf_ = nullptr;
   QToolButton* btn_pick_meas_ = nullptr;
@@ -254,6 +266,8 @@ class MainWindow : public QMainWindow {
   QAction* act_cancel_ = nullptr;
 
   // Pipeline parameter widgets (bound to settings_)
+  QComboBox* import_unit_cb_ = nullptr;
+  QLabel* import_unit_lbl_ = nullptr;
   QDoubleSpinBox* heal_tol_ = nullptr;
   QDoubleSpinBox* imprint_fuzzy_ = nullptr;
   QComboBox* overlap_policy_ = nullptr;
@@ -268,6 +282,7 @@ class MainWindow : public QMainWindow {
   QComboBox* mesher_combo_ = nullptr;
   QComboBox* gmsh_algo2d_combo_ = nullptr;
   QComboBox* gmsh_algo3d_combo_ = nullptr;
+  QSpinBox* gmsh_threads_sb_ = nullptr;
   QCheckBox* volume_tets_cb_ = nullptr;
   QSpinBox* ray_samples_ = nullptr;
   QSpinBox* openmc_particles_ = nullptr;

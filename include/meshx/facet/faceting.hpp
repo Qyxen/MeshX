@@ -31,12 +31,49 @@ struct FacetingOverride {
   double max_mesh_size = 0.0;    // <= 0 inherits global
 };
 
+struct LocalMeshHotspot {
+  Vec3 center;
+  double radius = 0.0;
+  double mesh_size = 0.0;
+};
+
+enum class RefinementRegionShape {
+  Sphere = 0,
+  Box = 1,
+  Cylinder = 2,
+  Painted = 3,
+};
+
+struct RefinementRegion {
+  std::uint32_t id = 0;
+  std::string name;
+  RefinementRegionShape shape = RefinementRegionShape::Sphere;
+  Vec3 center{};
+  Vec3 size{1.0, 1.0, 1.0};
+  Vec3 axis{0.0, 0.0, 1.0};
+  double radius = 1.0;
+  double thickness = 0.0;
+  double min_mesh_size = 0.0;
+  double max_mesh_size = 0.0;
+  std::size_t max_elements = 0;
+  bool scoped_only = false;
+  std::vector<std::uint32_t> scope_volumes;
+  std::vector<std::uint32_t> scope_surfaces;
+  std::vector<Vec3> points;
+};
+
+BBox refinement_region_bbox(const RefinementRegion& region);
+bool refinement_region_contains_point(const RefinementRegion& region, const Vec3& pt);
+bool refinement_region_overlaps_bbox(const RefinementRegion& region, const BBox& bbox);
+
 struct FacetingSpec {
   MesherBackend backend = MesherBackend::Occt;
   int gmsh_algorithm_2d = 5;     // Mesh.Algorithm: 1=MeshAdapt, 2=Automatic, 5=Delaunay, 6=Frontal-Delaunay, 7=BAMG
   int gmsh_algorithm_3d = 10;    // Mesh.Algorithm3D: 1=Delaunay, 4=Frontal, 7=MMG3D, 9=R-tree, 10=HXT
+  int gmsh_threads = 4;          // Gmsh 3D meshing thread count (1..64)
   bool generate_volume_tets = false;  // Gmsh Mesh 3 (conformal surface + volume tets)
   int element_order = 1;         // 1 = linear (TRI3/TET4), 2 = quadratic (TRI6/TET10)
+  bool fast_order2 = false;      // True = straight-edged TET10/TRI6 (skip slow NURBS curving)
   bool curvature_sizing = true;  // Enable Gmsh MeshSizeFromCurvature
   double size_gradation = 1.0;   // Gmsh MeshSizeExtendFromBoundary (0=strictly local, 1=extend)
   bool optimize_mesh = true;     // Run Gmsh mesh optimization pass
@@ -51,6 +88,8 @@ struct FacetingSpec {
   std::map<VolumeId, FacetingOverride> per_volume;
   std::map<SurfaceId, FacetingOverride> per_surface;
   std::map<CurveId, FacetingOverride> per_curve;
+  std::vector<LocalMeshHotspot> hotspots;
+  std::vector<RefinementRegion> regions;
   ProgressSink progress;
   CancelToken cancel;
 };
@@ -109,33 +148,5 @@ FacetingQuality compute_facet_quality(const FacetModel& mesh);
 // Faceted-vs-CAD volume accuracy audit (Step 6.6).
 AccuracyReport audit_faceting_accuracy(const geom::Model& geom_model,
                                        const FacetModel& facet_model);
-
-struct AutoRefineOptions {
-  int max_iters = 4;
-  double min_scaled_jacobian = 0.10;
-  double max_rel_volume_error = 0.01;
-  double refine_factor = 0.5;
-  double min_size_floor = 0.0;  // 0 = auto (diag * 1e-4)
-};
-
-struct AutoRefineResult {
-  FacetingResult faceting;
-  int iterations_run = 0;
-  bool converged = false;
-  double min_scaled_jacobian = 1.0;
-  std::size_t total_open_edges = 0;
-  std::size_t inverted_tets = 0;
-  std::vector<VolumeId> refined_volumes;
-  std::vector<SurfaceId> refined_surfaces;
-};
-
-// Compute minimum Knupp scaled Jacobian in [-1, 1] and inverted count for a volume's TET4 mesh.
-std::pair<double, std::size_t> volume_tet4_scaled_jacobian(const FacetModel& mesh,
-                                                           std::uint32_t vol_idx);
-
-// Verification-driven conformal auto-refinement loop (Step F1.3 / Step 8.8).
-Result<AutoRefineResult> auto_refine_geom_model(const geom::Model& model,
-                                                const FacetingSpec& base_spec = {},
-                                                const AutoRefineOptions& opts = {});
 
 }  // namespace meshx

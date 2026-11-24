@@ -326,3 +326,36 @@ MESHX_TEST("Phase F2: Conformal multi-volume Gmsh TET4 mesh passes CAD volume & 
   MESHX_CHECK(rep.min_scaled_jacobian > 0.10);
   MESHX_CHECK(rep.max_rel_volume_error < 0.01);
 }
+
+MESHX_TEST("FEM verify suppresses expected aspect-ratio warnings on ultra-thin CAD shells") {
+  if (!is_gmsh_available()) return;
+  geom::Model gm;
+  MESHX_REQUIRE(gm.set_shape(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 1000.0, 1000.0, 1.0).Shape()).is_ok());
+  gm.volumes_mut()[0].name = "armor_sheet";
+
+  FacetingSpec spec;
+  spec.backend = MesherBackend::Gmsh;
+  spec.generate_volume_tets = true;
+  spec.max_mesh_size = 150.0;
+  auto fres = facet_geom_model(gm, spec);
+  MESHX_REQUIRE(fres.is_ok());
+  FacetModel mesh = std::move(fres.value().model);
+  sync_fem_sets_from_mesh(mesh);
+
+  const FemVerifyReport filtered = verify_fem_mesh(mesh, &gm);
+  MESHX_CHECK(filtered.passed);
+  MESHX_CHECK(filtered.inverted_tets == 0);
+  MESHX_CHECK(filtered.poor_tets == 0);
+  MESHX_CHECK(filtered.markers.empty());
+  bool saw_info = false;
+  for (const auto& iss : filtered.issues) {
+    if (iss.code == "thin_shell_aspect_ratio") saw_info = true;
+  }
+  MESHX_CHECK(saw_info);
+
+  FemVerifyOptions strict_opts;
+  strict_opts.ignore_thin_shell_poor_warnings = false;
+  const FemVerifyReport strict = verify_fem_mesh(mesh, &gm, strict_opts);
+  MESHX_CHECK(strict.poor_tets > 0);
+  MESHX_CHECK(!strict.markers.empty());
+}

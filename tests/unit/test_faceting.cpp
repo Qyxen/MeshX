@@ -14,6 +14,7 @@
 
 #include "meshx/facet/faceting.hpp"
 #include "meshx/facet/gmsh_facet.hpp"
+#include "meshx/fem/fem_mesh.hpp"
 #include "meshx/geom/model.hpp"
 
 using namespace meshx;
@@ -147,9 +148,26 @@ MESHX_TEST("Gmsh backend: .geo script generation, .msh v4.1 parser, and topology
   const std::string safe_geo = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec, true);
   MESHX_CHECK(safe_geo.find("Mesh.Algorithm = 1;") != std::string::npos);
   MESHX_CHECK(safe_geo.find("Mesh.MeshSizeFromCurvature = 0;") != std::string::npos);
+  MESHX_CHECK(safe_geo.find("Mesh.MeshSizeMin = 0.4;") != std::string::npos);
   spec.gmsh_algorithm_2d = 6;
   const std::string frontal_geo = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec);
   MESHX_CHECK(frontal_geo.find("Mesh.Algorithm = 6;") != std::string::npos);
+
+  geom::Model thin;
+  MESHX_REQUIRE(thin.set_shape(BRepPrimAPI_MakeBox(1000.0, 1000.0, 0.2).Shape()).is_ok());
+  FacetingSpec thin_spec;
+  thin_spec.generate_volume_tets = true;
+  const std::string thin_geo = build_gmsh_geo_script("thin.brep", "thin.msh", thin, thin_spec);
+  MESHX_CHECK(thin_geo.find("Mesh.MeshSizeFromCurvature = 24;") != std::string::npos);
+  MESHX_CHECK(thin_geo.find("Mesh.MeshSizeMin = 0.141421") != std::string::npos);
+  MESHX_CHECK(thin_geo.find("= MathEval;") != std::string::npos);
+  MESHX_CHECK(thin_geo.find("= Restrict;") != std::string::npos);
+  MESHX_CHECK(thin_geo.find("Abs(Boundary{ Volume{1}; })") != std::string::npos);
+  MESHX_CHECK(thin_geo.find("Mesh.OptimizeThreshold = 0.01;") != std::string::npos);
+  const auto thin_plan = plan_gmsh_sizing(thin, thin_spec);
+  MESHX_CHECK(thin_plan.has_ultra_thin);
+  MESHX_REQUIRE(thin_plan.thin_volume_max.count(thin.volumes()[0].id.value) == 1);
+  MESHX_CHECK(thin_plan.thin_volume_max.at(thin.volumes()[0].id.value) < thin_plan.global_max * 0.65);
 
   // Synthetic ASCII .msh v4.1 for [0,10]^3 box matching the 6 B-Rep faces.
   const auto msh_path = std::filesystem::temp_directory_path() / "meshx_test_box.msh";
@@ -228,6 +246,7 @@ MESHX_TEST("Gmsh 3D conformal tetrahedral mesh shares surface nodes 1-to-1 with 
   spec.max_mesh_size = 5.0;
   const std::string geo = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec);
   MESHX_CHECK(geo.find("Mesh.Algorithm3D = 10;") != std::string::npos);
+  MESHX_CHECK(geo.find("Mesh.OptimizeThreshold = 0.2;") != std::string::npos);
   spec.gmsh_algorithm_3d = 4;
   const std::string geo3d = build_gmsh_geo_script("model.brep", "mesh.msh", m, spec);
   MESHX_CHECK(geo3d.find("Mesh.Algorithm3D = 4;") != std::string::npos);
@@ -385,10 +404,15 @@ MESHX_TEST("Phase F1: Entity-restricted Gmsh sizing, TET10 order-2, FEM sets, an
   if (!gm.curves().empty()) {
     spec.per_curve[gm.curves()[0].id] = {0.0, 0.0, 0.2, 1.0};
   }
+  spec.hotspots.push_back(LocalMeshHotspot{{0.0, 0.0, 0.0}, 1.0, 0.25});
   const std::string geo = build_gmsh_geo_script("a.brep", "a.msh", gm, spec);
   MESHX_CHECK(geo.find("= Restrict;") != std::string::npos);
+  MESHX_CHECK(geo.find("= Distance;") != std::string::npos);
+  MESHX_CHECK(geo.find("= Threshold;") != std::string::npos);
+  MESHX_CHECK(geo.find("= Ball;") != std::string::npos);
   MESHX_CHECK(geo.find("= Box;") == std::string::npos);
   MESHX_CHECK(geo.find("Mesh.ElementOrder = 2;") != std::string::npos);
+  spec.hotspots.clear();
 
   // 2. Live quadratic Gmsh TET10 + TRI6 execution + FEM block/sideset/nodeset sync
   if (is_gmsh_available()) {

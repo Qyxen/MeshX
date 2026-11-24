@@ -35,7 +35,9 @@ void MainWindow::open_python_cad_file(const QString& path,
   const QString py_hint = app_cfg.value("pythonCadExecutable").toString().trimmed();
   const QString unit = !source_unit.isEmpty()
                            ? source_unit
-                           : app_cfg.value("pythonCadSourceUnit", "cm").toString();
+                           : (!settings_.source_unit.empty()
+                                  ? QString::fromStdString(settings_.source_unit)
+                                  : app_cfg.value("pythonCadSourceUnit", "cm").toString());
 
   if (track_recent) {
     last_import_path_ = path;
@@ -110,6 +112,61 @@ void MainWindow::run_python_cad_code(const QString& code, const QString& source_
   const QString tmp_path = tmp->fileName();
   // Keep file alive for the duration of MainWindow or until replaced.
   open_python_cad_file(tmp_path, QString(), source_unit, /*track_recent=*/false);
+}
+
+void MainWindow::setup_import_unit_controls(QVBoxLayout* body) {
+  auto* uform = new QFormLayout();
+  uform->setSpacing(4);
+  import_unit_cb_ = new QComboBox(step_cards_[0]);
+  import_unit_cb_->addItem("Auto (from file)", "");
+  import_unit_cb_->addItem("cm (1:1 — Paramak / DAGMC)", "cm");
+  import_unit_cb_->addItem("mm (×0.1 → cm)", "mm");
+  import_unit_cb_->addItem("m (×100 → cm)", "m");
+  import_unit_cb_->addItem("in (×2.54 → cm)", "in");
+  import_unit_cb_->addItem("ft (×30.48 → cm)", "ft");
+  connect(import_unit_cb_, &QComboBox::currentIndexChanged, this, [this] {
+    set_import_source_unit(import_unit_cb_->currentData().toString());
+  });
+  uform->addRow("Source Unit:", import_unit_cb_);
+  import_unit_lbl_ = new QLabel("File unit: — (working: cm)", step_cards_[0]);
+  import_unit_lbl_->setProperty("role", "muted");
+  body->addLayout(uform);
+  body->addWidget(import_unit_lbl_);
+}
+
+void MainWindow::set_import_source_unit(const QString& unit) {
+  const std::string next = unit.trimmed().toStdString();
+  if (settings_.source_unit == next) return;
+  settings_.source_unit = next;
+  sync_import_unit_ui();
+  if (!last_import_path_.isEmpty() && !worker_) {
+    command_dock_->log_info(
+        QString("Reloading %1 with source unit: %2")
+            .arg(QFileInfo(last_import_path_).fileName(), unit.isEmpty() ? "Auto" : unit));
+    open_cad_file(last_import_path_, unit);
+  }
+}
+
+void MainWindow::sync_import_unit_ui() {
+  const QString ov = QString::fromStdString(settings_.source_unit);
+  const QString det = QString::fromStdString(snapshot_.source_unit_name);
+  const bool loaded = snapshot_.has_geometry || snapshot_.has_facets;
+  if (import_unit_cb_) {
+    const int idx = import_unit_cb_->findData(ov);
+    if (idx >= 0 && import_unit_cb_->currentIndex() != idx) {
+      import_unit_cb_->blockSignals(true);
+      import_unit_cb_->setCurrentIndex(idx);
+      import_unit_cb_->blockSignals(false);
+    }
+  }
+  if (import_unit_lbl_) {
+    import_unit_lbl_->setText(
+        loaded ? QString("File unit: %1 → cm (×%2)").arg(det).arg(snapshot_.unit_scale, 0, 'g', 4)
+               : QString("File unit: — (working: cm)"));
+  }
+  if (fem_pipeline_) {
+    fem_pipeline_->set_unit_status(ov, det, snapshot_.unit_scale, loaded);
+  }
 }
 
 void MainWindow::on_preferences() {

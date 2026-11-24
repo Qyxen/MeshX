@@ -173,11 +173,26 @@ int meshx_facet_mesh_algo(meshx_project* p,
                         int volume_tets,
                         int gmsh_algorithm_2d,
                         int gmsh_algorithm_3d) {
+  return meshx_facet_mesh_algo_threads(p, deflection, angular_deg, min_size,
+                                       max_size, mesher, volume_tets,
+                                       gmsh_algorithm_2d, gmsh_algorithm_3d, 4);
+}
+
+int meshx_facet_mesh_algo_threads(meshx_project* p,
+                        double deflection,
+                        double angular_deg,
+                        double min_size,
+                        double max_size,
+                        const char* mesher,
+                        int volume_tets,
+                        int gmsh_algorithm_2d,
+                        int gmsh_algorithm_3d,
+                        int gmsh_threads) {
   if (!p) return 1;
   return record_status(
       p, p->proj.facet(deflection, angular_deg, {}, {}, min_size, max_size,
                        mesher ? mesher : "occt", volume_tets != 0,
-                       gmsh_algorithm_2d, gmsh_algorithm_3d));
+                       gmsh_algorithm_2d, gmsh_algorithm_3d, gmsh_threads));
 }
 
 int meshx_is_gmsh_available(void) {
@@ -301,6 +316,19 @@ int meshx_generate_fem_mesh(meshx_project* p,
                             const char* mesher,
                             int curvature_sizing,
                             double size_gradation) {
+  return meshx_generate_fem_mesh_threads(p, max_size, min_size, element_order,
+                                           mesher, curvature_sizing,
+                                           size_gradation, 2);
+}
+
+int meshx_generate_fem_mesh_threads(meshx_project* p,
+                            double max_size,
+                            double min_size,
+                            int element_order,
+                            const char* mesher,
+                            int curvature_sizing,
+                            double size_gradation,
+                            int gmsh_threads) {
   if (!p) return 1;
   meshx::api::FemMeshSpec spec;
   spec.max_mesh_size = max_size;
@@ -309,6 +337,7 @@ int meshx_generate_fem_mesh(meshx_project* p,
   spec.mesher = mesher ? mesher : "gmsh";
   spec.curvature_sizing = (curvature_sizing != 0);
   spec.size_gradation = size_gradation;
+  spec.gmsh_threads = gmsh_threads;
   return record_status(p, p->proj.generate_fem_mesh(spec));
 }
 

@@ -433,6 +433,7 @@ PickResult pick_mesh_ray(const api::MeshBuffer& mesh,
     best.hit = true;
     best.volume_id = vid;
     best.surface_id = (i < mesh.tri_surface_ids.size()) ? mesh.tri_surface_ids[i] : 0;
+    best.triangle_index = static_cast<std::uint32_t>(i);
     best.hit_point = hit_pt;
   };
 

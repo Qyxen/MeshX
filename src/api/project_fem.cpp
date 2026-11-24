@@ -8,20 +8,23 @@
 #include <unordered_map>
 
 #include "meshx/dagmc/companion_io.hpp"
-#include "meshx/dagmc/exodus_io.hpp"
 #include "meshx/facet/faceting.hpp"
+#include "meshx/fem/exodus_io.hpp"
+#include "meshx/fem/fem_mesh.hpp"
 #include "meshx/geom/model.hpp"
 #include "meshx/verify/fem_verify.hpp"
 
 namespace meshx::api {
-namespace {
+namespace detail {
 
 FacetingSpec build_fem_faceting_spec(const ProjectImplData& impl, const FemMeshSpec& spec) {
   FacetingSpec fspec;
   fspec.backend = (spec.mesher == "occt") ? MesherBackend::Occt : MesherBackend::Gmsh;
   fspec.element_order = (spec.element_order == 2) ? 2 : 1;
+  fspec.fast_order2 = spec.fast_order2;
   fspec.gmsh_algorithm_2d = spec.gmsh_algorithm_2d;
   fspec.gmsh_algorithm_3d = spec.gmsh_algorithm_3d;
+  fspec.gmsh_threads = spec.gmsh_threads;
   fspec.generate_volume_tets = (fspec.backend == MesherBackend::Gmsh);
   fspec.curvature_sizing = spec.curvature_sizing;
   fspec.size_gradation = spec.size_gradation;
@@ -39,6 +42,25 @@ FacetingSpec build_fem_faceting_spec(const ProjectImplData& impl, const FemMeshS
   }
   for (const auto& [cid, ov] : impl.curve_mesh_sizes) {
     fspec.per_curve[CurveId{cid}] = FacetingOverride{0.0, 0.0, ov.min_size, ov.max_size};
+  }
+  for (const auto& ri : impl.refinement_regions) {
+    RefinementRegion rr;
+    rr.id = ri.id;
+    rr.name = ri.name;
+    rr.shape = static_cast<RefinementRegionShape>(std::clamp(ri.shape, 0, 3));
+    rr.center = ri.center;
+    rr.size = ri.size;
+    rr.axis = ri.axis;
+    rr.radius = ri.radius;
+    rr.thickness = ri.thickness;
+    rr.min_mesh_size = ri.min_mesh_size;
+    rr.max_mesh_size = ri.max_mesh_size;
+    rr.max_elements = ri.max_elements;
+    rr.scoped_only = ri.scoped_only;
+    rr.scope_volumes = ri.scope_volumes;
+    rr.scope_surfaces = ri.scope_surfaces;
+    rr.points = ri.points;
+    fspec.regions.push_back(std::move(rr));
   }
   return fspec;
 }
@@ -83,6 +105,10 @@ void apply_persistent_fem_sets(const ProjectImplData& impl, FacetModel& mesh) {
   }
   sync_fem_sets_from_mesh(mesh);
 }
+
+}  // namespace detail
+
+namespace {
 
 FemQualitySummary to_fem_quality_summary(const verify::FemVerifyReport& r) {
   FemQualitySummary out;
@@ -270,10 +296,17 @@ std::vector<FemSidesetRule> Project::sidesets() const {
 }
 
 std::vector<FemNodesetRule> Project::nodesets() const {
-  if (impl_->dagmc_model.has_value()) {
+  if (impl_->dagmc_model.has_value() && !impl_->dagmc_model->mesh.nodesets.empty()) {
     std::vector<FemNodesetRule> out;
     for (const auto& n : impl_->dagmc_model->mesh.nodesets) {
-      out.push_back(FemNodesetRule{n.id, n.name, n.node_indices, {}});
+      std::vector<std::uint32_t> sids;
+      for (const auto& r : impl_->fem_nodeset_rules) {
+        if (r.id == n.id) {
+          sids = r.surface_ids;
+          break;
+        }
+      }
+      out.push_back(FemNodesetRule{n.id, n.name, n.node_indices, std::move(sids)});
     }
     return out;
   }
@@ -297,46 +330,15 @@ Status Project::generate_fem_mesh(const FemMeshSpec& spec,
   if (impl_->geom_model.empty()) {
     return Status::err(ErrorCode::InvalidArgument, "Import CAD geometry before generate_fem_mesh()");
   }
-  FacetingSpec fspec = build_fem_faceting_spec(*impl_, spec);
+  FacetingSpec fspec = detail::build_fem_faceting_spec(*impl_, spec);
   fspec.progress = std::move(progress);
   fspec.cancel = std::move(cancel);
 
-  auto fres = facet_geom_model(impl_->geom_model, fspec);
+  auto fres = generate_fem_volume_mesh(impl_->geom_model, fspec);
   if (fres.is_err()) return Status::err(fres.error().code, fres.error().message);
 
   FacetModel mesh = std::move(fres.value().model);
-  apply_persistent_fem_sets(*impl_, mesh);
-  ProvenanceInfo prov;
-  prov.working_unit = std::string(unit_name(impl_->geom_model.working_unit()));
-  prov.source_unit = std::string(unit_name(impl_->geom_model.source_unit()));
-  prov.unit_scale = impl_->geom_model.unit_scale();
-  impl_->dagmc_model = make_dagmc_model(std::move(mesh), std::move(prov));
-  impl_->reset_verification();
-  return Status::ok();
-}
-
-Status Project::auto_refine_fem(const FemAutoRefineSpec& spec,
-                                ProgressSink progress,
-                                CancelToken cancel) {
-  if (impl_->geom_model.empty()) {
-    return Status::err(ErrorCode::InvalidArgument, "Import CAD geometry before auto_refine_fem()");
-  }
-  FacetingSpec fspec = build_fem_faceting_spec(*impl_, spec.mesh);
-  fspec.progress = std::move(progress);
-  fspec.cancel = std::move(cancel);
-
-  AutoRefineOptions aopts;
-  aopts.max_iters = spec.max_iters;
-  aopts.min_scaled_jacobian = spec.min_scaled_jacobian;
-  aopts.max_rel_volume_error = spec.max_rel_volume_error;
-  aopts.refine_factor = spec.refine_factor;
-  aopts.min_size_floor = spec.min_size_floor;
-
-  auto rres = auto_refine_geom_model(impl_->geom_model, fspec, aopts);
-  if (rres.is_err()) return Status::err(rres.error().code, rres.error().message);
-
-  FacetModel mesh = std::move(rres.value().faceting.model);
-  apply_persistent_fem_sets(*impl_, mesh);
+  detail::apply_persistent_fem_sets(*impl_, mesh);
   ProvenanceInfo prov;
   prov.working_unit = std::string(unit_name(impl_->geom_model.working_unit()));
   prov.source_unit = std::string(unit_name(impl_->geom_model.source_unit()));

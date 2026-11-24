@@ -12,9 +12,9 @@
 #include <string>
 
 #include "meshx/dagmc/companion_io.hpp"
-#include "meshx/dagmc/exodus_io.hpp"
 #include "meshx/facet/faceting.hpp"
 #include "meshx/facet/gmsh_facet.hpp"
+#include "meshx/fem/exodus_io.hpp"
 #include "meshx/geom/imprint.hpp"
 #include "meshx/geom/model.hpp"
 #include "meshx/verify/fem_verify.hpp"

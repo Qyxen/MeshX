@@ -27,6 +27,10 @@ enum class IconId {
   PickVolume,
   PickSurface,
   Measure,
+  MouseCursor,
+  PaintBrush,
+  Lasso,
+  ZoneBox,
   ShadedEdges,
   Shaded,
   Wireframe,
@@ -46,6 +50,13 @@ enum class IconId {
   Cancel,
   Trash,
   Eraser,
+  FemBlocks,
+  FemBC,
+  FemMaterials,
+  FemSideSets,
+  FemNodeSets,
+  FemSizing,
+  FemSurface,
 };
 
 // Render and cache a crisp, HiDPI 24x24 vector icon in the requested stroke color.

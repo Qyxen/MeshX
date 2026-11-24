@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#include "meshx/dagmc/exodus_io.hpp"
+#include "meshx/fem/exodus_io.hpp"
 
 #include <algorithm>
 #include <array>

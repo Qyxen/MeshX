@@ -24,7 +24,7 @@ target_link_libraries(test_materials_tags
 
 add_executable(test_faceting unit/test_faceting.cpp)
 target_link_libraries(test_faceting
-  PRIVATE meshx::facet TKPrim TKBRep TKMath TKernel meshx_warnings
+  PRIVATE meshx::facet meshx::fem TKPrim TKBRep TKMath TKernel meshx_warnings
 )
 
 add_executable(test_h5m_io unit/test_h5m_io.cpp)
@@ -34,12 +34,12 @@ target_link_libraries(test_h5m_io
 
 add_executable(test_exodus_io unit/test_exodus_io.cpp)
 target_link_libraries(test_exodus_io
-  PRIVATE meshx::verify TKPrim TKBRep TKMath TKernel meshx_warnings
+  PRIVATE meshx::verify meshx::fem TKPrim TKBRep TKMath TKernel meshx_warnings
 )
 
 add_executable(test_fem_refine unit/test_fem_refine.cpp)
 target_link_libraries(test_fem_refine
-  PRIVATE meshx::api meshx::verify TKPrim TKBO TKBool TKTopAlgo TKBRep TKMath TKernel meshx_warnings
+  PRIVATE meshx::api meshx::verify meshx::fem TKPrim TKBO TKBool TKTopAlgo TKBRep TKMath TKernel meshx_warnings
 )
 target_include_directories(test_fem_refine SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
 

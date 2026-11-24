@@ -19,6 +19,7 @@ namespace meshx {
 namespace {
 
 constexpr std::uint32_t kInvalidNode = std::numeric_limits<std::uint32_t>::max();
+constexpr std::size_t kBinaryReadChunk = 65536;
 
 struct FastNodeLookup {
   bool use_dense = false;
@@ -227,7 +228,6 @@ Result<GmshMshData> parse_gmsh_msh2_stream(std::ifstream& in) {
   }
   return Result<GmshMshData>::ok(std::move(data));
 }
-
 Result<bool> parse_gmsh_msh4_binary_stream(
     std::ifstream& in, GmshMshData& data, FastNodeLookup& node_map,
     std::unordered_map<int, std::size_t>& surf_idx_by_tag,
@@ -301,15 +301,19 @@ Result<bool> parse_gmsh_msh4_binary_stream(
         }
         tags.resize(n_in);
         const int stride = 3 + (param ? dim : 0);
-        coords.resize(n_in * static_cast<std::size_t>(stride));
         if (n_in > 0) {
           in.read(reinterpret_cast<char*>(tags.data()), static_cast<std::streamsize>(n_in * sizeof(std::size_t)));
-          in.read(reinterpret_cast<char*>(coords.data()), static_cast<std::streamsize>(coords.size() * sizeof(double)));
         }
-        for (std::size_t i = 0; i < n_in; ++i) {
-          node_map.insert(tags[i], static_cast<std::uint32_t>(data.nodes.size()));
-          const std::size_t off = i * static_cast<std::size_t>(stride);
-          data.nodes.push_back(Vec3{coords[off], coords[off + 1], coords[off + 2]});
+        for (std::size_t offset = 0; offset < n_in; offset += kBinaryReadChunk) {
+          const std::size_t count = std::min(kBinaryReadChunk, n_in - offset);
+          coords.resize(count * static_cast<std::size_t>(stride));
+          in.read(reinterpret_cast<char*>(coords.data()),
+                  static_cast<std::streamsize>(coords.size() * sizeof(double)));
+          for (std::size_t i = 0; i < count; ++i) {
+            node_map.insert(tags[offset + i], static_cast<std::uint32_t>(data.nodes.size()));
+            const std::size_t off = i * static_cast<std::size_t>(stride);
+            data.nodes.push_back(Vec3{coords[off], coords[off + 1], coords[off + 2]});
+          }
         }
       }
       std::getline(in, line);
@@ -326,10 +330,16 @@ Result<bool> parse_gmsh_msh4_binary_stream(
         }
         if ((dim == 2 && (etype == 2 || etype == 9)) || (dim == 3 && (etype == 4 || etype == 11))) {
           const std::size_t npe = static_cast<std::size_t>(gmsh_element_node_count(etype));
-          buf.resize(n_in * (1 + npe));
-          if (n_in > 0) in.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size() * sizeof(std::size_t)));
-          for (std::size_t i = 0; i < n_in; ++i) {
-            push_gmsh_element(data, node_map, surf_idx_by_tag, vol_idx_by_tag, dim, tag, etype, &buf[i * (1 + npe) + 1]);
+          const std::size_t record_size = 1 + npe;
+          for (std::size_t offset = 0; offset < n_in; offset += kBinaryReadChunk) {
+            const std::size_t count = std::min(kBinaryReadChunk, n_in - offset);
+            buf.resize(count * record_size);
+            in.read(reinterpret_cast<char*>(buf.data()),
+                    static_cast<std::streamsize>(buf.size() * sizeof(std::size_t)));
+            for (std::size_t i = 0; i < count; ++i) {
+              push_gmsh_element(data, node_map, surf_idx_by_tag, vol_idx_by_tag,
+                                dim, tag, etype, &buf[i * record_size + 1]);
+            }
           }
         } else {
           const int nn = gmsh_element_node_count(etype);
@@ -342,7 +352,6 @@ Result<bool> parse_gmsh_msh4_binary_stream(
   }
   return Result<bool>::ok(true);
 }
-
 }  // namespace
 
 Result<GmshMshData> parse_gmsh_msh4(std::string_view msh_path) {

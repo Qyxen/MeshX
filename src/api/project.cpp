@@ -10,12 +10,13 @@
 #include <set>
 #include "meshx/core/predicates.hpp"
 #include "meshx/dagmc/companion_io.hpp"
-#include "meshx/dagmc/exodus_io.hpp"
 #include "meshx/dagmc/h5m_reader.hpp"
 #include "meshx/dagmc/h5m_writer.hpp"
 #include "meshx/dagmc/materials.hpp"
 #include "meshx/facet/facet_import.hpp"
 #include "meshx/facet/faceting.hpp"
+#include "meshx/fem/exodus_io.hpp"
+#include "meshx/fem/fem_mesh.hpp"
 #include "meshx/geom/cad_import.hpp"
 #include "meshx/geom/healer.hpp"
 #include "meshx/geom/imprint.hpp"
@@ -73,8 +74,18 @@ Project::~Project() = default;
 Project::Project(Project&&) noexcept = default;
 Project& Project::operator=(Project&&) noexcept = default;
 
-Status Project::import_cad(std::string_view filepath) {
-  if (has_ext_ci(filepath, ".py")) return import_python_script(filepath);
+Status Project::import_cad(std::string_view filepath, std::string_view source_unit) {
+  std::optional<LengthUnit> explicit_unit;
+  if (!source_unit.empty() && source_unit != "auto" && source_unit != "AUTO") {
+    explicit_unit = parse_unit(source_unit);
+    if (!explicit_unit.has_value()) {
+      return Status::err(ErrorCode::InvalidArgument,
+                         "Unknown source unit: " + std::string(source_unit));
+    }
+  }
+  if (has_ext_ci(filepath, ".py")) {
+    return import_python_script(filepath, "", "", source_unit);
+  }
   if (has_ext_ci(filepath, ".h5m")) {
     auto hres = read_h5m(filepath);
     if (hres.is_err()) return Status::err(hres.error().code, hres.error().message);
@@ -96,20 +107,29 @@ Status Project::import_cad(std::string_view filepath) {
       fmt == geom::CadFormat::Ply || fmt == geom::CadFormat::Off ||
       fmt == geom::CadFormat::Msh || fmt == geom::CadFormat::Vtk ||
       has_ext_ci(filepath, ".vtk") || has_ext_ci(filepath, ".msh")) {
-    FacetImportOptions fopts; fopts.working_unit = impl_->working_unit;
+    FacetImportOptions fopts;
+    fopts.working_unit = impl_->working_unit;
+    fopts.source_unit = explicit_unit.value_or(impl_->working_unit);
     auto fres = import_faceted_file(filepath, fopts);
     if (fres.is_err()) return Status::err(fres.error().code, fres.error().message);
     impl_->geom_model = geom::Model(impl_->working_unit);
+    impl_->geom_model.set_source_unit_info(fopts.source_unit);
     impl_->dagmc_model = make_dagmc_model(std::move(fres.value()));
     impl_->last_verify.reset(); impl_->last_openmc_issues.clear();
     return Status::ok();
   }
-  geom::CadImportOptions opts; opts.working_unit = impl_->working_unit;
+  geom::CadImportOptions opts;
+  opts.working_unit = impl_->working_unit;
+  opts.override_source_unit = explicit_unit;
   auto res = geom::import_cad(filepath, opts);
   if (res.is_err()) return Status::err(res.error().code, res.error().message);
   impl_->geom_model = std::move(res.value()); impl_->dagmc_model.reset(); impl_->last_verify.reset();
   return Status::ok();
 }
+
+LengthUnit Project::source_unit() const { return impl_->geom_model.source_unit(); }
+
+double Project::unit_scale() const { return impl_->geom_model.unit_scale(); }
 
 Status Project::import_brep_bytes(std::string_view brep_data, std::string_view source_unit) {
   geom::CadImportOptions opts; opts.working_unit = impl_->working_unit;
@@ -240,12 +260,26 @@ void Project::enable_graveyard(double margin_fraction, double margin_abs, double
 }
 void Project::disable_graveyard() { impl_->want_graveyard = false; }
 void Project::set_volume_mesh_size(std::uint32_t volume_id, double min_size, double max_size) {
-  if (min_size <= 0.0 && max_size <= 0.0) impl_->vol_mesh_sizes.erase(volume_id);
-  else impl_->vol_mesh_sizes[volume_id] = MeshSizeOverride{min_size, max_size};
+  if (min_size <= 0.0 && max_size <= 0.0) {
+    impl_->vol_mesh_sizes.erase(volume_id);
+    impl_->pending_local_vols.erase(volume_id);
+    impl_->refined_vol_sizes.erase(volume_id);
+  } else {
+    impl_->vol_mesh_sizes[volume_id] = MeshSizeOverride{min_size, max_size};
+    impl_->pending_local_vols.insert(volume_id);
+    impl_->refined_vol_sizes.erase(volume_id);
+  }
 }
 void Project::set_surface_mesh_size(std::uint32_t surface_id, double min_size, double max_size) {
-  if (min_size <= 0.0 && max_size <= 0.0) impl_->surf_mesh_sizes.erase(surface_id);
-  else impl_->surf_mesh_sizes[surface_id] = MeshSizeOverride{min_size, max_size};
+  if (min_size <= 0.0 && max_size <= 0.0) {
+    impl_->surf_mesh_sizes.erase(surface_id);
+    impl_->pending_local_surfs.erase(surface_id);
+    impl_->refined_surf_sizes.erase(surface_id);
+  } else {
+    impl_->surf_mesh_sizes[surface_id] = MeshSizeOverride{min_size, max_size};
+    impl_->pending_local_surfs.insert(surface_id);
+    impl_->refined_surf_sizes.erase(surface_id);
+  }
 }
 void Project::set_curve_mesh_size(std::uint32_t curve_id, double min_size, double max_size) {
   if (min_size <= 0.0 && max_size <= 0.0) impl_->curve_mesh_sizes.erase(curve_id);
@@ -255,6 +289,13 @@ void Project::clear_mesh_size_overrides() {
   impl_->vol_mesh_sizes.clear();
   impl_->surf_mesh_sizes.clear();
   impl_->curve_mesh_sizes.clear();
+  impl_->vol_max_elements.clear();
+  impl_->surf_max_elements.clear();
+  impl_->pending_local_vols.clear();
+  impl_->pending_local_surfs.clear();
+  impl_->refined_vol_sizes.clear();
+  impl_->refined_surf_sizes.clear();
+  impl_->refined_hotspots.clear();
 }
 std::map<std::uint32_t, MeshSizeOverride> Project::volume_mesh_sizes() const { return impl_->vol_mesh_sizes; }
 std::map<std::uint32_t, MeshSizeOverride> Project::surface_mesh_sizes() const { return impl_->surf_mesh_sizes; }
@@ -263,11 +304,13 @@ std::map<std::uint32_t, MeshSizeOverride> Project::curve_mesh_sizes() const { re
 Status Project::facet(double deflection, double angular_deg, ProgressSink progress,
                       CancelToken cancel, double min_mesh_size, double max_mesh_size,
                       std::string_view mesher, bool volume_tets,
-                      int gmsh_algorithm_2d, int gmsh_algorithm_3d) {
+                      int gmsh_algorithm_2d, int gmsh_algorithm_3d,
+                      int gmsh_threads) {
   FacetingSpec spec;
   spec.backend = (mesher == "gmsh") ? MesherBackend::Gmsh : MesherBackend::Occt;
   spec.gmsh_algorithm_2d = gmsh_algorithm_2d;
   spec.gmsh_algorithm_3d = gmsh_algorithm_3d;
+  spec.gmsh_threads = gmsh_threads;
   spec.generate_volume_tets = volume_tets;
   spec.deflection = deflection; spec.angular_deg = angular_deg;
   spec.min_mesh_size = min_mesh_size; spec.max_mesh_size = max_mesh_size;
@@ -280,7 +323,8 @@ Status Project::facet(double deflection, double angular_deg, ProgressSink progre
   spec.progress = std::move(progress);
   spec.cancel = std::move(cancel);
 
-  auto fres = facet_geom_model(impl_->geom_model, spec);
+  auto fres = volume_tets ? generate_fem_volume_mesh(impl_->geom_model, spec)
+                        : facet_geom_model(impl_->geom_model, spec);
   if (fres.is_err()) {
     return Status::err(fres.error().code, fres.error().message);
   }

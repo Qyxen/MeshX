@@ -88,10 +88,10 @@ add_library(meshx_facet STATIC
   src/facet/faceted_model.cpp
   src/facet/shared_edge_facet.cpp
   src/facet/gmsh_facet.cpp
+  src/facet/gmsh_sizing.cpp
   src/facet/gmsh_msh_io.cpp
   src/facet/facet_import.cpp
   src/facet/faceting.cpp
-  src/facet/fem_refine.cpp
 )
 add_library(meshx::facet ALIAS meshx_facet)
 target_include_directories(meshx_facet SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
@@ -100,7 +100,7 @@ target_link_libraries(meshx_facet
   PRIVATE TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKTopAlgo TKMesh meshx_warnings
 )
 
-# DAGMC data model, materials/BCs/graveyard, H5M + Exodus II + companion I/O
+# DAGMC data model, materials/BCs/graveyard, H5M + companion I/O
 add_library(meshx_dagmc STATIC
   src/dagmc/dagmc_model.cpp
   src/dagmc/materials.cpp
@@ -108,20 +108,31 @@ add_library(meshx_dagmc STATIC
   src/dagmc/h5m_reader.cpp
   src/dagmc/companion_io.cpp
   src/dagmc/companion_vtu.cpp
-  src/dagmc/exodus_cdf.cpp
-  src/dagmc/exodus_netcdf.cpp
-  src/dagmc/exodus_io.cpp
-  src/dagmc/exodus_reader.cpp
 )
 add_library(meshx::dagmc ALIAS meshx_dagmc)
 target_link_libraries(meshx_dagmc
   PUBLIC meshx::facet
   PRIVATE TKernel TKMath TKBRep TKG3d TKGeomBase HDF5::HDF5 meshx_warnings
 )
+
+# FEM 3D tet optimization, conformal auto-refinement, and Exodus II I/O
+add_library(meshx_fem STATIC
+  src/fem/tet_optimize.cpp
+  src/fem/fem_refine.cpp
+  src/fem/exodus_cdf.cpp
+  src/fem/exodus_netcdf.cpp
+  src/fem/exodus_io.cpp
+  src/fem/exodus_reader.cpp
+)
+add_library(meshx::fem ALIAS meshx_fem)
+target_link_libraries(meshx_fem
+  PUBLIC meshx::dagmc
+  PRIVATE TKernel TKMath meshx_warnings
+)
 if(MESHX_WITH_EXODUS AND NETCDF_INCLUDE_DIR AND NETCDF_LIBRARY)
-  target_include_directories(meshx_dagmc SYSTEM PRIVATE ${NETCDF_INCLUDE_DIR})
-  target_link_libraries(meshx_dagmc PRIVATE ${NETCDF_LIBRARY})
-  target_compile_definitions(meshx_dagmc PUBLIC MESHX_HAS_NETCDF=1)
+  target_include_directories(meshx_fem SYSTEM PRIVATE ${NETCDF_INCLUDE_DIR})
+  target_link_libraries(meshx_fem PRIVATE ${NETCDF_LIBRARY})
+  target_compile_definitions(meshx_fem PUBLIC MESHX_HAS_NETCDF=1)
 endif()
 
 # Verification & reporting (watertight, orientation, ray-parity, overlaps, OpenMC)
@@ -142,18 +153,19 @@ add_library(meshx_api STATIC
   src/api/inspect.cpp
   src/api/project.cpp
   src/api/project_fem.cpp
+  src/api/project_fem_refine.cpp
   src/api/python_cad.cpp
   src/api/python_cad_script.cpp
   src/api/recipe.cpp
 )
 add_library(meshx::api ALIAS meshx_api)
 set_target_properties(meshx_api PROPERTIES POSITION_INDEPENDENT_CODE ON)
-set_target_properties(meshx_core meshx_geom meshx_facet meshx_dagmc meshx_verify
+set_target_properties(meshx_core meshx_geom meshx_facet meshx_dagmc meshx_fem meshx_verify
   PROPERTIES POSITION_INDEPENDENT_CODE ON
 )
 target_link_libraries(meshx_api
   PUBLIC meshx::core
-  PRIVATE meshx::verify meshx_warnings
+  PRIVATE meshx::verify meshx::fem meshx_warnings
 )
 
 # ABI-stable C shared library for Python (and any FFI)
@@ -198,6 +210,7 @@ if(MESHX_WITH_GUI)
     include/meshx/gui/collapsible_card.hpp
     include/meshx/gui/diagnostics_panel.hpp
     include/meshx/gui/fem_explorer_panel.hpp
+    include/meshx/gui/fem_local_region_widget.hpp
     include/meshx/gui/fem_pipeline_panel.hpp
     include/meshx/gui/materials_panel.hpp
     include/meshx/gui/properties_panel.hpp
@@ -222,14 +235,19 @@ if(MESHX_WITH_GUI)
     src/gui/viewport_overlay.cpp
     src/gui/viewport_scene.cpp
     src/gui/viewport_scene_fem.cpp
+    src/gui/viewport_region.cpp
+    src/gui/viewport_region_gl.cpp
     src/gui/viewport_input.cpp
     src/gui/viewport_widget.cpp
     src/gui/fem_explorer_panel.cpp
+    src/gui/fem_local_region_widget.cpp
     src/gui/fem_pipeline_panel.cpp
+    src/gui/fem_pipeline_panel_local.cpp
     src/gui/main_window_menus.cpp
     src/gui/main_window_docks.cpp
     src/gui/main_window_export.cpp
     src/gui/main_window_workbench.cpp
+    src/gui/main_window_regions.cpp
     src/gui/python_cad_ui.cpp
     src/gui/main_window.cpp
   )

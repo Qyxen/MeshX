@@ -16,12 +16,12 @@ void print_usage() {
                "Usage:\n"
                "  meshx inspect <cad-file>\n"
                "  meshx convert <in-cad> <out.h5m> [--material glob=mat] "
-               "[--deflection d] [--mesher occt|gmsh] [--gmsh-algo2d N] [--gmsh-algo3d N] [--volume-tets] "
+               "[--deflection d] [--mesher occt|gmsh] [--gmsh-algo2d N] [--gmsh-algo3d N] [--threads N] [--volume-tets] "
                "[--overlaps error|ignore|priority|split] "
                "[--graveyard] [--vtk out.vtk] [--msh out.msh] [--tet-h5m out_tet.h5m] [--report out.json]\n"
                "  meshx fem-convert <in-cad> <out.exo> [--order 1|2] [--min-size s] [--max-size s] "
                "[--min-jacobian 0.1] [--auto-refine] [--refine-iters N] [--material glob=mat] "
-               "[--msh out.msh] [--vtu out.vtu] [--report out.json]\n"
+               "[--msh out.msh] [--vtu out.vtu] [--threads N] [--report out.json]\n"
                "  meshx run <recipe.yaml>\n"
                "  meshx verify <file.h5m> [--rays N] [--json out.json] "
                "[--openmc] [--particles N] [--vol-samples N] [--openmc-python py]\n"
@@ -75,6 +75,8 @@ int cmd_convert(int argc, char** argv) {
       r.gmsh_algorithm_2d = std::stoi(argv[++i]);
     } else if (arg == "--gmsh-algo3d" && i + 1 < argc) {
       r.gmsh_algorithm_3d = std::stoi(argv[++i]);
+    } else if (arg == "--threads" && i + 1 < argc) {
+      r.gmsh_threads = std::stoi(argv[++i]);
     } else if (arg == "--volume-tets") {
       r.volume_tets = true;
       r.mesher = "gmsh";
@@ -123,6 +125,8 @@ int cmd_fem_convert(int argc, char** argv) {
       r.min_mesh_size = std::stod(argv[++i]);
     } else if (arg == "--max-size" && i + 1 < argc) {
       r.max_mesh_size = std::stod(argv[++i]);
+    } else if (arg == "--threads" && i + 1 < argc) {
+      r.gmsh_threads = std::stoi(argv[++i]);
     } else if (arg == "--min-jacobian" && i + 1 < argc) {
       r.min_jacobian = std::stod(argv[++i]);
     } else if (arg == "--auto-refine") {

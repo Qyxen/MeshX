@@ -227,9 +227,18 @@ FemVerifyReport verify_fem_mesh(const FacetModel& mesh,
   }
 
   std::unordered_map<std::uint32_t, double> cad_vol_by_id;
+  std::unordered_map<std::uint32_t, double> cad_aspect_by_id;
   if (cad != nullptr) {
+    std::unordered_map<std::uint32_t, double> cad_area;
+    for (const auto& s : cad->surfaces()) {
+      if (s.fwd_vol.valid()) cad_area[s.fwd_vol.value] += s.area;
+      if (s.rev_vol.valid()) cad_area[s.rev_vol.value] += s.area;
+    }
     for (const auto& v : cad->volumes()) {
       cad_vol_by_id[v.id.value] = v.volume;
+      const double area = cad_area[v.id.value];
+      const double thick = (area > 0.0) ? (2.0 * v.volume / area) : 0.0;
+      if (thick > 0.0) cad_aspect_by_id[v.id.value] = v.bbox.diagonal() / thick;
     }
   }
 
@@ -280,6 +289,11 @@ FemVerifyReport verify_fem_mesh(const FacetModel& mesh,
     double vol_max_edge = 0.0;
     double mesh_vol_sum = 0.0;
     std::size_t invalid_node_refs = 0;
+    std::size_t thin_shell_poor_skipped = 0;
+    const auto ait = cad_aspect_by_id.find(vol.global_id);
+    const double vol_aspect = (ait != cad_aspect_by_id.end()) ? ait->second : 0.0;
+    const bool suppress_thin_poor =
+        opts.ignore_thin_shell_poor_warnings && vol_aspect > opts.thin_shell_aspect_threshold;
 
     for (std::size_t ti = 0; ti < vol.tets.size(); ++ti) {
       const auto& t = vol.tets[ti];
@@ -319,12 +333,14 @@ FemVerifyReport verify_fem_mesh(const FacetModel& mesh,
       if (is_inverted) {
         ++row.inverted_count;
         ++rep.inverted_tets;
-      } else if (is_poor) {
+      } else if (is_poor && !suppress_thin_poor) {
         ++row.poor_count;
         ++rep.poor_tets;
+      } else if (is_poor) {
+        ++thin_shell_poor_skipped;
       }
 
-      if (is_inverted || is_poor) {
+      if (is_inverted || (is_poor && !suppress_thin_poor)) {
         DiagnosticMarker dm;
         dm.severity = is_inverted ? Severity::Error : Severity::Warning;
         dm.vol_id = vol.global_id;
@@ -426,6 +442,13 @@ FemVerifyReport verify_fem_mesh(const FacetModel& mesh,
               std::to_string(row.poor_count) + " poor-quality TET elements (min SJ=" +
               std::to_string(row.min_scaled_jacobian) + ")",
           "Refine small curves/surfaces or enable adaptive FEM refinement"});
+    } else if (thin_shell_poor_skipped > 0) {
+      rep.issues.push_back(VerifyIssue{
+          Severity::Info, "thin_shell_aspect_ratio", vol.global_id, Vec3{},
+          "Thin shell block " + std::to_string(row.block_id) + " (D/t=" +
+              std::to_string(static_cast<long>(std::llround(vol_aspect))) + "): " +
+              std::to_string(thin_shell_poor_skipped) + " high-aspect-ratio elements excluded from poor markers",
+          "Expected for thin coatings unless refined below sheet thickness"});
     }
 
     audit_volume_boundary_conformity(mesh, vi, tet_face_min_sj, tet_face_counts, rep);

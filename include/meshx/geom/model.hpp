@@ -85,6 +85,10 @@ class Model {
   LengthUnit working_unit() const { return working_unit_; }
   LengthUnit source_unit() const { return source_unit_; }
   double unit_scale() const { return unit_scale_; }
+  void set_source_unit_info(LengthUnit src) {
+    source_unit_ = src;
+    unit_scale_ = unit_scale_factor(source_unit_, working_unit_);
+  }
   const ToleranceContext& tolerances() const { return tolerances_; }
   void set_tolerances(const ToleranceContext& tol) { tolerances_ = tol; }
 

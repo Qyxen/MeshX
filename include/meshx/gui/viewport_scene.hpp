@@ -44,6 +44,7 @@ struct ViewportVertexBuffers {
 struct PickResult {
   std::uint32_t volume_id = 0;
   std::uint32_t surface_id = 0;
+  std::uint32_t triangle_index = 0;
   Vec3 hit_point;
   bool hit = false;
 };

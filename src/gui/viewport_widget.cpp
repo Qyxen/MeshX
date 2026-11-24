@@ -50,6 +50,7 @@ ViewportWidget::~ViewportWidget() {
     if (*a) glDeleteVertexArrays(1, a);
   }
   destroy_tet_slice_gl();
+  destroy_region_gl();
   doneCurrent();
 }
 
@@ -151,8 +152,8 @@ void ViewportWidget::recolor_mesh_vertices() {
                                cached_mesh_.issue_volume_ids, cached_mesh_.overlap_volume_ids,
                                color_by_, vol_materials_, surf_bcs_, selected_volumes_,
                                hidden_volumes_, hovered_volume_, selected_surface_);
-  colors_dirty_ = true;
-  tet_slice_dirty_ = true;
+  apply_multi_surface_highlight();
+  colors_dirty_ = true; tet_slice_dirty_ = true;
 }
 
 void ViewportWidget::fit_view() { camera_.fit_bbox(mesh_bbox_); update(); }
@@ -267,12 +268,12 @@ void ViewportWidget::initializeGL() {
   setup_vao(graveyard_vao_, graveyard_vbo_);
   setup_vao(clip_gizmo_vao_, clip_gizmo_vbo_);
   setup_tet_slice_gl();
+  setup_region_gl();
 }
 
 void ViewportWidget::upload_buffers() {
   if (buffers_dirty_) {
-    buffers_dirty_ = false;
-    colors_dirty_ = false;
+    buffers_dirty_ = false; colors_dirty_ = false; dirty_paint_tris_.clear();
     glBindBuffer(GL_ARRAY_BUFFER, tri_vbo_);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(tri_vertex_data_.size() * sizeof(float)),
                  tri_vertex_data_.data(), GL_DYNAMIC_DRAW);
@@ -283,11 +284,12 @@ void ViewportWidget::upload_buffers() {
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(edge_vertex_data_.size() * sizeof(float)),
                  edge_vertex_data_.data(), GL_STATIC_DRAW);
   } else if (colors_dirty_) {
-    colors_dirty_ = false;
+    colors_dirty_ = false; dirty_paint_tris_.clear();
     glBindBuffer(GL_ARRAY_BUFFER, tri_vbo_);
-    glBufferSubData(GL_ARRAY_BUFFER, 0,
-                    static_cast<GLsizeiptr>(tri_vertex_data_.size() * sizeof(float)),
+    glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>(tri_vertex_data_.size() * sizeof(float)),
                     tri_vertex_data_.data());
+  } else {
+    flush_dirty_paint_vbos();
   }
   if (grid_dirty_) {
     grid_dirty_ = false;
@@ -312,6 +314,7 @@ void ViewportWidget::upload_buffers() {
                  clip_gizmo_vertex_data_.data(), GL_STATIC_DRAW);
   }
   rebuild_and_upload_tet_slice();
+  rebuild_and_upload_regions();
 }
 
 void ViewportWidget::resizeGL(int w, int h) { glViewport(0, 0, w, h); }
@@ -468,21 +471,17 @@ void ViewportWidget::paintGL() {
       draw_tet_slice();
       glDisable(GL_CLIP_DISTANCE0);
     }
+    draw_regions();
     shader_->release();
     glDisable(GL_DEPTH_TEST);
   }
 
   OverlayStats stats;
-  stats.volumes = num_volumes_;
-  stats.surfaces = num_surfaces_;
-  stats.triangles = cached_mesh_.triangles.size();
-  stats.open_edges = cached_mesh_.open_edges.size();
-  stats.orthographic = camera_.is_orthographic();
-  stats.dark_theme = dark_theme_;
-  stats.has_box_select = box_selecting_;
-  stats.box_select_rect = box_select_rect_;
-  stats.hover_tooltip = hover_tooltip_;
-  stats.hover_pos = hover_pos_;
+  stats.volumes = num_volumes_; stats.surfaces = num_surfaces_;
+  stats.triangles = cached_mesh_.triangles.size(); stats.open_edges = cached_mesh_.open_edges.size();
+  stats.orthographic = camera_.is_orthographic(); stats.dark_theme = dark_theme_;
+  stats.has_box_select = box_selecting_; stats.box_select_rect = box_select_rect_;
+  stats.hover_tooltip = hover_tooltip_; stats.hover_pos = hover_pos_;
   stats.world_units_per_px = (height() > 0) ? (camera_.distance() * 0.9 / height()) : 0.0;
   populate_measure_overlay(stats, proj, view, size(), mesh_bbox_,
                            pick_mode_ == PickMode::Measure,
@@ -492,6 +491,8 @@ void ViewportWidget::paintGL() {
                            measure_hover_pt_);
 
   QPainter painter(this);
+  draw_highlighted_nodes(painter, proj, view);
+  draw_region_2d_overlay(painter);
   paint_viewport_overlays(painter, size(), view, stats);
 }
 

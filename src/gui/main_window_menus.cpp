@@ -227,6 +227,16 @@ void MainWindow::setup_menus_and_toolbar() {
     tb->addWidget(b);
     return b;
   };
+  btn_pick_mouse_ = new QToolButton(tb);
+  btn_pick_mouse_->setAccessibleName("MouseMode");
+  btn_pick_mouse_->setToolTip("Normal Mouse Mode — Rotate / Pan / Exit Selection (Esc)");
+  btn_pick_mouse_->setIconSize(QSize(22, 22));
+  btn_pick_mouse_->setToolButtonStyle(Qt::ToolButtonIconOnly);
+  tb->addWidget(btn_pick_mouse_);
+  connect(btn_pick_mouse_, &QToolButton::clicked, this, [this] {
+    viewport_->set_pick_mode(PickMode::Volume);
+    emit viewport_->pick_mode_changed(0);
+  });
   btn_pick_vol_ = make_pick_btn("Volume", "Pick volumes in 3D (V)", 0);
   btn_pick_surf_ = make_pick_btn("Surface", "Pick surfaces in 3D (S)", 1);
   btn_pick_meas_ = make_pick_btn("Measure", "Measure 3D distance (M)", 2);
@@ -402,6 +412,7 @@ void MainWindow::refresh_icons() {
   for (const auto& [a, id] : act_icons) if (a) a->setIcon(make_icon(id, col, 22));
   if (btn_color_by_) btn_color_by_->setIcon(make_icon(IconId::ColorBy, col, 22));
   if (btn_clip_) btn_clip_->setIcon(make_icon(IconId::ClipPlane, col, 22));
+  if (btn_pick_mouse_) btn_pick_mouse_->setIcon(make_icon(IconId::MouseCursor, col, 22));
   if (btn_pick_vol_) btn_pick_vol_->setIcon(make_icon(IconId::PickVolume, col, 22));
   if (btn_pick_surf_) btn_pick_surf_->setIcon(make_icon(IconId::PickSurface, col, 22));
   if (btn_pick_meas_) btn_pick_meas_->setIcon(make_icon(IconId::Measure, col, 22));
@@ -412,9 +423,8 @@ void MainWindow::add_recent_file(const QString& path) {
   if (path.isEmpty()) return;
   QSettings settings("meshx", "meshx-gui");
   QStringList list = settings.value("recentFiles").toStringList();
-  list.removeAll(path);
-  list.prepend(path);
-  while (list.size() > 8) list.removeLast();
+  list.removeAll(path); list.prepend(path);
+  if (list.size() > 8) list.resize(8);
   settings.setValue("recentFiles", list);
   rebuild_recent_menu();
 }
@@ -422,16 +432,9 @@ void MainWindow::add_recent_file(const QString& path) {
 void MainWindow::rebuild_recent_menu() {
   if (!recent_menu_) return;
   recent_menu_->clear();
-  QSettings settings("meshx", "meshx-gui");
-  const QStringList list = settings.value("recentFiles").toStringList();
-  if (list.isEmpty()) {
-    auto* empty = recent_menu_->addAction("(No recent files)");
-    empty->setEnabled(false);
-    return;
-  }
-  for (const QString& p : list) {
-    recent_menu_->addAction(p, this, [this, p] { open_cad_file(p); });
-  }
+  const QStringList list = QSettings("meshx", "meshx-gui").value("recentFiles").toStringList();
+  if (list.isEmpty()) { recent_menu_->addAction("(No recent files)")->setEnabled(false); return; }
+  for (const QString& p : list) recent_menu_->addAction(p, this, [this, p] { open_cad_file(p); });
 }
 
 void MainWindow::reset_workspace_layout() {
@@ -480,10 +483,7 @@ void MainWindow::setup_status_bar() {
   cancel_btn_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
   cancel_btn_->setVisible(false);
   connect(cancel_btn_, &QToolButton::clicked, this, [this] {
-    if (worker_) {
-      worker_->request_cancel();
-      show_status_text("Cancelling operation...");
-    }
+    if (worker_) { worker_->request_cancel(); show_status_text("Cancelling operation..."); }
   });
 
   statusBar()->addPermanentWidget(coords_lbl_);

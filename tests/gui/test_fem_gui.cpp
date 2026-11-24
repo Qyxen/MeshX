@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QScrollArea>
 
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepTools.hxx>
@@ -13,7 +14,7 @@
 #include <iostream>
 
 #include "meshx/api/project.hpp"
-#include "meshx/dagmc/exodus_io.hpp"
+#include "meshx/fem/exodus_io.hpp"
 #include "meshx/gui/main_window.hpp"
 #include "meshx/gui/viewport_scene.hpp"
 
@@ -63,6 +64,8 @@ void test_workbench_switching_and_fem_slice() {
   win.set_workbench(WorkbenchMode::Dagmc);
   QApplication::processEvents();
   FEM_GUI_REQUIRE(win.workbench() == WorkbenchMode::Dagmc);
+  FEM_GUI_REQUIRE(win.properties_panel()->summary_units_text() == "cm (DAGMC)");
+  FEM_GUI_REQUIRE(win.properties_panel()->title_text() == "Inspector — Project Summary");
   FEM_GUI_REQUIRE(win.explorer_stack()->currentIndex() == 0);
   FEM_GUI_REQUIRE(win.pipeline_stack()->currentIndex() == 0);
   FEM_GUI_REQUIRE(win.act_run_dagmc()->isVisible());
@@ -71,19 +74,65 @@ void test_workbench_switching_and_fem_slice() {
   win.open_cad_file(QString::fromStdString(brep_p.string()));
   wait_idle(win);
   FEM_GUI_REQUIRE(win.snapshot().volumes.size() == 2);
+  FEM_GUI_REQUIRE(win.import_unit_label() != nullptr);
+  FEM_GUI_REQUIRE(win.import_unit_label()->text().contains("cm"));
 
-  // Switch to FEM workbench and confirm state + selection survive
+  // Changing source unit to mm rescales the loaded geometry by 0.1 -> cm
+  const double vol_cm = win.snapshot().volumes.front().volume;
+  win.set_import_source_unit("mm");
+  wait_idle(win);
+  FEM_GUI_REQUIRE(win.snapshot().source_unit_name == "mm");
+  FEM_GUI_REQUIRE(win.snapshot().volumes.front().volume < vol_cm * 0.01);
+  FEM_GUI_REQUIRE(win.properties_panel()->summary_units_text().contains("from mm"));
+  win.set_import_source_unit("cm");
+  wait_idle(win);
+  FEM_GUI_REQUIRE(win.snapshot().source_unit_name == "cm");
+
+  // Switch to FEM workbench and confirm state + selection + Inspector mode survive
   win.app_state()->select_volumes({1});
   win.set_workbench(WorkbenchMode::Fem);
   QApplication::processEvents();
   FEM_GUI_REQUIRE(win.workbench() == WorkbenchMode::Fem);
+  FEM_GUI_REQUIRE(win.properties_panel()->summary_units_text() == "cm (FEM)");
   FEM_GUI_REQUIRE(win.explorer_stack()->currentIndex() == 1);
   FEM_GUI_REQUIRE(win.pipeline_stack()->currentIndex() == 1);
   FEM_GUI_REQUIRE(!win.act_run_dagmc()->isVisible());
   FEM_GUI_REQUIRE(win.act_fem_mesh()->isVisible());
   FEM_GUI_REQUIRE(win.snapshot().volumes.size() == 2);
   FEM_GUI_REQUIRE(win.app_state()->selection().volumes.count(1) == 1);
-  FEM_GUI_REQUIRE(win.fem_explorer()->blocks_tree()->topLevelItemCount() == 2);
+  FEM_GUI_REQUIRE(win.fem_explorer()->model_tree()->columnCount() == 2);
+  FEM_GUI_REQUIRE(win.fem_explorer()->blocks_root() != nullptr);
+  FEM_GUI_REQUIRE(win.fem_explorer()->model_tree()->topLevelItem(0) ==
+                  win.fem_explorer()->blocks_root());
+  FEM_GUI_REQUIRE(win.fem_explorer()->blocks_root()->childCount() == 2);
+  FEM_GUI_REQUIRE(win.fem_explorer()->blocks_root()->child(0)->childCount() == 6);
+
+  // Selecting a Surface child item in the FEM Model Tree selects that surface in AppState
+  // and automatically switches the bottom editor tabs from Block (0) to Sets (1).
+  FEM_GUI_REQUIRE(win.fem_explorer()->editor_tabs()->currentIndex() == 0);
+  QTreeWidgetItem* first_face = win.fem_explorer()->blocks_root()->child(0)->child(0);
+  win.fem_explorer()->model_tree()->clearSelection();
+  first_face->setSelected(true);
+  QApplication::processEvents();
+  FEM_GUI_REQUIRE(!win.app_state()->selection().surfaces.empty());
+  FEM_GUI_REQUIRE(win.fem_explorer()->editor_tabs()->currentIndex() == 1);
+  FEM_GUI_REQUIRE(win.properties_panel()->surface_bc_text() == "none");
+  emit win.fem_explorer()->sideset_from_surfaces_requested("wall_bc");
+  QApplication::processEvents();
+  FEM_GUI_REQUIRE(win.properties_panel()->surface_bc_text() == "Side Set: wall_bc");
+  emit win.fem_explorer()->nodeset_from_surfaces_requested("wall_nodes");
+  QApplication::processEvents();
+  FEM_GUI_REQUIRE(win.fem_explorer()->nodesets_root()->childCount() == 1);
+  FEM_GUI_REQUIRE(win.viewport()->highlighted_node_count() > 0);
+  FEM_GUI_REQUIRE(win.properties_panel()->surface_bc_text() ==
+                  "Side Set: wall_bc / Node Set: wall_nodes");
+
+  win.app_state()->select_volumes({});
+  QApplication::processEvents();
+  FEM_GUI_REQUIRE(win.properties_panel()->title_text() == "Inspector — FEM Summary");
+  win.app_state()->select_volumes({1});
+  QApplication::processEvents();
+  FEM_GUI_REQUIRE(win.fem_explorer()->editor_tabs()->currentIndex() == 0);
 
   // Exercise FEM Explorer sets/fields, 3D meshing, quality audit, slice, & Exodus export
   if (api::is_gmsh_backend_available()) {
@@ -91,13 +140,180 @@ void test_workbench_switching_and_fem_slice() {
     wait_idle(win);
     emit win.fem_explorer()->block_assign_requested(11, "fuel");
     emit win.fem_explorer()->sideset_from_plane_requested(0, 0.0, "x0_wall", "Dirichlet");
-    emit win.fem_explorer()->sizing_field_requested("Volume", 1, 0.2, 1.8);
-    FEM_GUI_REQUIRE(win.fem_explorer()->sidesets_tree()->topLevelItemCount() >= 1);
+    emit win.fem_explorer()->sizing_field_requested("Volume", 1, 0.2, 1.8, 5000);
+    FEM_GUI_REQUIRE(win.fem_explorer()->sidesets_root()->childCount() >= 1);
+    FEM_GUI_REQUIRE(win.fem_explorer()->fields_root()->childCount() == 1);
+    FEM_GUI_REQUIRE(win.snapshot().vol_max_elements.at(1) == 5000);
+    FEM_GUI_REQUIRE(win.snapshot().pending_local_vols.count(1) == 1);
+    emit win.properties_panel()->local_mesh_size_requested({2}, 0.3, 1.5);
+    emit win.properties_panel()->surface_mesh_size_requested(1, 0.1, 0.8);
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.fem_explorer()->fields_root()->childCount() == 3);
+    FEM_GUI_REQUIRE(win.snapshot().pending_local_vols.count(2) == 1);
+    FEM_GUI_REQUIRE(win.snapshot().pending_local_surfs.count(1) == 1);
+
+    auto* max_elems_sb = win.fem_pipeline()->max_elements_spin();
+    FEM_GUI_REQUIRE(max_elems_sb != nullptr);
+    max_elems_sb->setValue(125000);
+    FEM_GUI_REQUIRE(win.fem_pipeline()->current_refine_spec().max_total_elements == 125000);
+
+    // Local Auto-Refine dedicated controls: target kind/IDs, min/max size, max elements
+    FEM_GUI_REQUIRE(win.fem_pipeline()->local_kind_combo() != nullptr);
+    FEM_GUI_REQUIRE(win.fem_pipeline()->local_ids_edit() != nullptr);
+    win.fem_pipeline()->local_kind_combo()->setCurrentText("Volume");
+    win.fem_pipeline()->local_ids_edit()->setText("1, 2");
+    win.fem_pipeline()->local_min_size_spin()->setValue(0.25);
+    win.fem_pipeline()->local_max_size_spin()->setValue(1.4);
+    win.fem_pipeline()->local_max_elements_spin()->setValue(6000);
+    const auto loc_in = win.fem_pipeline()->local_target_input();
+    FEM_GUI_REQUIRE(loc_in.ids.size() == 2);
+    FEM_GUI_REQUIRE(loc_in.ids[0] == 1 && loc_in.ids[1] == 2);
+    FEM_GUI_REQUIRE(loc_in.max_elements == 6000);
+    emit win.fem_pipeline()->local_target_apply_requested(
+        loc_in.kind, loc_in.ids, loc_in.min_size, loc_in.max_size, loc_in.max_elements);
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.snapshot().vol_max_elements.at(2) == 6000);
+
+    auto* order_cb = win.fem_pipeline()->findChild<QComboBox*>("femOrderCombo");
+    FEM_GUI_REQUIRE(order_cb != nullptr);
+    FEM_GUI_REQUIRE(order_cb->count() == 3);
+    order_cb->setCurrentIndex(1);
+    FEM_GUI_REQUIRE(win.fem_pipeline()->current_mesh_spec().element_order == 2);
+    FEM_GUI_REQUIRE(!win.fem_pipeline()->current_mesh_spec().fast_order2);
+    order_cb->setCurrentIndex(2);
+    FEM_GUI_REQUIRE(win.fem_pipeline()->current_mesh_spec().element_order == 2);
+    FEM_GUI_REQUIRE(win.fem_pipeline()->current_mesh_spec().fast_order2);
+    order_cb->setCurrentIndex(0);
+    auto* pipe_scroll = win.fem_pipeline()->findChild<QScrollArea*>();
+    FEM_GUI_REQUIRE(pipe_scroll != nullptr);
+    FEM_GUI_REQUIRE(pipe_scroll->widget()->minimumSizeHint().width() <= 265);
+
+    emit win.fem_pipeline()->gmsh_algorithm_2d_changed(6);
+    emit win.fem_pipeline()->gmsh_algorithm_3d_changed(1);
+    emit win.fem_pipeline()->gmsh_threads_changed(4);
+    QApplication::processEvents();
+    const auto mspec = win.fem_pipeline()->current_mesh_spec();
+    FEM_GUI_REQUIRE(mspec.gmsh_algorithm_2d == 6);
+    FEM_GUI_REQUIRE(mspec.gmsh_algorithm_3d == 1);
+    FEM_GUI_REQUIRE(mspec.gmsh_threads == 4);
+    emit win.fem_pipeline()->gmsh_algorithm_2d_changed(5);
+    emit win.fem_pipeline()->gmsh_algorithm_3d_changed(10);
+    QApplication::processEvents();
 
     emit win.fem_pipeline()->mesh_requested();
     wait_idle(win);
     FEM_GUI_REQUIRE(win.snapshot().tet_count > 10);
     FEM_GUI_REQUIRE(win.snapshot().fem_blocks.size() == 2);
+    FEM_GUI_REQUIRE(win.fem_pipeline()->current_elements_label() != nullptr);
+    FEM_GUI_REQUIRE(win.fem_pipeline()->current_elements_label()->text().contains("tets"));
+    FEM_GUI_REQUIRE(win.fem_pipeline()->local_current_elements_label() != nullptr);
+    FEM_GUI_REQUIRE(win.fem_pipeline()->local_current_elements_label()->text().contains("tets"));
+    win.fem_pipeline()->local_kind_combo()->setCurrentText("Surface");
+    win.fem_pipeline()->local_ids_edit()->setText("1");
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.fem_pipeline()->local_current_elements_label()->text().contains("tris"));
+    win.fem_pipeline()->local_kind_combo()->setCurrentText("Volume");
+    win.fem_pipeline()->local_ids_edit()->setText("1, 2");
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.fem_pipeline()->local_current_elements_label()->text().contains("2 vols"));
+
+    // Partial RefinementRegion UI: visual mouse selection + Scope toggle + live preview count
+    win.fem_pipeline()->local_target_mode_combo()->setCurrentIndex(1);
+    auto* rw = win.fem_pipeline()->local_region_widget();
+    FEM_GUI_REQUIRE(rw != nullptr);
+    api::RefinementRegionInfo drawn;
+    drawn.shape = 1;  // Box drawn visually with mouse
+    drawn.center = {2.0, 2.0, 2.0};
+    drawn.size = {2.0, 2.0, 2.0};
+    drawn.radius = 1.0;
+    const auto before_colors = win.viewport()->color_update_count();
+    emit win.viewport()->zone_region_updated(drawn, {1}, {1});
+    win.viewport()->set_preview_region(drawn, true);
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.viewport()->color_update_count() > before_colors);
+    FEM_GUI_REQUIRE(rw->scope_volumes_edit()->text() == "1");
+    FEM_GUI_REQUIRE(rw->current_elements_label()->text().contains("elems"));
+    rw->scope_mode_combo()->setCurrentIndex(1);  // Scoped
+    rw->max_size_spin()->setValue(0.6);
+    rw->max_elements_spin()->setValue(500);
+    emit rw->region_upsert_requested(rw->current_region());
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.snapshot().refinement_regions.size() == 1);
+    FEM_GUI_REQUIRE(rw->current_elements_label()->text().contains("elems"));
+    FEM_GUI_REQUIRE(rw->scope_mode_combo()->minimumSizeHint().width() >= 60);
+    win.viewport()->set_pick_mode(PickMode::PaintRegion);
+    win.viewport()->set_pick_mode(PickMode::LassoRegion);
+    win.viewport()->set_pick_mode(PickMode::PlaceZone);
+    win.viewport()->set_pick_mode(PickMode::Volume);
+
+    // Verify toggle-off, Zone shape persistence across clicks, and multi-zone accumulation
+    rw->shape_combo()->setCurrentIndex(1);  // Box
+    rw->zone_button()->click();
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(rw->zone_button()->isChecked());
+    FEM_GUI_REQUIRE(win.viewport()->active_zone_shape() == 1);
+    emit win.viewport()->zone_commit_requested(drawn);
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.snapshot().refinement_regions.size() == 2);
+    FEM_GUI_REQUIRE(rw->shape_combo()->currentIndex() == 1);
+    rw->zone_button()->click();  // Second click toggles selection mode OFF
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(!rw->zone_button()->isChecked());
+    rw->lasso_button()->click();
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(rw->lasso_button()->isChecked());
+    rw->lasso_button()->click();  // Re-click toggles Lasso OFF
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(!rw->lasso_button()->isChecked());
+    win.viewport()->set_pick_mode(PickMode::PlaceZone);
+    emit win.viewport()->pick_mode_changed(5);
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(rw->zone_button()->isChecked());
+    win.viewport()->set_pick_mode(PickMode::Volume);
+    emit win.viewport()->pick_mode_changed(0);
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(!rw->zone_button()->isChecked());
+
+    // Small-radius paint stroke on zoomed view / large triangles must not miss triangles
+    win.viewport()->clear_painted_selection();
+    win.viewport()->set_brush_radius(0.02);
+    win.viewport()->set_pick_mode(PickMode::PaintRegion);
+    QPoint p0(win.viewport()->width() / 2 - 20, win.viewport()->height() / 2 - 10);
+    QPoint p1(win.viewport()->width() / 2 + 20, win.viewport()->height() / 2 + 10);
+    QMouseEvent mp(QEvent::MouseButtonPress, QPointF(p0), QPointF(p0), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent mm(QEvent::MouseMove, QPointF(p1), QPointF(p1), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent mr(QEvent::MouseButtonRelease, QPointF(p1), QPointF(p1), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(win.viewport(), &mp);
+    QApplication::sendEvent(win.viewport(), &mm);
+    QApplication::sendEvent(win.viewport(), &mr);
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.viewport()->painted_triangle_count() > 0);
+    // Dedicated Eraser tool removes painted selection without exiting/broken state
+    rw->erase_button()->click();
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(rw->erase_button()->isChecked());
+    win.viewport()->set_brush_radius(5.0);
+    QApplication::sendEvent(win.viewport(), &mp);
+    QApplication::sendEvent(win.viewport(), &mm);
+    QApplication::sendEvent(win.viewport(), &mr);
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.viewport()->painted_triangle_count() == 0);
+    rw->erase_button()->click();  // Re-click turns Eraser OFF
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(!rw->erase_button()->isChecked());
+    win.viewport()->set_pick_mode(PickMode::Volume);
+
+    emit win.fem_pipeline()->local_refine_requested();
+    wait_idle(win);
+    FEM_GUI_REQUIRE(win.snapshot().pending_local_regions.empty());
+
+    win.fem_pipeline()->local_target_mode_combo()->setCurrentIndex(0);
+    QApplication::processEvents();
+    emit win.fem_pipeline()->local_refine_requested();
+    wait_idle(win);
+    FEM_GUI_REQUIRE(win.snapshot().pending_local_vols.empty());
+    FEM_GUI_REQUIRE(win.snapshot().pending_local_surfs.empty());
+    FEM_GUI_REQUIRE(win.snapshot().tet_count > 10);
 
     emit win.fem_pipeline()->verify_requested();
     wait_idle(win);

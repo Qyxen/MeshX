@@ -104,6 +104,30 @@ void MainWindow::setup_fem_docks(QScrollArea* dagmc_pipe_scroll) {
 
   // Wire FEM Explorer signals
   connect(fem_explorer_, &FemExplorerPanel::volumes_selected, &app_state_, &AppState::select_volumes);
+  connect(fem_explorer_, &FemExplorerPanel::surface_selected, &app_state_, &AppState::select_surface);
+  connect(fem_explorer_, &FemExplorerPanel::sideset_selected, this, [this](std::uint32_t ssid) {
+    for (const auto& ss : snapshot_.sidesets) {
+      if (ss.id == ssid) {
+        viewport_->set_selected_surfaces(
+            std::set<std::uint32_t>(ss.surface_ids.begin(), ss.surface_ids.end()));
+        if (!ss.surface_ids.empty()) update_surface_properties(ss.surface_ids.front());
+        return;
+      }
+    }
+  });
+  connect(fem_explorer_, &FemExplorerPanel::nodeset_selected, this, [this](std::uint32_t nsid) {
+    for (const auto& ns : snapshot_.nodesets) {
+      if (ns.id == nsid) {
+        viewport_->set_highlighted_nodeset(
+            ns.node_indices,
+            std::set<std::uint32_t>(ns.surface_ids.begin(), ns.surface_ids.end()));
+        if (!ns.surface_ids.empty()) update_surface_properties(ns.surface_ids.front());
+        return;
+      }
+    }
+  });
+  connect(fem_explorer_, &FemExplorerPanel::command_requested, this,
+          [this](const QString& cmd) { execute_command(cmd, false); });
   connect(fem_explorer_, &FemExplorerPanel::volume_visibility_toggled, this,
           [this](std::uint32_t vid, bool vis) {
             auto hidden = app_state_.selection().hidden;
@@ -117,7 +141,17 @@ void MainWindow::setup_fem_docks(QScrollArea* dagmc_pipe_scroll) {
             if (sel.empty()) { command_dock_->log_error("Select one or more volumes first."); return; }
             std::vector<std::uint32_t> ids(sel.begin(), sel.end());
             project_.set_volume_block(ids, bid, bname.toStdString());
-            mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport_colors();
+            mark_dirty();
+            refresh_snapshot();
+            for (std::uint32_t vid : ids) {
+              auto& fb = snapshot_.fem_blocks[vid];
+              fb.vol_id = vid;
+              fb.block_id = bid;
+              if (!bname.isEmpty()) fb.name = bname.toStdString();
+            }
+            if (props_panel_) props_panel_->set_project_summary(snapshot_);
+            refresh_volume_tree();
+            refresh_viewport_colors();
           });
   connect(fem_explorer_, &FemExplorerPanel::sideset_from_surfaces_requested, this,
           [this](const QString& name, const QString& bc_type) {
@@ -145,6 +179,12 @@ void MainWindow::setup_fem_docks(QScrollArea* dagmc_pipe_scroll) {
             std::vector<std::uint32_t> ids(surfs.begin(), surfs.end());
             project_.create_nodeset_by_surfaces(ids, 0, name.toStdString());
             mark_dirty(); refresh_snapshot(); refresh_volume_tree();
+            if (!snapshot_.nodesets.empty()) {
+              const auto& ns = snapshot_.nodesets.back();
+              viewport_->set_highlighted_nodeset(
+                  ns.node_indices,
+                  std::set<std::uint32_t>(ns.surface_ids.begin(), ns.surface_ids.end()));
+            }
           });
   connect(fem_explorer_, &FemExplorerPanel::clear_fem_sets_requested, this, [this] {
     if (worker_) return;
@@ -152,13 +192,21 @@ void MainWindow::setup_fem_docks(QScrollArea* dagmc_pipe_scroll) {
     mark_dirty(); refresh_snapshot(); refresh_volume_tree();
   });
   connect(fem_explorer_, &FemExplorerPanel::sizing_field_requested, this,
-          [this](const QString& kind, std::uint32_t id, double mn, double mx) {
+          [this](const QString& kind, std::uint32_t id, double mn, double mx, std::size_t max_elems) {
             if (worker_) return;
-            if (kind == "Volume") project_.set_volume_mesh_size(id, mn, mx);
-            else if (kind == "Surface") project_.set_surface_mesh_size(id, mn, mx);
-            else project_.set_curve_mesh_size(id, mn, mx);
+            if (kind == "Volume") {
+              project_.set_volume_mesh_size(id, mn, mx);
+              project_.set_volume_max_elements(id, max_elems);
+            } else if (kind == "Surface") {
+              project_.set_surface_mesh_size(id, mn, mx);
+              project_.set_surface_max_elements(id, max_elems);
+            } else {
+              project_.set_curve_mesh_size(id, mn, mx);
+            }
             mark_dirty(); refresh_snapshot(); refresh_volume_tree();
           });
+  connect(fem_explorer_, &FemExplorerPanel::local_refine_requested, this,
+          &MainWindow::on_fem_local_refine);
   connect(fem_explorer_, &FemExplorerPanel::clear_sizing_fields_requested, this, [this] {
     if (worker_) return;
     project_.clear_mesh_size_overrides();
@@ -167,6 +215,8 @@ void MainWindow::setup_fem_docks(QScrollArea* dagmc_pipe_scroll) {
 
   // Wire FEM Pipeline signals
   connect(fem_pipeline_, &FemPipelinePanel::import_requested, this, &MainWindow::on_import);
+  connect(fem_pipeline_, &FemPipelinePanel::source_unit_changed, this,
+          &MainWindow::set_import_source_unit);
   connect(fem_pipeline_, &FemPipelinePanel::heal_requested, this, [this](double tol) {
     settings_.heal_tol = tol;
     on_heal();
@@ -183,7 +233,42 @@ void MainWindow::setup_fem_docks(QScrollArea* dagmc_pipe_scroll) {
     command_dock_->log_info("Synchronized FEM blocks, sidesets, and nodesets.");
   });
   connect(fem_pipeline_, &FemPipelinePanel::mesh_requested, this, &MainWindow::on_fem_mesh);
+  connect(fem_pipeline_, &FemPipelinePanel::gmsh_threads_changed, this, [this](int threads) {
+    settings_.gmsh_threads = threads;
+    sync_widgets_from_settings();
+    mark_dirty();
+  });
+  connect(fem_pipeline_, &FemPipelinePanel::gmsh_algorithm_2d_changed, this, [this](int algorithm) {
+    settings_.gmsh_algo_2d = algorithm;
+    sync_widgets_from_settings();
+    mark_dirty();
+  });
+  connect(fem_pipeline_, &FemPipelinePanel::gmsh_algorithm_3d_changed, this, [this](int algorithm) {
+    settings_.gmsh_algo_3d = algorithm;
+    sync_widgets_from_settings();
+    mark_dirty();
+  });
   connect(fem_pipeline_, &FemPipelinePanel::auto_refine_requested, this, &MainWindow::on_fem_auto_refine);
+  connect(fem_pipeline_, &FemPipelinePanel::local_target_apply_requested, this,
+          [this](const QString& kind, const std::vector<std::uint32_t>& ids,
+                 double mn, double mx, std::size_t max_elems) {
+            if (worker_ || ids.empty()) {
+              if (!worker_) command_dock_->log_error("Enter or select at least one target ID.");
+              return;
+            }
+            for (std::uint32_t id : ids) {
+              if (kind == "Surface") { project_.set_surface_mesh_size(id, mn, mx); project_.set_surface_max_elements(id, max_elems); }
+              else { project_.set_volume_mesh_size(id, mn, mx); project_.set_volume_max_elements(id, max_elems); }
+            }
+            mark_dirty(); refresh_snapshot(); refresh_volume_tree();
+          });
+  connect(fem_pipeline_, &FemPipelinePanel::local_clear_requested, this, [this] {
+    if (worker_) return;
+    project_.clear_mesh_size_overrides();
+    mark_dirty(); refresh_snapshot(); refresh_volume_tree();
+  });
+  connect(fem_pipeline_, &FemPipelinePanel::local_refine_requested, this, &MainWindow::on_fem_local_refine);
+  wire_fem_region_controls();
   connect(fem_pipeline_, &FemPipelinePanel::verify_requested, this, &MainWindow::on_fem_verify);
   connect(fem_pipeline_, &FemPipelinePanel::export_exodus_requested, this, &MainWindow::on_export_exodus);
   connect(fem_pipeline_, &FemPipelinePanel::export_vtu_requested, this, &MainWindow::on_export_vtu);
@@ -214,12 +299,40 @@ void MainWindow::sync_workbench_ui(WorkbenchMode mode) {
   if (act_fem_refine_) act_fem_refine_->setIcon(make_icon(IconId::Heal, col, 22));
   if (act_fem_verify_) act_fem_verify_->setIcon(make_icon(IconId::Verify, col, 22));
   if (act_fem_export_) act_fem_export_->setIcon(make_icon(IconId::Export, col, 22));
+  if (props_panel_) props_panel_->set_workbench(mode);
 
   refresh_fem_views();
 }
 
+void MainWindow::sync_fem_snapshot() {
+  snapshot_.vol_max_elements = project_.volume_max_elements();
+  snapshot_.surf_max_elements = project_.surface_max_elements();
+  snapshot_.vol_tet_counts = snapshot_.has_facets ? project_.volume_tet_counts() : std::map<std::uint32_t, std::size_t>{};
+  snapshot_.surf_tri_counts = snapshot_.has_facets ? project_.surface_tri_counts() : std::map<std::uint32_t, std::size_t>{};
+  const auto pv = project_.pending_local_refine_volumes();
+  snapshot_.pending_local_vols = {pv.begin(), pv.end()};
+  const auto ps = project_.pending_local_refine_surfaces();
+  snapshot_.pending_local_surfs = {ps.begin(), ps.end()};
+  sync_fem_region_snapshot();
+  if (fem_pipeline_) {
+    fem_pipeline_->set_total_elements(
+        snapshot_.tet_count, snapshot_.pending_local_vols.size() +
+                                 snapshot_.pending_local_surfs.size() + snapshot_.pending_local_regions.size());
+    fem_pipeline_->update_local_status(snapshot_);
+  }
+}
+
+void MainWindow::sync_fem_selection() {
+  if (!fem_pipeline_) return;
+  const auto& sel = app_state_.selection();
+  fem_pipeline_->set_local_selection(sel.volumes, sel.surfaces, snapshot_);
+}
+
 void MainWindow::refresh_fem_views() {
-  if (fem_explorer_) fem_explorer_->refresh(snapshot_, app_state_.selection().hidden);
+  if (!fem_explorer_) return;
+  fem_explorer_->refresh(snapshot_, app_state_.selection().hidden);
+  const auto& sel = app_state_.selection();
+  fem_explorer_->sync_selection(sel.volumes, sel.surfaces.empty() ? 0 : *sel.surfaces.begin());
 }
 
 void MainWindow::on_fem_mesh() {
@@ -250,7 +363,57 @@ void MainWindow::on_fem_auto_refine() {
     refresh_snapshot();
     refresh_volume_tree();
     refresh_viewport(true);
-    command_dock_->log_info(QString("FEM auto-refine completed (%1 tets).").arg(snapshot_.tet_count));
+    command_dock_->log_info(QString("FEM global auto-refine completed (%1 tets).").arg(snapshot_.tet_count));
+    on_fem_verify();
+  }, true, true);
+}
+
+void MainWindow::on_fem_local_refine() {
+  if (!project_.has_geometry()) { command_dock_->log_error("Import CAD geometry first."); return; }
+  if (fem_pipeline_ && fem_pipeline_->local_target_mode_combo()->currentIndex() == 1) { run_fem_local_refine_regions(); return; }
+  std::vector<std::uint32_t> target_vols, target_surfs;
+  if (fem_pipeline_) {
+    const auto in = fem_pipeline_->local_target_input();
+    const bool is_surf = (in.kind == "Surface");
+    const auto& sz = is_surf ? snapshot_.surf_mesh_sizes : snapshot_.vol_mesh_sizes;
+    const auto& caps = is_surf ? snapshot_.surf_max_elements : snapshot_.vol_max_elements;
+    bool applied = false;
+    for (std::uint32_t id : in.ids) {
+      auto sit = sz.find(id);
+      auto cit = caps.find(id);
+      const bool diff_sz = sit == sz.end()
+          ? (in.min_size > 0.0 || in.max_size > 0.0 || in.max_elements > 0)
+          : (sit->second.min_size != in.min_size || sit->second.max_size != in.max_size);
+      const bool diff_cap = (cit != caps.end() ? cit->second : 0) != in.max_elements;
+      if (diff_sz || diff_cap) {
+        if (is_surf) { project_.set_surface_mesh_size(id, in.min_size, in.max_size); project_.set_surface_max_elements(id, in.max_elements); }
+        else { project_.set_volume_mesh_size(id, in.min_size, in.max_size); project_.set_volume_max_elements(id, in.max_elements); }
+        applied = true;
+      }
+    }
+    if (applied) { mark_dirty(); refresh_snapshot(); refresh_volume_tree(); }
+    if (snapshot_.pending_local_vols.empty() && snapshot_.pending_local_surfs.empty() && !in.ids.empty()) {
+      (is_surf ? target_surfs : target_vols) = in.ids;
+    }
+  }
+  const api::FemAutoRefineSpec spec =
+      fem_pipeline_ ? fem_pipeline_->current_refine_spec() : api::FemAutoRefineSpec{};
+  if (target_vols.empty() && target_surfs.empty() &&
+      snapshot_.pending_local_vols.empty() && snapshot_.pending_local_surfs.empty()) {
+    const auto& sel = app_state_.selection();
+    target_vols.assign(sel.volumes.begin(), sel.volumes.end());
+    target_surfs.assign(sel.surfaces.begin(), sel.surfaces.end());
+  }
+  run_async_task("Local auto-refining FEM targets...", [this, spec, target_vols, target_surfs](
+                                                           ProgressSink p, CancelToken c) {
+    return project_.local_auto_refine_fem(spec, target_vols, target_surfs, std::move(p), std::move(c));
+  }, [this](bool ok, const QString& err) {
+    if (!ok) { command_dock_->log_error("Local auto-refine failed: " + err); return; }
+    mark_dirty();
+    refresh_snapshot();
+    refresh_volume_tree();
+    refresh_viewport(true);
+    command_dock_->log_info(QString("FEM local auto-refine completed (%1 tets).").arg(snapshot_.tet_count));
     on_fem_verify();
   }, true, true);
 }

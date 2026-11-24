@@ -66,6 +66,16 @@ int meshx_facet_mesh_algo(meshx_project* p,
                         int volume_tets,
                         int gmsh_algorithm_2d,
                         int gmsh_algorithm_3d);
+int meshx_facet_mesh_algo_threads(meshx_project* p,
+                        double deflection,
+                        double angular_deg,
+                        double min_size,
+                        double max_size,
+                        const char* mesher,
+                        int volume_tets,
+                        int gmsh_algorithm_2d,
+                        int gmsh_algorithm_3d,
+                        int gmsh_threads);
 int meshx_is_gmsh_available(void);
 size_t meshx_tet_count(const meshx_project* p);
 
@@ -154,6 +164,14 @@ int meshx_generate_fem_mesh(meshx_project* p,
                             const char* mesher,
                             int curvature_sizing,
                             double size_gradation);
+int meshx_generate_fem_mesh_threads(meshx_project* p,
+                            double max_size,
+                            double min_size,
+                            int element_order,
+                            const char* mesher,
+                            int curvature_sizing,
+                            double size_gradation,
+                            int gmsh_threads);
 int meshx_auto_refine_fem(meshx_project* p,
                           int max_iters,
                           double min_jacobian,
