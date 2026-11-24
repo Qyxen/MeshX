@@ -309,6 +309,24 @@ void test_workbench_switching_and_fem_slice() {
     QApplication::sendEvent(win.viewport(), &mm);
     QApplication::sendEvent(win.viewport(), &mr);
     QApplication::processEvents();
+    const std::size_t painted_n = win.viewport()->painted_triangle_count();
+    FEM_GUI_REQUIRE(painted_n > 0);
+    // Saving a painted region must preserve exact painted triangle count without expanding
+    api::RefinementRegionInfo pr = rw->current_region();
+    pr.id = 0;
+    pr.shape = 3;
+    pr.points = {{2.0, 2.0, 2.0}};
+    emit rw->region_upsert_requested(pr);
+    QApplication::processEvents();
+    const std::uint32_t saved_pid = win.snapshot().refinement_regions.back().id;
+    FEM_GUI_REQUIRE(win.viewport()->saved_region_triangle_count(saved_pid) == painted_n);
+    emit rw->region_delete_requested(saved_pid);
+    QApplication::processEvents();
+    // Repaint then test dedicated Eraser tool removes painted selection cleanly
+    QApplication::sendEvent(win.viewport(), &mp);
+    QApplication::sendEvent(win.viewport(), &mm);
+    QApplication::sendEvent(win.viewport(), &mr);
+    QApplication::processEvents();
     FEM_GUI_REQUIRE(win.viewport()->painted_triangle_count() > 0);
     // Dedicated Eraser tool removes painted selection without exiting/broken state
     rw->erase_button()->click();

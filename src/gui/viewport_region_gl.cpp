@@ -124,6 +124,24 @@ void ViewportWidget::clear_live_brush_cache() {
   update();
 }
 
+std::size_t ViewportWidget::saved_region_triangle_count(std::uint32_t region_id) const {
+  auto it = saved_region_tris_.find(region_id);
+  return (it != saved_region_tris_.end()) ? it->second.size() : 0;
+}
+
+void ViewportWidget::commit_painted_tris_for_region(std::uint32_t region_id) {
+  if (region_id != 0 && !painted_tri_indices_.empty()) {
+    auto& dst = saved_region_tris_[region_id];
+    dst.insert(painted_tri_indices_.begin(), painted_tri_indices_.end());
+  }
+  clear_live_brush_cache();
+}
+
+void ViewportWidget::forget_saved_region_tris(std::uint32_t region_id) {
+  if (region_id == 0) saved_region_tris_.clear();
+  else saved_region_tris_.erase(region_id);
+}
+
 void ViewportWidget::clear_painted_selection() {
   painted_tri_indices_.clear();
   dirty_paint_tris_.clear();

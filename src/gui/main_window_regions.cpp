@@ -88,10 +88,13 @@ void MainWindow::wire_fem_region_controls() {
               command_dock_->log_error("Paint or lasso a surface patch in the 3D view first.");
               return;
             }
-            if (r.id == 0 || !project_.update_refinement_region(r.id, r)) project_.add_refinement_region(r);
+            const std::uint32_t saved_id =
+                (r.id != 0 && project_.update_refinement_region(r.id, r))
+                    ? r.id
+                    : project_.add_refinement_region(r);
             if (viewport_) {
               viewport_->set_preview_region(r, false);
-              if (r.shape == 3) viewport_->clear_live_brush_cache();
+              if (r.shape == 3) viewport_->commit_painted_tris_for_region(saved_id);
             }
             mark_dirty(); refresh_snapshot(); refresh_volume_tree();
             if (viewport_) viewport_->set_refinement_regions(snapshot_.refinement_regions, rw->selected_region_id());
@@ -99,13 +102,17 @@ void MainWindow::wire_fem_region_controls() {
   connect(rw, &FemLocalRegionWidget::region_delete_requested, this, [this](std::uint32_t rid) {
     if (worker_) return;
     if (project_.remove_refinement_region(rid)) {
+      if (viewport_) viewport_->forget_saved_region_tris(rid);
       mark_dirty(); refresh_snapshot(); refresh_volume_tree();
     }
   });
   connect(rw, &FemLocalRegionWidget::regions_clear_requested, this, [this] {
     if (worker_) return;
     project_.clear_refinement_regions();
-    if (viewport_) viewport_->clear_painted_selection();
+    if (viewport_) {
+      viewport_->forget_saved_region_tris(0);
+      viewport_->clear_painted_selection();
+    }
     mark_dirty(); refresh_snapshot(); refresh_volume_tree();
   });
   connect(rw, &FemLocalRegionWidget::active_region_changed, this, [this](std::uint32_t aid) {
@@ -229,7 +236,7 @@ void MainWindow::run_fem_local_refine_regions() {
                  },
                  [this](bool ok, const QString& err) {
                    if (!ok) { command_dock_->log_error("Local region refine failed: " + err); return; }
-                   mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport(true);
+                   mark_dirty(); refresh_snapshot(); refresh_volume_tree(); refresh_viewport(false);
                    command_dock_->log_info(
                        QString("FEM partial region refine completed (%1 tets).").arg(snapshot_.tet_count));
                    on_fem_verify();

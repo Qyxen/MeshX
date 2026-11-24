@@ -119,8 +119,11 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void set_brush_radius(double radius);
   double brush_radius() const { return brush_radius_; }
   std::size_t painted_triangle_count() const { return painted_tri_indices_.size(); }
+  std::size_t saved_region_triangle_count(std::uint32_t region_id) const;
   void clear_painted_selection();
   void clear_live_brush_cache();
+  void commit_painted_tris_for_region(std::uint32_t region_id);
+  void forget_saved_region_tris(std::uint32_t region_id);
 
  signals:
   void selection_changed(const std::set<std::uint32_t>& selected_volumes);
@@ -300,6 +303,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   bool lasso_dragging_ = false;
   std::vector<QPointF> lasso_points_;
   std::set<std::size_t> painted_tri_indices_;
+  std::map<std::uint32_t, std::set<std::size_t>> saved_region_tris_;
   std::vector<std::size_t> dirty_paint_tris_;
   std::vector<std::uint32_t> bvh_scratch_;
   std::vector<Vec3> erase_stroke_pts_;

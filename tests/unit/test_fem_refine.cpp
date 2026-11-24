@@ -4,6 +4,7 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <TopoDS_Compound.hxx>
 #include <gp_Ax2.hxx>
@@ -387,6 +388,38 @@ MESHX_TEST("Global Auto-Refine respects max_total_elements and Local Auto-Refine
     MESHX_REQUIRE(q_dj.is_ok());
     MESHX_CHECK(q_dj.value().conformal_boundary);
     MESHX_CHECK(q_dj.value().inverted_tets == 0);
+  }
+
+  // Regression: Millimeter STEP/CAD import (source_unit != working_unit) must NOT double-scale
+  // sub-components during local_auto_refine_fem; refining Vol 2 Painted patch must increase Vol 2 tets.
+  {
+    const fs::path mm_p = tmp / "disjoint_mm.brep";
+    BRep_Builder b3;
+    TopoDS_Compound c3;
+    b3.MakeCompound(c3);
+    b3.Add(c3, BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 80.0, 80.0, 80.0).Shape());
+    b3.Add(c3, BRepPrimAPI_MakeBox(gp_Pnt(200, 0, 0), 80.0, 80.0, 80.0).Shape());
+    MESHX_REQUIRE(BRepTools::Write(c3, mm_p.string().c_str()));
+
+    api::Project p_mm;
+    MESHX_REQUIRE(p_mm.import_cad(mm_p.string(), "mm").is_ok());
+    api::FemAutoRefineSpec mm_spec;
+    mm_spec.mesh.mesher = "gmsh";
+    mm_spec.mesh.max_mesh_size = 4.0;
+    mm_spec.max_iters = 2;
+    MESHX_REQUIRE(p_mm.auto_refine_fem(mm_spec).is_ok());
+    const std::size_t v1_before = p_mm.volume_tet_counts().at(1);
+    const std::size_t v2_before = p_mm.volume_tet_counts().at(2);
+
+    api::RefinementRegionInfo rp2;
+    rp2.shape = 3;
+    rp2.points = {{24.0, 4.0, 0.0}};
+    rp2.radius = 2.0;
+    rp2.max_mesh_size = 0.8;
+    p_mm.add_refinement_region(rp2);
+    MESHX_REQUIRE(p_mm.local_auto_refine_fem(mm_spec).is_ok());
+    MESHX_CHECK(p_mm.volume_tet_counts().at(1) == v1_before);
+    MESHX_CHECK(p_mm.volume_tet_counts().at(2) > v2_before * 2);
   }
 
   fs::remove_all(tmp);

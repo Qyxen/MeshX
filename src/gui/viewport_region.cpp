@@ -27,7 +27,7 @@ BBox region_bbox(const api::RefinementRegionInfo& r) {
     const Vec3 h{0.5 * std::max(1e-6, r.size.x), 0.5 * std::max(1e-6, r.size.y), 0.5 * std::max(1e-6, r.size.z)};
     b.lo = r.center - h; b.hi = r.center + h;
   } else if (r.shape == 2) {
-    const double ex = std::max(r.radius, 0.5 * std::max(r.radius * 2.0, r.size.y));
+    const double ex = 0.5 * std::max(r.radius * 2.0, r.size.y) + r.radius;
     b.lo = r.center - Vec3{ex, ex, ex}; b.hi = r.center + Vec3{ex, ex, ex};
   }
   return b;
@@ -150,6 +150,10 @@ void ViewportWidget::apply_region_paint_highlight() {
         const Vec3 c = (cached_mesh_.nodes[t[0]] + cached_mesh_.nodes[t[1]] + cached_mesh_.nodes[t[2]]) / 3.0;
         if (point_in_region_shape(z, c)) tint_tri(i, col);
       }
+    } else if (auto sit = saved_region_tris_.find(z.id); sit != saved_region_tris_.end()) {
+      for (std::size_t ti : sit->second) {
+        if (ti < cached_mesh_.triangles.size() && in_scope(static_cast<std::uint32_t>(ti))) tint_tri(ti, col);
+      }
     } else if (!z.points.empty()) {
       const double rad = std::max(1e-4, z.radius), r2 = rad * rad;
       BBox b;
@@ -160,8 +164,8 @@ void ViewportWidget::apply_region_paint_highlight() {
       for (std::uint32_t i : cand) {
         if (!in_scope(i)) continue;
         const auto& t = cached_mesh_.triangles[i];
-        const Vec3 &va = cached_mesh_.nodes[t[0]], &vb = cached_mesh_.nodes[t[1]], &vc = cached_mesh_.nodes[t[2]];
-        for (const Vec3& sp : z.points) { if (point_triangle_dist_sq(sp, va, vb, vc) <= r2) { tint_tri(i, col); break; } }
+        const Vec3 c = (cached_mesh_.nodes[t[0]] + cached_mesh_.nodes[t[1]] + cached_mesh_.nodes[t[2]]) / 3.0;
+        for (const Vec3& sp : z.points) { if (length_sq(c - sp) <= r2) { tint_tri(i, col); break; } }
       }
     }
   };
@@ -251,39 +255,34 @@ void ViewportWidget::paint_brush_stroke(const QPoint& from_pos, const QPoint& to
     const Vec3 c = (va + vb + vc) / 3.0;
     if (clip_on && (cp[0] * c.x + cp[1] * c.y + cp[2] * c.z + cp[3] < 0.0)) continue;
     bool near = hit_fn(i);
-    if (!near) {
-      if (pts.size() == 1) {
-        near = (point_triangle_dist_sq(pts[0], va, vb, vc) <= r2);
-      } else {
-        for (std::size_t k = 1; k < pts.size() && !near; ++k) {
-          near = (point_triangle_dist_sq(closest_pt_segment(c, pts[k - 1], pts[k]), va, vb, vc) <= r2);
-        }
-      }
+    if (!near && pts.size() == 1) near = (point_triangle_dist_sq(pts[0], va, vb, vc) <= r2);
+    for (std::size_t k = 1; k < pts.size() && !near; ++k) {
+      near = (point_triangle_dist_sq(closest_pt_segment(c, pts[k - 1], pts[k]), va, vb, vc) <= r2);
     }
     if (!near) continue;
     if (erase) {
+      if (pick_mode_ == PickMode::EraseRegion) {
+        for (auto& [_, tris] : saved_region_tris_) if (tris.erase(i) > 0) need_recolor = true;
+      }
       if (painted_tri_indices_.erase(i) > 0 && i < max_t) {
-        if (auto it = saved_unpainted_rgb_.find(i); it != saved_unpainted_rgb_.end() && refinement_regions_.empty()) {
+        auto it = saved_unpainted_rgb_.find(i);
+        if (it != saved_unpainted_rgb_.end() && refinement_regions_.empty()) {
           for (int k = 0; k < 3; ++k) {
             const std::size_t off = (static_cast<std::size_t>(i) * 3 + static_cast<std::size_t>(k)) * 9;
-            tri_vertex_data_[off + 6] = it->second[static_cast<std::size_t>(k) * 3 + 0];
-            tri_vertex_data_[off + 7] = it->second[static_cast<std::size_t>(k) * 3 + 1];
-            tri_vertex_data_[off + 8] = it->second[static_cast<std::size_t>(k) * 3 + 2];
+            tri_vertex_data_[off + 6] = it->second[k * 3];
+            tri_vertex_data_[off + 7] = it->second[k * 3 + 1];
+            tri_vertex_data_[off + 8] = it->second[k * 3 + 2];
           }
           saved_unpainted_rgb_.erase(it);
           dirty_paint_tris_.push_back(i);
-        } else {
-          need_recolor = true;
-        }
+        } else need_recolor = true;
       }
     } else if (painted_tri_indices_.insert(i).second && i < max_t) {
       std::array<float, 9> orig{};
       for (int k = 0; k < 3; ++k) {
         const std::size_t off = (static_cast<std::size_t>(i) * 3 + static_cast<std::size_t>(k)) * 9;
         if (tri_vertex_data_[off + 6] < 0.0f) continue;
-        orig[static_cast<std::size_t>(k) * 3 + 0] = tri_vertex_data_[off + 6];
-        orig[static_cast<std::size_t>(k) * 3 + 1] = tri_vertex_data_[off + 7];
-        orig[static_cast<std::size_t>(k) * 3 + 2] = tri_vertex_data_[off + 8];
+        orig[k * 3] = tri_vertex_data_[off + 6]; orig[k * 3 + 1] = tri_vertex_data_[off + 7]; orig[k * 3 + 2] = tri_vertex_data_[off + 8];
         tri_vertex_data_[off + 6] = tri_vertex_data_[off + 6] * 0.28f + 0.95f * 0.72f;
         tri_vertex_data_[off + 7] = tri_vertex_data_[off + 7] * 0.28f + 0.24f * 0.72f;
         tri_vertex_data_[off + 8] = tri_vertex_data_[off + 8] * 0.28f + 0.78f * 0.72f;

@@ -85,15 +85,18 @@ inline bool try_splice_local_component(const geom::Model& model,
   }
   geom::Model sub_gm(model.working_unit());
   sub_gm.set_tolerances(model.tolerances());
-  if (sub_gm.set_shape(sub_comp, model.source_unit()).is_err() ||
+  // model.solid_shape() is already in working_unit(); passing source_unit() would scale a second time!
+  if (sub_gm.set_shape(sub_comp, model.working_unit()).is_err() ||
       sub_gm.volumes().size() != comp_vols.size()) {
     return false;
   }
+  sub_gm.set_source_unit_info(model.source_unit());
 
   std::vector<std::size_t> sub_to_orig_vol(sub_gm.volumes().size(), 0);
   std::unordered_map<std::uint32_t, std::uint32_t> orig_to_sub_vid, sub_to_orig_vid;
   for (std::size_t svi = 0; svi < sub_gm.volumes().size(); ++svi) {
     const auto& sshape = sub_gm.solid_shape(sub_gm.volumes()[svi].id);
+    bool matched = false;
     for (std::size_t vi : comp_vols) {
       if (sshape.IsSame(model.solid_shape(model.volumes()[vi].id))) {
         sub_to_orig_vol[svi] = vi;
@@ -102,15 +105,18 @@ inline bool try_splice_local_component(const geom::Model& model,
         sub_gm.volumes_mut()[svi].name = model.volumes()[vi].name;
         sub_gm.volumes_mut()[svi].material = model.volumes()[vi].material;
         sub_gm.volumes_mut()[svi].color = model.volumes()[vi].color;
+        matched = true;
         break;
       }
     }
+    if (!matched) return false;
   }
   std::vector<std::size_t> sub_to_orig_surf(sub_gm.surfaces().size(), 0);
   std::set<std::size_t> comp_surf_indices;
   std::unordered_map<std::uint32_t, std::uint32_t> orig_to_sub_sid, sub_to_orig_sid;
   for (std::size_t ssi = 0; ssi < sub_gm.surfaces().size(); ++ssi) {
     const auto& fshape = sub_gm.face_shape(sub_gm.surfaces()[ssi].id);
+    bool matched = false;
     for (std::size_t si = 0; si < model.surfaces().size(); ++si) {
       if (fshape.IsSame(model.face_shape(model.surfaces()[si].id))) {
         sub_to_orig_surf[ssi] = si;
@@ -118,9 +124,11 @@ inline bool try_splice_local_component(const geom::Model& model,
         orig_to_sub_sid[model.surfaces()[si].id.value] = sub_gm.surfaces()[ssi].id.value;
         sub_to_orig_sid[sub_gm.surfaces()[ssi].id.value] = model.surfaces()[si].id.value;
         sub_gm.surfaces_mut()[ssi].bc = model.surfaces()[si].bc;
+        matched = true;
         break;
       }
     }
+    if (!matched) return false;
   }
   FacetingSpec sub_spec = fspec;
   sub_spec.per_volume.clear();

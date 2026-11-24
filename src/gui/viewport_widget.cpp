@@ -142,6 +142,7 @@ void ViewportWidget::rebuild_mesh_vertices() {
                                  hidden_volumes_, hovered_volume_, selected_surface_);
   }
   buffers_dirty_ = true; colors_dirty_ = false; grid_dirty_ = true;
+  saved_region_tris_.clear(); painted_tri_indices_.clear(); saved_unpainted_rgb_.clear();
   graveyard_dirty_ = true; clip_gizmo_dirty_ = true; tet_slice_dirty_ = true;
 }
 
