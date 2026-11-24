@@ -422,5 +422,44 @@ MESHX_TEST("Global Auto-Refine respects max_total_elements and Local Auto-Refine
     MESHX_CHECK(p_mm.volume_tet_counts().at(2) > v2_before * 2);
   }
 
+  // Dense multi-point Painted patch (>24 seeds) must leave NO central coarse hole triangles
+  {
+    const fs::path p_patch = tmp / "patch_box.brep";
+    MESHX_REQUIRE(BRepTools::Write(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 20.0, 20.0, 10.0).Shape(),
+                                   p_patch.string().c_str()));
+    api::Project p_cov;
+    MESHX_REQUIRE(p_cov.import_cad(p_patch.string(), "cm").is_ok());
+    api::FemAutoRefineSpec cspec;
+    cspec.mesh.mesher = "gmsh";
+    cspec.mesh.max_mesh_size = 5.0;
+    cspec.max_iters = 2;
+    api::RefinementRegionInfo pr;
+    pr.shape = 3;
+    pr.radius = 0.8;
+    pr.max_mesh_size = 0.6;
+    for (int ix = 0; ix < 6; ++ix) {
+      for (int iy = 0; iy < 6; ++iy) {
+        pr.points.push_back({7.5 + ix * 1.0, 7.5 + iy * 1.0, 0.0});
+      }
+    }
+    p_cov.add_refinement_region(pr);
+    MESHX_REQUIRE(p_cov.local_auto_refine_fem(cspec).is_ok());
+    const auto mb = p_cov.mesh_buffer();
+    double max_core_edge = 0.0;
+    double min_far_edge = 1e9;
+    for (const auto& t : mb.triangles) {
+      const Vec3 &a = mb.nodes[t[0]], &b = mb.nodes[t[1]], &c = mb.nodes[t[2]];
+      const Vec3 cen = (a + b + c) / 3.0;
+      const double emax = std::max({length(b - a), length(c - b), length(a - c)});
+      if (std::abs(cen.z) < 1e-4 && cen.x >= 8.0 && cen.x <= 12.0 && cen.y >= 8.0 && cen.y <= 12.0) {
+        max_core_edge = std::max(max_core_edge, emax);
+      } else if (std::abs(cen.z) < 1e-4 && (cen.x <= 4.0 || cen.x >= 16.0 || cen.y <= 4.0 || cen.y >= 16.0)) {
+        min_far_edge = std::min(min_far_edge, emax);
+      }
+    }
+    MESHX_CHECK(max_core_edge > 0.0 && max_core_edge <= 1.2);
+    MESHX_CHECK(min_far_edge >= 2.0);
+  }
+
   fs::remove_all(tmp);
 }

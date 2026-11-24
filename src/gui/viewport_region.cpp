@@ -53,25 +53,24 @@ bool point_in_region_shape(const api::RefinementRegionInfo& r, const Vec3& p) {
 }
 
 std::vector<Vec3> cluster_seed_points(const std::vector<Vec3>& pts, double radius) {
-  if (pts.size() <= 48) return pts;
-  const double step = std::max(radius * 0.45, 1e-4);
+  if (pts.size() <= 96) return pts;
+  double step = std::max(radius * 0.45, 1e-4);
   struct Cell { Vec3 sum{}; int n = 0; };
   std::map<std::tuple<long long, long long, long long>, Cell> grid;
-  for (const Vec3& p : pts) {
-    auto key = std::make_tuple(static_cast<long long>(std::llround(p.x / step)),
-                               static_cast<long long>(std::llround(p.y / step)),
-                               static_cast<long long>(std::llround(p.z / step)));
-    auto& c = grid[key];
-    c.sum = c.sum + p;
-    ++c.n;
+  for (int pass = 0; pass < 12; ++pass) {
+    grid.clear();
+    for (const Vec3& p : pts) {
+      auto& c = grid[{static_cast<long long>(std::llround(p.x / step)),
+                      static_cast<long long>(std::llround(p.y / step)),
+                      static_cast<long long>(std::llround(p.z / step))}];
+      c.sum = c.sum + p; ++c.n;
+    }
+    if (grid.size() <= 96) break;
+    step *= 1.35;
   }
   std::vector<Vec3> out;
-  out.reserve(std::min<std::size_t>(96, grid.size()));
-  const std::size_t stride = std::max<std::size_t>(1, grid.size() / 96);
-  std::size_t idx = 0;
-  for (const auto& [_, c] : grid) {
-    if ((idx++ % stride) == 0 && out.size() < 96) out.push_back(c.sum / static_cast<double>(c.n));
-  }
+  out.reserve(grid.size());
+  for (const auto& [_, c] : grid) out.push_back(c.sum / static_cast<double>(c.n));
   return out;
 }
 
@@ -170,25 +169,40 @@ void ViewportWidget::apply_region_paint_highlight() {
     }
   };
   if (active_region_id_ != 0) {
-    for (const auto& r : refinement_regions_) {
-      if (r.id == active_region_id_) tint_zone(r, kActive);
-    }
+    for (const auto& r : refinement_regions_) if (r.id == active_region_id_) tint_zone(r, kActive);
   }
-  for (const auto& r : refinement_regions_) {
-    if (r.id != active_region_id_) tint_zone(r, kPink);
-  }
+  for (const auto& r : refinement_regions_) if (r.id != active_region_id_) tint_zone(r, kPink);
   for (std::size_t ti : painted_tri_indices_) tint_tri(ti, kPink);
   if (has_preview_region_) tint_zone(preview_region_, kPink);
 }
 
 void ViewportWidget::emit_painted_region_summary() {
-  std::set<std::uint32_t> hit_vols, hit_surfs;
+  std::set<std::uint32_t> hit_vols, hit_surfs, bnd_verts, int_verts;
+  std::unordered_map<std::uint64_t, int> ecnt;
+  auto ekey = [](std::uint32_t a, std::uint32_t b) { return (static_cast<std::uint64_t>(std::min(a, b)) << 32) | std::max(a, b); };
+  for (std::size_t ti : painted_tri_indices_) {
+    if (ti < cached_mesh_.triangles.size()) {
+      const auto& t = cached_mesh_.triangles[ti];
+      for (int k = 0; k < 3; ++k) ++ecnt[ekey(t[k], t[(k + 1) % 3])];
+    }
+  }
+  for (const auto& [ek, cnt] : ecnt) {
+    if (cnt == 1) { bnd_verts.insert(static_cast<std::uint32_t>(ek >> 32)); bnd_verts.insert(static_cast<std::uint32_t>(ek)); }
+  }
   std::vector<Vec3> raw_pts;
-  raw_pts.reserve(painted_tri_indices_.size());
+  raw_pts.reserve(painted_tri_indices_.size() * 2 + ecnt.size());
+  for (const auto& [ek, cnt] : ecnt) {
+    const auto a = static_cast<std::uint32_t>(ek >> 32), b = static_cast<std::uint32_t>(ek);
+    if (cnt >= 2) raw_pts.push_back((cached_mesh_.nodes[a] + cached_mesh_.nodes[b]) * 0.5);
+    for (std::uint32_t v : {a, b}) if (!bnd_verts.count(v) && int_verts.insert(v).second) raw_pts.push_back(cached_mesh_.nodes[v]);
+  }
+  const double far2 = 2.56 * brush_radius_ * brush_radius_;
   for (std::size_t ti : painted_tri_indices_) {
     if (ti >= cached_mesh_.triangles.size()) continue;
     const auto& t = cached_mesh_.triangles[ti];
-    raw_pts.push_back((cached_mesh_.nodes[t[0]] + cached_mesh_.nodes[t[1]] + cached_mesh_.nodes[t[2]]) / 3.0);
+    const Vec3 c = (cached_mesh_.nodes[t[0]] + cached_mesh_.nodes[t[1]] + cached_mesh_.nodes[t[2]]) / 3.0;
+    raw_pts.push_back(c);
+    for (int k = 0; k < 3; ++k) if (length_sq(cached_mesh_.nodes[t[k]] - c) > far2) raw_pts.push_back((c * 2.0 + cached_mesh_.nodes[t[k]]) / 3.0);
     if (ti < cached_mesh_.tri_volume_ids.size() && cached_mesh_.tri_volume_ids[ti] != 0) hit_vols.insert(cached_mesh_.tri_volume_ids[ti]);
     if (ti < cached_mesh_.tri_surface_ids.size() && cached_mesh_.tri_surface_ids[ti] != 0) hit_surfs.insert(cached_mesh_.tri_surface_ids[ti]);
   }
@@ -415,29 +429,21 @@ bool ViewportWidget::handle_region_mouse_move(QMouseEvent* event) {
   if (paint_dragging_ && (event->buttons() & Qt::LeftButton)) {
     const QPoint pos = event->pos();
     if (pos != last_paint_pos_) {
-      const bool erase = (pick_mode_ == PickMode::EraseRegion) || ((event->modifiers() & Qt::ControlModifier) != 0);
-      paint_brush_stroke(last_paint_pos_, pos, erase);
+      paint_brush_stroke(last_paint_pos_, pos, (pick_mode_ == PickMode::EraseRegion) || ((event->modifiers() & Qt::ControlModifier) != 0));
       last_paint_pos_ = pos;
     }
     return true;
   }
   if (zone_dragging_ && (event->buttons() & Qt::LeftButton)) {
-    if (hover_timer_.elapsed() >= 16) {
-      hover_timer_.restart();
-      update_zone_drag(event->pos());
-    }
+    if (hover_timer_.elapsed() >= 16) { hover_timer_.restart(); update_zone_drag(event->pos()); }
     return true;
   }
   if (lasso_dragging_ && (event->buttons() & Qt::LeftButton)) {
     const QPointF p(event->pos());
-    if (lasso_points_.empty() || QLineF(lasso_points_.back(), p).length() > 4.0) {
-      lasso_points_.push_back(p);
-      update();
-    }
+    if (lasso_points_.empty() || QLineF(lasso_points_.back(), p).length() > 4.0) { lasso_points_.push_back(p); update(); }
     return true;
   }
-  if (static_cast<int>(pick_mode_) >= 3 &&
-      !(event->buttons() & (Qt::LeftButton | Qt::RightButton | Qt::MiddleButton))) {
+  if (static_cast<int>(pick_mode_) >= 3 && !(event->buttons() & (Qt::LeftButton | Qt::RightButton | Qt::MiddleButton))) {
     setCursor(Qt::CrossCursor);
     if (hover_timer_.elapsed() >= 25) {
       hover_timer_.restart();
@@ -455,16 +461,13 @@ bool ViewportWidget::handle_region_mouse_release(QMouseEvent* event) {
   if (paint_dragging_ && event->button() == Qt::LeftButton) {
     paint_dragging_ = false;
     emit_painted_region_summary();
-    if (pick_mode_ == PickMode::EraseRegion && !erase_stroke_pts_.empty()) {
-      emit erase_stroke_finished(erase_stroke_pts_, brush_radius_);
-    }
+    if (pick_mode_ == PickMode::EraseRegion && !erase_stroke_pts_.empty()) emit erase_stroke_finished(erase_stroke_pts_, brush_radius_);
     erase_stroke_pts_.clear();
     return true;
   }
   if (zone_dragging_ && event->button() == Qt::LeftButton) {
     zone_dragging_ = false;
-    recolor_surface_only();
-    update();
+    recolor_surface_only(); update();
     std::vector<std::uint32_t> cand;
     if (!mesh_bvh_.empty()) mesh_bvh_.query_box(region_bbox(preview_region_), cand);
     std::set<std::uint32_t> hit_vols, hit_surfs;
@@ -475,10 +478,7 @@ bool ViewportWidget::handle_region_mouse_release(QMouseEvent* event) {
       if (hidden_volumes_.count(vid) != 0) continue;
       const auto& t = cached_mesh_.triangles[i];
       const Vec3 c = (cached_mesh_.nodes[t[0]] + cached_mesh_.nodes[t[1]] + cached_mesh_.nodes[t[2]]) / 3.0;
-      if (point_in_region_shape(preview_region_, c)) {
-        if (vid != 0) hit_vols.insert(vid);
-        if (sid != 0) hit_surfs.insert(sid);
-      }
+      if (point_in_region_shape(preview_region_, c)) { if (vid != 0) hit_vols.insert(vid); if (sid != 0) hit_surfs.insert(sid); }
     }
     emit zone_region_updated(preview_region_, hit_vols, hit_surfs);
     return true;
@@ -486,8 +486,7 @@ bool ViewportWidget::handle_region_mouse_release(QMouseEvent* event) {
   if (lasso_dragging_ && event->button() == Qt::LeftButton) {
     lasso_dragging_ = false;
     apply_lasso_polygon((event->modifiers() & Qt::ControlModifier) != 0);
-    lasso_points_.clear();
-    update();
+    lasso_points_.clear(); update();
     return true;
   }
   return false;

@@ -14,26 +14,34 @@
 namespace meshx {
 namespace {
 
-std::vector<Vec3> cluster_painted_points(const std::vector<Vec3>& pts, double radius) {
-  if (pts.size() <= 16) return pts;
-  const double step = std::max(radius * 0.75, 1e-5);
+struct ClusteredSeeds {
+  std::vector<Vec3> pts;
+  double cover_radius = 0.0;
+};
+
+ClusteredSeeds cluster_painted_points(const std::vector<Vec3>& pts, double radius) {
+  constexpr std::size_t kCap = 96;
+  if (pts.size() <= kCap) return {pts, radius};
+  double step = std::max(radius * 0.45, 1e-5);
   struct Cell { Vec3 sum{}; int n = 0; };
   std::map<std::tuple<long long, long long, long long>, Cell> grid;
-  for (const Vec3& p : pts) {
-    auto key = std::make_tuple(static_cast<long long>(std::llround(p.x / step)),
-                               static_cast<long long>(std::llround(p.y / step)),
-                               static_cast<long long>(std::llround(p.z / step)));
-    auto& c = grid[key];
-    c.sum = c.sum + p;
-    ++c.n;
+  for (int pass = 0; pass < 14; ++pass) {
+    grid.clear();
+    for (const Vec3& p : pts) {
+      auto& c = grid[{static_cast<long long>(std::llround(p.x / step)),
+                      static_cast<long long>(std::llround(p.y / step)),
+                      static_cast<long long>(std::llround(p.z / step))}];
+      c.sum = c.sum + p;
+      ++c.n;
+    }
+    if (grid.size() <= kCap) break;
+    step *= 1.35;
   }
-  std::vector<Vec3> out;
-  out.reserve(std::min<std::size_t>(16, grid.size()));
-  const std::size_t stride = std::max<std::size_t>(1, grid.size() / 16);
-  std::size_t idx = 0;
-  for (const auto& [_, c] : grid) {
-    if ((idx++ % stride) == 0 && out.size() < 16) out.push_back(c.sum / static_cast<double>(c.n));
-  }
+  ClusteredSeeds out;
+  out.pts.reserve(grid.size());
+  for (const auto& [_, c] : grid) out.pts.push_back(c.sum / static_cast<double>(c.n));
+  // Only bump cover_radius slightly for huge patches without ballooning past selection
+  out.cover_radius = std::max(radius, std::min(radius * 1.35, step * 0.60));
   return out;
 }
 
@@ -301,15 +309,17 @@ void emit_gmsh_sizing_fields(std::ostringstream& out,
           << "Field[" << shape_fid << "].YAxis = " << a.y << ";\n"
           << "Field[" << shape_fid << "].ZAxis = " << a.z << ";\n";
     } else if (r.shape == RefinementRegionShape::Painted && !r.points.empty()) {
-      const auto seeds = cluster_painted_points(r.points, std::max(vin, r.radius));
+      const auto cl = cluster_painted_points(r.points, std::max(vin, r.radius));
+      const double ball_r = std::max(1e-6, cl.cover_radius);
+      const double ball_t = (r.thickness > 0.0) ? r.thickness : std::max(vin, ball_r * 0.35);
       std::string grp_list;
-      for (const Vec3& q : seeds) {
+      for (const Vec3& q : cl.pts) {
         const int bf = field_id++;
         out << "Field[" << bf << "] = Ball;\n"
             << "Field[" << bf << "].VIn = " << vin << ";\n"
             << "Field[" << bf << "].VOut = " << plan.global_max << ";\n"
-            << "Field[" << bf << "].Radius = " << std::max(1e-6, r.radius) << ";\n"
-            << "Field[" << bf << "].Thickness = " << thick << ";\n"
+            << "Field[" << bf << "].Radius = " << ball_r << ";\n"
+            << "Field[" << bf << "].Thickness = " << ball_t << ";\n"
             << "Field[" << bf << "].XCenter = " << q.x << ";\n"
             << "Field[" << bf << "].YCenter = " << q.y << ";\n"
             << "Field[" << bf << "].ZCenter = " << q.z << ";\n";
