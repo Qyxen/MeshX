@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "meshx/gui/design_tokens.hpp"
 #include "meshx/gui/viewport_scene.hpp"
 #include "meshx/gui/viewport_widget.hpp"
 
@@ -132,6 +133,42 @@ TetSliceBuffers build_tet_slice_buffers(const api::MeshBuffer& mesh,
   return out;
 }
 
+std::vector<float> build_tet_wireframe_edges(const api::MeshBuffer& mesh,
+                                             const std::set<std::uint32_t>& hidden_volumes) {
+  std::vector<float> out;
+  if (mesh.tets.empty() || mesh.nodes.empty()) return out;
+  static constexpr std::array<std::pair<int, int>, 6> kEdges{{
+      {0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3}, {2, 3},
+  }};
+  std::vector<std::uint64_t> keys;
+  keys.reserve(mesh.tets.size() * 6);
+  const std::size_t n_nodes = mesh.nodes.size();
+  for (std::size_t ti = 0; ti < mesh.tets.size(); ++ti) {
+    const std::uint32_t bid = (ti < mesh.tet_block_ids.size()) ? mesh.tet_block_ids[ti] : 1;
+    if (hidden_volumes.count(bid) != 0) continue;
+    const auto& t = mesh.tets[ti];
+    if (t[0] >= n_nodes || t[1] >= n_nodes || t[2] >= n_nodes || t[3] >= n_nodes) continue;
+    for (const auto& [ea, eb] : kEdges) {
+      const std::uint32_t lo = std::min(t[ea], t[eb]);
+      const std::uint32_t hi = std::max(t[ea], t[eb]);
+      keys.push_back((static_cast<std::uint64_t>(lo) << 32) | hi);
+    }
+  }
+  std::sort(keys.begin(), keys.end());
+  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+
+  const Vec3 n{0.0, 0.0, 1.0};
+  const Rgb col{0.18f, 0.22f, 0.28f};
+  out.reserve(keys.size() * 18);
+  for (std::uint64_t ek : keys) {
+    const auto a = static_cast<std::uint32_t>(ek >> 32);
+    const auto b = static_cast<std::uint32_t>(ek);
+    push_vert(out, mesh.nodes[a], n, col);
+    push_vert(out, mesh.nodes[b], n, col);
+  }
+  return out;
+}
+
 void ViewportWidget::setup_tet_slice_gl() {
   auto setup = [&](GLuint& vao, GLuint& vbo) {
     glGenVertexArrays(1, &vao);
@@ -149,18 +186,31 @@ void ViewportWidget::setup_tet_slice_gl() {
   };
   setup(tet_slice_tri_vao_, tet_slice_tri_vbo_);
   setup(tet_slice_edge_vao_, tet_slice_edge_vbo_);
+  setup(tet_wire_vao_, tet_wire_vbo_);
 }
 
 void ViewportWidget::destroy_tet_slice_gl() {
-  for (GLuint* b : {&tet_slice_tri_vbo_, &tet_slice_edge_vbo_}) {
+  for (GLuint* b : {&tet_slice_tri_vbo_, &tet_slice_edge_vbo_, &tet_wire_vbo_}) {
     if (*b) glDeleteBuffers(1, b);
   }
-  for (GLuint* a : {&tet_slice_tri_vao_, &tet_slice_edge_vao_}) {
+  for (GLuint* a : {&tet_slice_tri_vao_, &tet_slice_edge_vao_, &tet_wire_vao_}) {
     if (*a) glDeleteVertexArrays(1, a);
   }
 }
 
+void ViewportWidget::rebuild_tet_wireframe_cpu() {
+  if (!show_volume_edges_ || cached_mesh_.tets.empty()) tet_wire_data_.clear();
+  else tet_wire_data_ = build_tet_wireframe_edges(cached_mesh_, hidden_volumes_);
+  tet_wire_dirty_ = true;
+}
+
 void ViewportWidget::rebuild_and_upload_tet_slice() {
+  if (tet_wire_dirty_) {
+    tet_wire_dirty_ = false;
+    glBindBuffer(GL_ARRAY_BUFFER, tet_wire_vbo_);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(tet_wire_data_.size() * sizeof(float)),
+                 tet_wire_data_.data(), GL_STATIC_DRAW);
+  }
   if (!tet_slice_dirty_) return;
   tet_slice_dirty_ = false;
   if (clip_axis_ == ClipAxis::None || cached_mesh_.tets.empty()) {
@@ -196,6 +246,29 @@ void ViewportWidget::draw_tet_slice() {
     glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(tet_slice_edge_data_.size() / 9));
     glBindVertexArray(0);
   }
+}
+
+void ViewportWidget::draw_tet_wireframe() {
+  if (!show_volume_edges_ || tet_wire_data_.empty()) return;
+  const Tokens& tok = tokens_for(dark_theme_ ? ThemeMode::Dark : ThemeMode::Light);
+  const bool clip_on = (clip_axis_ != ClipAxis::None && !mesh_bbox_.empty());
+  shader_->setUniformValue("u_clip_enabled", clip_on ? 1 : 0);
+  shader_->setUniformValue("u_unlit", 1);
+  shader_->setUniformValue("u_use_override", 1);
+  shader_->setUniformValue("u_override_col",
+                           QVector3D(tok.mesh_edge_overlay.r, tok.mesh_edge_overlay.g, tok.mesh_edge_overlay.b));
+  const bool wire = (render_mode_ == RenderMode::Wireframe);
+  shader_->setUniformValue("u_alpha", wire ? 0.85f : 0.45f);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glDepthMask(GL_FALSE);
+  glLineWidth(1.0f);
+  glBindVertexArray(tet_wire_vao_);
+  glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(tet_wire_data_.size() / 9));
+  glBindVertexArray(0);
+  glDepthMask(GL_TRUE);
+  glDisable(GL_BLEND);
+  shader_->setUniformValue("u_use_override", 0);
 }
 
 void ViewportWidget::set_selected_surfaces(const std::set<std::uint32_t>& surf_ids) {

@@ -364,18 +364,36 @@ void test_workbench_switching_and_fem_slice() {
     win.viewport()->set_clip_plane(ClipAxis::X, 0.5f);
     QApplication::processEvents();
 
+    // Volume mesh edges toolbar toggle + console command + GL build
+    FEM_GUI_REQUIRE(win.act_volume_edges() != nullptr);
+    FEM_GUI_REQUIRE(!win.viewport()->show_volume_edges());
+    win.act_volume_edges()->trigger();
+    (void)win.grab();
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.viewport()->show_volume_edges());
+    FEM_GUI_REQUIRE(win.viewport()->volume_edge_vertex_count() > 0);
+    win.execute_command("voledges off", false);
+    QApplication::processEvents();
+    FEM_GUI_REQUIRE(!win.act_volume_edges()->isChecked());
+    FEM_GUI_REQUIRE(!win.viewport()->show_volume_edges());
+
     win.execute_command("exportmesh " + QString::fromStdString((tmp / "gui_exp.msh").string()), false);
     wait_idle(win);
     FEM_GUI_REQUIRE(fs::exists(tmp / "gui_exp.msh"));
 
     api::MeshBuffer mbuf;
-    mbuf.nodes = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
-    mbuf.tets = {{0, 1, 2, 3}};
-    mbuf.tet_block_ids = {1};
-    mbuf.tet_scaled_jacobians = {1.0};
+    mbuf.nodes = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 1}};
+    mbuf.tets = {{0, 1, 2, 3}, {1, 2, 3, 4}};
+    mbuf.tet_block_ids = {1, 2};
+    mbuf.tet_scaled_jacobians = {1.0, 1.0};
     auto slice = build_tet_slice_buffers(mbuf, {1.0, 0.0, 0.0, -0.25}, true, {});
     FEM_GUI_REQUIRE(!slice.tris.empty());
     FEM_GUI_REQUIRE(!slice.edges.empty());
+    // Two face-sharing tets share 3 edges -> 6 + 6 - 3 = 9 unique edges (18 vertices); hiding block 2 -> 6 edges (12 vertices)
+    const auto vedges_all = build_tet_wireframe_edges(mbuf, {});
+    const auto vedges_vis = build_tet_wireframe_edges(mbuf, {2});
+    FEM_GUI_REQUIRE(vedges_all.size() / 9 == 18);
+    FEM_GUI_REQUIRE(vedges_vis.size() / 9 == 12);
   }
 
   // Verify switching back to DAGMC preserves project

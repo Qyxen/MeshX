@@ -89,6 +89,9 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void set_orthographic(bool ortho);
   void set_wireframe(bool enabled);
   void set_xray(bool enabled);
+  void set_show_volume_edges(bool enabled);
+  bool show_volume_edges() const { return show_volume_edges_; }
+  std::size_t volume_edge_vertex_count() const { return tet_wire_data_.size() / 9; }
   void set_dark_theme(bool dark);
   void set_standard_view(float yaw_deg, float pitch_deg);
   bool save_screenshot(const QString& png_path);
@@ -144,6 +147,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void render_mode_changed(RenderMode mode);
   void color_by_changed(ColorByMode mode);
   void clip_axis_changed(ClipAxis axis);
+  void volume_edges_toggled(bool show);
   void grid_toggled(bool show);
   void ortho_toggled(bool ortho);
   void measure_plane_changed(MeasurePlane plane);
@@ -167,6 +171,8 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void destroy_tet_slice_gl();
   void rebuild_and_upload_tet_slice();
   void draw_tet_slice();
+  void rebuild_tet_wireframe_cpu();
+  void draw_tet_wireframe();
   void setup_region_gl();
   void destroy_region_gl();
   void rebuild_and_upload_regions();
@@ -219,6 +225,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   std::vector<float> clip_gizmo_vertex_data_;
   std::vector<float> tet_slice_tri_data_;
   std::vector<float> tet_slice_edge_data_;
+  std::vector<float> tet_wire_data_;
   std::size_t geometry_rebuild_count_ = 0;
   std::size_t color_update_count_ = 0;
   bool buffers_dirty_ = false;
@@ -227,6 +234,8 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   bool graveyard_dirty_ = false;
   bool clip_gizmo_dirty_ = false;
   bool tet_slice_dirty_ = false;
+  bool tet_wire_dirty_ = false;
+  bool show_volume_edges_ = false;
   bool show_graveyard_ = false;
   double graveyard_margin_ = 0.20;
   double graveyard_thickness_ = 5.0;
@@ -282,6 +291,8 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   GLuint tet_slice_tri_vbo_ = 0;
   GLuint tet_slice_edge_vao_ = 0;
   GLuint tet_slice_edge_vbo_ = 0;
+  GLuint tet_wire_vao_ = 0;
+  GLuint tet_wire_vbo_ = 0;
   std::vector<api::RefinementRegionInfo> refinement_regions_;
   std::uint32_t active_region_id_ = 0;
   api::RefinementRegionInfo preview_region_;

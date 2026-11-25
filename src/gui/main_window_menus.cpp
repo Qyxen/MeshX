@@ -54,35 +54,23 @@ void MainWindow::setup_menus_and_toolbar() {
     command_dock_->echo_command("fit");
   });
   act_edges_ = make_act("Edges", "", "Shaded with feature edges");
-  act_edges_->setCheckable(true);
-  act_edges_->setChecked(true);
-  connect(act_edges_, &QAction::triggered, this, [this] {
-    viewport_->set_render_mode(RenderMode::ShadedEdges);
-  });
+  act_edges_->setCheckable(true); act_edges_->setChecked(true);
+  connect(act_edges_, &QAction::triggered, this, [this] { viewport_->set_render_mode(RenderMode::ShadedEdges); });
   act_shaded_ = make_act("Shaded", "", "Smooth shaded display");
   act_shaded_->setCheckable(true);
-  connect(act_shaded_, &QAction::triggered, this, [this] {
-    viewport_->set_render_mode(RenderMode::Shaded);
-  });
+  connect(act_shaded_, &QAction::triggered, this, [this] { viewport_->set_render_mode(RenderMode::Shaded); });
   act_wire_ = make_act("Wireframe", "W", "Toggle wireframe display mode");
   act_wire_->setCheckable(true);
-  connect(act_wire_, &QAction::toggled, this, [this](bool on) {
-    viewport_->set_wireframe(on);
-    command_dock_->echo_command(on ? "wireframe on" : "wireframe off");
-  });
+  connect(act_wire_, &QAction::toggled, this, [this](bool on) { viewport_->set_wireframe(on); command_dock_->echo_command(on ? "wireframe on" : "wireframe off"); });
   act_xray_ = make_act("X-Ray", "X", "Toggle translucent X-Ray display mode");
   act_xray_->setCheckable(true);
-  connect(act_xray_, &QAction::toggled, this, [this](bool on) {
-    viewport_->set_xray(on);
-    command_dock_->echo_command(on ? "xray on" : "xray off");
-  });
+  connect(act_xray_, &QAction::toggled, this, [this](bool on) { viewport_->set_xray(on); command_dock_->echo_command(on ? "xray on" : "xray off"); });
+  act_vol_edges_ = make_act("Volume Edges", "T", "Toggle 3D tetrahedral volume mesh edges");
+  act_vol_edges_->setCheckable(true);
+  connect(act_vol_edges_, &QAction::toggled, this, [this](bool on) { viewport_->set_show_volume_edges(on); command_dock_->echo_command(on ? "voledges on" : "voledges off"); });
   act_grid_ = make_act("Grid", "", "Toggle ground reference grid (G)");
   act_grid_->setCheckable(true);
-  act_grid_->setChecked(false);
-  connect(act_grid_, &QAction::toggled, this, [this](bool on) {
-    viewport_->set_show_grid(on);
-    command_dock_->echo_command(on ? "grid on" : "grid off");
-  });
+  connect(act_grid_, &QAction::toggled, this, [this](bool on) { viewport_->set_show_grid(on); command_dock_->echo_command(on ? "grid on" : "grid off"); });
   act_ortho_ = make_act("Ortho", "", "Toggle orthographic projection (5)");
   act_ortho_->setCheckable(true);
   connect(act_ortho_, &QAction::toggled, this, [this](bool on) {
@@ -113,6 +101,7 @@ void MainWindow::setup_menus_and_toolbar() {
   tb->addAction(act_shaded_);
   tb->addAction(act_wire_);
   tb->addAction(act_xray_);
+  tb->addAction(act_vol_edges_);
   tb->addSeparator();
 
   auto make_tb_menu_btn = [&](const QString& name, const QString& tip) {
@@ -206,6 +195,9 @@ void MainWindow::setup_menus_and_toolbar() {
       a->blockSignals(true); a->setChecked(match); a->blockSignals(false);
       if (match) btn_clip_->setToolTip(a->text());
     }
+  });
+  connect(viewport_, &ViewportWidget::volume_edges_toggled, this, [this](bool on) {
+    act_vol_edges_->blockSignals(true); act_vol_edges_->setChecked(on); act_vol_edges_->blockSignals(false);
   });
   connect(viewport_, &ViewportWidget::grid_toggled, this, [this](bool on) {
     act_grid_->blockSignals(true); act_grid_->setChecked(on); act_grid_->blockSignals(false);
@@ -324,6 +316,7 @@ void MainWindow::setup_menus_and_toolbar() {
   view_menu->addAction(act_shaded_);
   view_menu->addAction(act_wire_);
   view_menu->addAction(act_xray_);
+  view_menu->addAction(act_vol_edges_);
   view_menu->addSeparator();
   view_menu->addAction(act_grid_);
   view_menu->addAction(act_ortho_);
@@ -388,7 +381,7 @@ void MainWindow::setup_menus_and_toolbar() {
         "Ctrl+E : Export .h5m | Ctrl+Z / Ctrl+Shift+Z : Undo / Redo\n"
         "F5 / F7 / F12 : Run All / Verify / Toggle Console\n"
         "F / 1 / 3 / 7 / 5 : Fit / Front / Right / Top / Ortho\n"
-        "W / X / G : Wireframe / X-Ray / Grid\n"
+        "W / X / T / G : Wireframe / X-Ray / Volume Edges / Grid\n"
         "H / Shift+H / I : Hide / Show All / Isolate");
   });
   help_menu->addAction("About MeshX", this, [this] {
@@ -405,6 +398,7 @@ void MainWindow::refresh_icons() {
       {act_save_proj_as_, IconId::Save}, {act_run_, IconId::RunAll}, {act_verify_, IconId::Verify},
       {act_export_, IconId::Export}, {act_fit_, IconId::FitView}, {act_edges_, IconId::ShadedEdges},
       {act_shaded_, IconId::Shaded}, {act_wire_, IconId::Wireframe}, {act_xray_, IconId::XRay},
+      {act_vol_edges_, IconId::VolumeEdges},
       {act_grid_, IconId::Grid}, {act_ortho_, IconId::Ortho}, {act_theme_, IconId::ThemeToggle},
       {act_cancel_, IconId::Cancel}, {act_fem_mesh_, IconId::RunAll}, {act_fem_refine_, IconId::Heal},
       {act_fem_verify_, IconId::Verify}, {act_fem_export_, IconId::Export},

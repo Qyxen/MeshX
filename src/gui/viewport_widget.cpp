@@ -143,7 +143,7 @@ void ViewportWidget::rebuild_mesh_vertices() {
   }
   buffers_dirty_ = true; colors_dirty_ = false; grid_dirty_ = true;
   saved_region_tris_.clear(); painted_tri_indices_.clear(); saved_unpainted_rgb_.clear();
-  graveyard_dirty_ = true; clip_gizmo_dirty_ = true; tet_slice_dirty_ = true;
+  graveyard_dirty_ = true; clip_gizmo_dirty_ = true; tet_slice_dirty_ = true; rebuild_tet_wireframe_cpu();
 }
 
 void ViewportWidget::recolor_mesh_vertices() {
@@ -154,7 +154,7 @@ void ViewportWidget::recolor_mesh_vertices() {
                                color_by_, vol_materials_, surf_bcs_, selected_volumes_,
                                hidden_volumes_, hovered_volume_, selected_surface_);
   apply_multi_surface_highlight();
-  colors_dirty_ = true; tet_slice_dirty_ = true;
+  colors_dirty_ = true; tet_slice_dirty_ = true; rebuild_tet_wireframe_cpu();
 }
 
 void ViewportWidget::fit_view() { camera_.fit_bbox(mesh_bbox_); update(); }
@@ -199,30 +199,20 @@ void ViewportWidget::set_graveyard_preview(bool enabled, double margin_fraction,
 
 void ViewportWidget::set_orthographic(bool ortho) { camera_.set_orthographic(ortho); update(); emit ortho_toggled(ortho); }
 void ViewportWidget::set_measure_plane(MeasurePlane plane) {
-  measure_plane_ = plane;
-  measure_stage_ = 0;
-  measure_hover_valid_ = false;
-  grid_dirty_ = true;
-  if (plane == MeasurePlane::XY) {
-    camera_.fit_bbox(mesh_bbox_);
-    camera_.set_standard_view(-90.0f, 89.9f);
-    set_orthographic(true);
-  } else if (plane == MeasurePlane::YZ) {
-    camera_.fit_bbox(mesh_bbox_);
-    camera_.set_standard_view(0.0f, 0.0f);
-    set_orthographic(true);
-  } else if (plane == MeasurePlane::XZ) {
-    camera_.fit_bbox(mesh_bbox_);
-    camera_.set_standard_view(-90.0f, 0.0f);
-    set_orthographic(true);
-  } else {
-    set_orthographic(false);
-  }
-  update();
-  emit measure_plane_changed(plane);
+  measure_plane_ = plane; measure_stage_ = 0; measure_hover_valid_ = false; grid_dirty_ = true;
+  if (plane == MeasurePlane::XY) { camera_.fit_bbox(mesh_bbox_); camera_.set_standard_view(-90.0f, 89.9f); set_orthographic(true); }
+  else if (plane == MeasurePlane::YZ) { camera_.fit_bbox(mesh_bbox_); camera_.set_standard_view(0.0f, 0.0f); set_orthographic(true); }
+  else if (plane == MeasurePlane::XZ) { camera_.fit_bbox(mesh_bbox_); camera_.set_standard_view(-90.0f, 0.0f); set_orthographic(true); }
+  else set_orthographic(false);
+  update(); emit measure_plane_changed(plane);
 }
 void ViewportWidget::set_wireframe(bool enabled) { set_render_mode(enabled ? RenderMode::Wireframe : RenderMode::ShadedEdges); }
 void ViewportWidget::set_xray(bool enabled) { set_render_mode(enabled ? RenderMode::XRay : RenderMode::ShadedEdges); }
+void ViewportWidget::set_show_volume_edges(bool enabled) {
+  show_volume_edges_ = enabled;
+  rebuild_tet_wireframe_cpu();
+  update(); emit volume_edges_toggled(enabled);
+}
 
 void ViewportWidget::set_dark_theme(bool dark) {
   dark_theme_ = dark; grid_dirty_ = true;
@@ -386,46 +376,37 @@ void ViewportWidget::paintGL() {
       shader_->setUniformValue("u_clip_enabled", 0);
     }
 
+    const bool vol_wire = show_volume_edges_ && !cached_mesh_.tets.empty();
     if (!tri_vertex_data_.empty()) {
       const GLsizei tri_verts = static_cast<GLsizei>(tri_vertex_data_.size() / 9);
       glBindVertexArray(tri_vao_);
-      const bool xray = (render_mode_ == RenderMode::XRay);
       const bool wire = (render_mode_ == RenderMode::Wireframe);
-      if (xray) {
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glDepthMask(GL_FALSE);
+      const bool xray = (render_mode_ == RenderMode::XRay) || (vol_wire && !wire);
+      if (xray) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE); }
+      if (!(wire && vol_wire)) {
+        if (render_mode_ == RenderMode::ShadedEdges && !vol_wire) { glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.5f, 1.5f); }
+        glPolygonMode(GL_FRONT_AND_BACK, wire ? GL_LINE : GL_FILL);
+        shader_->setUniformValue("u_alpha", render_mode_ == RenderMode::XRay ? 0.32f : (vol_wire ? 0.24f : 1.0f));
+        shader_->setUniformValue("u_unlit", 0);
+        glDrawArrays(GL_TRIANGLES, 0, tri_verts);
+        glDisable(GL_POLYGON_OFFSET_FILL);
       }
-      if (render_mode_ == RenderMode::ShadedEdges) {
-        glEnable(GL_POLYGON_OFFSET_FILL);
-        glPolygonOffset(1.5f, 1.5f);
-      }
-      glPolygonMode(GL_FRONT_AND_BACK, wire ? GL_LINE : GL_FILL);
-      shader_->setUniformValue("u_alpha", xray ? 0.32f : 1.0f);
-      shader_->setUniformValue("u_unlit", 0);
-      glDrawArrays(GL_TRIANGLES, 0, tri_verts);
-      glDisable(GL_POLYGON_OFFSET_FILL);
-      if (render_mode_ == RenderMode::ShadedEdges) {
-        // Draw triangle facet mesh edges cleanly on top of shaded geometry (Shaded+Edges)
+      if (render_mode_ == RenderMode::ShadedEdges && !vol_wire) {
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glDepthMask(GL_FALSE);
+        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
         glLineWidth(1.0f);
         shader_->setUniformValue("u_use_override", 1);
         shader_->setUniformValue("u_override_col", QVector3D(tok.mesh_edge_overlay.r, tok.mesh_edge_overlay.g, tok.mesh_edge_overlay.b));
         shader_->setUniformValue("u_alpha", 0.35f);
         glDrawArrays(GL_TRIANGLES, 0, tri_verts);
         shader_->setUniformValue("u_use_override", 0);
-        glDepthMask(GL_TRUE);
-        glDisable(GL_BLEND);
+        glDepthMask(GL_TRUE); glDisable(GL_BLEND);
       }
       glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
       if (xray) { glDepthMask(GL_TRUE); glDisable(GL_BLEND); }
       glBindVertexArray(0);
 
-      // Draw crisp CAD feature edges (surface boundaries + >=30 deg dihedral) in Shaded+Edges mode (GUI-4.3)
-      if (render_mode_ == RenderMode::ShadedEdges && !feat_edge_vertex_data_.empty()) {
+      if ((render_mode_ == RenderMode::ShadedEdges || vol_wire) && !feat_edge_vertex_data_.empty()) {
         glBindVertexArray(feat_edge_vao_);
         glLineWidth(1.4f);
         shader_->setUniformValue("u_use_override", 1);
@@ -468,6 +449,7 @@ void ViewportWidget::paintGL() {
       glBindVertexArray(0);
     }
 
+    if (vol_wire) draw_tet_wireframe();
     if (clip_on) {
       draw_tet_slice();
       glDisable(GL_CLIP_DISTANCE0);

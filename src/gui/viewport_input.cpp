@@ -482,6 +482,7 @@ void ViewportWidget::keyPressEvent(QKeyEvent* event) {
     case Qt::Key_5: set_orthographic(!camera_.is_orthographic()); return;
     case Qt::Key_W: set_wireframe(render_mode_ != RenderMode::Wireframe); return;
     case Qt::Key_X: set_xray(render_mode_ != RenderMode::XRay); return;
+    case Qt::Key_T: set_show_volume_edges(!show_volume_edges_); return;
     case Qt::Key_G: set_show_grid(!show_grid_); return;
     case Qt::Key_H: if (event->modifiers() & Qt::ShiftModifier) show_all_volumes(); else hide_selected(); return;
     case Qt::Key_I: isolate_selected(); return;

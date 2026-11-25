@@ -91,6 +91,10 @@ TetSliceBuffers build_tet_slice_buffers(const api::MeshBuffer& mesh,
                                           bool color_by_quality,
                                           const std::set<std::uint32_t>& hidden_volumes);
 
+// Builds deduplicated 3D tetrahedral mesh edges (9 floats/vert: pos+normal+rgb) for visible volumes.
+std::vector<float> build_tet_wireframe_edges(const api::MeshBuffer& mesh,
+                                             const std::set<std::uint32_t>& hidden_volumes);
+
 // Builds a subtle reference grid centered on the model (plane_mode: 0=bottom XY, 1=XY, 2=YZ, 3=XZ).
 std::vector<float> build_ground_grid(const BBox& bbox, bool dark_theme, int plane_mode = 0);
 

@@ -35,6 +35,7 @@ enum class IconId {
   Shaded,
   Wireframe,
   XRay,
+  VolumeEdges,
   ColorBy,
   FitView,
   ViewIso,

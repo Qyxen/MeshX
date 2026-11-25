@@ -257,6 +257,18 @@ QIcon make_icon(IconId id, const QColor& color, int size) {
       p.setPen(QPen(blue, 1.4));
       p.drawEllipse(QPointF(12, 12), 2.8, 2.8);
       break;
+    case IconId::VolumeEdges:
+      // 3D cube outline with internal tetrahedral edges highlighted in teal
+      p.setPen(QPen(teal, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.drawPolygon(QPolygonF({{12, 3.5}, {20, 8}, {12, 20.5}, {4, 8}}));
+      p.drawLine(QPointF(4, 8), QPointF(20, 8));
+      p.drawLine(QPointF(12, 3.5), QPointF(12, 20.5));
+      p.setPen(QPen(sky, 1.2, Qt::DashLine, Qt::RoundCap));
+      p.drawLine(QPointF(4, 16), QPointF(20, 8));
+      p.drawLine(QPointF(4, 16), QPointF(12, 20.5));
+      p.setPen(QPen(color, 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      draw_cube_outline(p);
+      break;
     case IconId::FitView:
       p.setPen(QPen(blue, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
       p.drawPolyline(QPolygonF({{4, 9}, {4, 4}, {9, 4}}));

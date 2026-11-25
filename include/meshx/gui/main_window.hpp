@@ -82,6 +82,7 @@ class MainWindow : public QMainWindow {
   QAction* act_fem_refine() const { return act_fem_refine_; }
   QAction* act_fem_verify() const { return act_fem_verify_; }
   QAction* act_fem_export() const { return act_fem_export_; }
+  QAction* act_volume_edges() const { return act_vol_edges_; }
   bool is_busy() const { return worker_ != nullptr; }
   ViewportWidget* viewport() const { return viewport_; }
   const ProjectSnapshot& snapshot() const { return snapshot_; }
@@ -260,6 +261,7 @@ class MainWindow : public QMainWindow {
   QAction* act_shaded_ = nullptr;
   QAction* act_wire_ = nullptr;
   QAction* act_xray_ = nullptr;
+  QAction* act_vol_edges_ = nullptr;
   QAction* act_grid_ = nullptr;
   QAction* act_ortho_ = nullptr;
   QAction* act_theme_ = nullptr;

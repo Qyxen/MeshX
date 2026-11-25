@@ -39,6 +39,7 @@ constexpr CommandEntry kCommands[] = {
     {"fit", "fit", "Fit 3D camera to model", false},
     {"wireframe", "wireframe [on|off]", "Toggle wireframe rendering", false},
     {"xray", "xray [on|off]", "Toggle X-ray transparency", false},
+    {"voledges", "voledges [on|off]", "Toggle 3D volume tet mesh edges", false},
     {"view", "view <iso|front|back|left|right|top|bottom>", "Set standard camera view", false},
     {"colorby", "colorby <volume|material|status|bc>", "Color mesh by volume, material, status, or BC", false},
     {"clip", "clip <off|x|y|z|view> [0..1]", "Toggle dynamic section/clipping plane", false},
@@ -120,11 +121,13 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   if (cmd == "help") { finish_sync(true, command_help_text()); return; }
   if (cmd == "clear") { command_dock_->clear_console(); return; }
   if (cmd == "fit") { viewport_->fit_view(); finish_sync(true); return; }
-  if (cmd == "wireframe" || cmd == "xray") {
-    QAction* act = (cmd == "wireframe") ? act_wire_ : act_xray_;
+  if (cmd == "wireframe" || cmd == "xray" || cmd == "voledges") {
+    QAction* act = (cmd == "wireframe") ? act_wire_ : ((cmd == "xray") ? act_xray_ : act_vol_edges_);
     const bool on = (toks.size() >= 2) ? (toks[1].toLower() == "on" || toks[1] == "1") : !act->isChecked();
     act->blockSignals(true); act->setChecked(on); act->blockSignals(false);
-    if (cmd == "wireframe") viewport_->set_wireframe(on); else viewport_->set_xray(on);
+    if (cmd == "wireframe") viewport_->set_wireframe(on);
+    else if (cmd == "xray") viewport_->set_xray(on);
+    else viewport_->set_show_volume_edges(on);
     finish_sync(true); return;
   }
   if (cmd == "view") {
