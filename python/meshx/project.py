@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatch
 import os
 from pathlib import Path
+import sys
 from typing import Any, Mapping, Sequence
 
 
@@ -151,6 +152,9 @@ def _lib() -> ctypes.CDLL:
     global _LIB
     if _LIB is not None:
         return _LIB
+    venv_gmsh = Path(sys.executable).resolve().parent / "gmsh"
+    if venv_gmsh.is_file():
+        os.environ.setdefault("MESHX_GMSH_BIN", str(venv_gmsh))
     lib = ctypes.CDLL(str(_find_library()))
     c_vp = ctypes.c_void_p
     c_char_p = ctypes.c_char_p

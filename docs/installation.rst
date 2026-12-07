@@ -101,22 +101,30 @@ Available CMake options:
      - ``ON``
      - Build C++, Python API, and GUI test suites
 
-3. Python Package & Optional CAD/Physics Integrations
------------------------------------------------------
+3. Python Package (``pip install``) & Optional Integrations
+------------------------------------------------------------
 
-Install the Python facade in editable mode and point ``MESHX_LIB`` (if not installed system-wide):
+Install ``meshx`` (compiles and bundles ``libmeshx_c.so`` and the ``meshx`` CLI
+via ``scikit-build-core`` against your system or Conda OpenCASCADE and HDF5
+development libraries):
 
 .. code-block:: bash
 
+   # Install from a local checkout
+   pip install .
+
+   # Or directly from GitHub
+   pip install "git+https://github.com/approx-infinity/MeshX.git"
+
+   # Editable developer install with optional CAD/NumPy extras
    pip install -e ".[all]"
-   export MESHX_LIB=/path/to/build/release/libmeshx_c.so
 
 Optional extras in ``pyproject.toml``:
 
-- ``pip install -e ".[cadquery]"`` — CadQuery ``Workplane``, ``Shape``, and ``Assembly`` import
-- ``pip install -e ".[paramak]"`` — Paramak ``Reactor``, ``tokamak_from_plasma``, and radial-build components
-- ``pip install -e ".[build123d]"`` — build123d ``Shape``, ``Part``, and ``Compound`` import
-- ``pip install -e ".[numpy]"`` — zero-copy ``Project.triangles()`` NumPy arrays
+- ``pip install ".[cadquery]"`` — CadQuery ``Workplane``, ``Shape``, and ``Assembly`` import
+- ``pip install ".[paramak]"`` — Paramak ``Reactor``, ``tokamak_from_plasma``, and radial-build components
+- ``pip install ".[build123d]"`` — build123d ``Shape``, ``Part``, and ``Compound`` import
+- ``pip install ".[numpy]"`` — zero-copy ``Project.triangles()`` NumPy arrays
 
 4. Conda Developer / OpenMC Verification Environment
 ----------------------------------------------------
