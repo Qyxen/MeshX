@@ -39,18 +39,16 @@ ViewportWidget::ViewportWidget(QWidget* parent) : QOpenGLWidget(parent) {
 }
 
 ViewportWidget::~ViewportWidget() {
+  if (!gl_ready_ || !context() || !context()->isValid()) return;
   makeCurrent();
   if (bg_vao_) glDeleteVertexArrays(1, &bg_vao_);
-  for (GLuint* b : {&tri_vbo_, &feat_edge_vbo_, &edge_vbo_, &grid_vbo_,
-                    &graveyard_vbo_, &clip_gizmo_vbo_}) {
+  for (GLuint* b : {&tri_vbo_, &feat_edge_vbo_, &edge_vbo_, &grid_vbo_, &graveyard_vbo_, &clip_gizmo_vbo_}) {
     if (*b) glDeleteBuffers(1, b);
   }
-  for (GLuint* a : {&tri_vao_, &feat_edge_vao_, &edge_vao_, &grid_vao_,
-                    &graveyard_vao_, &clip_gizmo_vao_}) {
+  for (GLuint* a : {&tri_vao_, &feat_edge_vao_, &edge_vao_, &grid_vao_, &graveyard_vao_, &clip_gizmo_vao_}) {
     if (*a) glDeleteVertexArrays(1, a);
   }
-  destroy_tet_slice_gl();
-  destroy_region_gl();
+  destroy_tet_slice_gl(); destroy_region_gl();
   doneCurrent();
 }
 
@@ -221,11 +219,17 @@ void ViewportWidget::set_dark_theme(bool dark) {
   update();
 }
 
+void ViewportWidget::set_bg_preset(ViewportBgPreset preset) { bg_preset_ = preset; update(); }
+void ViewportWidget::set_custom_bg_color(const QColor& col) {
+  if (col.isValid()) { custom_bg_color_ = col; bg_preset_ = ViewportBgPreset::Custom; update(); }
+}
+
 void ViewportWidget::set_standard_view(float yaw_deg, float pitch_deg) { camera_.set_standard_view(yaw_deg, pitch_deg); update(); }
 bool ViewportWidget::save_screenshot(const QString& png_path) { return grab().save(png_path, "PNG"); }
 
 void ViewportWidget::initializeGL() {
-  initializeOpenGLFunctions();
+  if (!context() || !context()->isValid() || !initializeOpenGLFunctions()) { gl_ready_ = false; return; }
+  gl_ready_ = true;
   glGenVertexArrays(1, &bg_vao_);
 
   bg_shader_ = std::make_unique<QOpenGLShaderProgram>();
@@ -308,19 +312,25 @@ void ViewportWidget::upload_buffers() {
   rebuild_and_upload_regions();
 }
 
-void ViewportWidget::resizeGL(int w, int h) { glViewport(0, 0, w, h); }
+void ViewportWidget::resizeGL(int w, int h) { if (gl_ready_) glViewport(0, 0, w, h); }
 
 void ViewportWidget::paintGL() {
-  upload_buffers();
-  glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+  const bool can_gl = gl_ready_ && context() && context()->isValid();
+  if (can_gl) {
+    upload_buffers();
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+  }
 
   const Tokens& tok = tokens_for(dark_theme_ ? ThemeMode::Dark : ThemeMode::Light);
-  if (bg_shader_ && bg_shader_->isLinked()) {
+  if (can_gl && bg_shader_ && bg_shader_->isLinked()) {
     glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     bg_shader_->bind();
-    bg_shader_->setUniformValue("u_bottom", QVector3D(tok.viewport_bottom.r, tok.viewport_bottom.g, tok.viewport_bottom.b));
-    bg_shader_->setUniformValue("u_top", QVector3D(tok.viewport_top.r, tok.viewport_top.g, tok.viewport_top.b));
+    const Rgb cust{static_cast<float>(custom_bg_color_.redF()), static_cast<float>(custom_bg_color_.greenF()),
+                   static_cast<float>(custom_bg_color_.blueF())};
+    const auto [bg_top, bg_bot] = resolve_viewport_bg(bg_preset_, dark_theme_ ? ThemeMode::Dark : ThemeMode::Light, cust);
+    bg_shader_->setUniformValue("u_bottom", QVector3D(bg_bot.r, bg_bot.g, bg_bot.b));
+    bg_shader_->setUniformValue("u_top", QVector3D(bg_top.r, bg_top.g, bg_top.b));
     glBindVertexArray(bg_vao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
@@ -342,7 +352,7 @@ void ViewportWidget::paintGL() {
     }
   }
 
-  if (shader_ && shader_->isLinked()) {
+  if (can_gl && shader_ && shader_->isLinked()) {
     glEnable(GL_DEPTH_TEST);
     shader_->bind();
     shader_->setUniformValue("u_mvp", m_proj * m_view);

@@ -2,6 +2,7 @@
 #include "meshx/gui/main_window.hpp"
 
 #include <QCheckBox>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -196,6 +197,28 @@ void MainWindow::on_preferences() {
   grid_cb->setChecked(act_grid_ ? act_grid_->isChecked() : false);
   auto* ortho_cb = new QCheckBox("Use orthographic projection", vp);
   ortho_cb->setChecked(act_ortho_ ? act_ortho_->isChecked() : false);
+  auto* bg_row = new QHBoxLayout();
+  auto* bg_cb = new QComboBox(vp);
+  bg_cb->addItem("Follow Theme (Auto)", static_cast<int>(ViewportBgPreset::Auto));
+  for (const auto& p : viewport_bg_presets()) {
+    bg_cb->addItem(p.label, static_cast<int>(p.preset));
+  }
+  bg_cb->addItem("Custom Color...", static_cast<int>(ViewportBgPreset::Custom));
+  const int bidx = bg_cb->findData(static_cast<int>(viewport_->bg_preset()));
+  if (bidx >= 0) bg_cb->setCurrentIndex(bidx);
+  QColor picked_bg = viewport_->custom_bg_color();
+  auto* bg_pick_btn = new QPushButton("Pick...", vp);
+  bg_pick_btn->setEnabled(viewport_->bg_preset() == ViewportBgPreset::Custom);
+  connect(bg_cb, qOverload<int>(&QComboBox::currentIndexChanged), &dlg, [&](int idx) {
+    bg_pick_btn->setEnabled(bg_cb->itemData(idx).toInt() == static_cast<int>(ViewportBgPreset::Custom));
+  });
+  connect(bg_pick_btn, &QPushButton::clicked, &dlg, [&] {
+    const QColor c = QColorDialog::getColor(picked_bg, &dlg, "Viewport Background Color");
+    if (c.isValid()) picked_bg = c;
+  });
+  bg_row->addWidget(bg_cb, 1);
+  bg_row->addWidget(bg_pick_btn);
+  vf->addRow("Background:", bg_row);
   vf->addRow(grid_cb);
   vf->addRow(ortho_cb);
   tabs->addTab(vp, "Viewport");
@@ -306,6 +329,7 @@ void MainWindow::on_preferences() {
 
   if (dlg.exec() == QDialog::Accepted) {
     apply_theme(theme_cb->currentIndex() == 1 ? ThemeMode::Dark : ThemeMode::Light);
+    apply_viewport_bg(static_cast<ViewportBgPreset>(bg_cb->currentData().toInt()), picked_bg);
     viewport_->set_show_grid(grid_cb->isChecked());
     viewport_->set_orthographic(ortho_cb->isChecked());
     settings_.deflection = defl_sb->value();

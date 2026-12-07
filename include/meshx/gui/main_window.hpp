@@ -189,6 +189,9 @@ class MainWindow : public QMainWindow {
   void apply_post_delete_ui(const std::set<std::uint32_t>& sel,
                             const std::set<std::uint32_t>& hidden,
                             bool fit_camera);
+  void setup_bg_menu(QMenu* view_menu);
+  void apply_viewport_bg(ViewportBgPreset preset, const QColor& custom = {});
+  void set_bgcolor_cmd(const QStringList& toks, const QString& raw_cmd, bool from_console);
 
   api::Project project_;
   AppState app_state_;
@@ -239,6 +242,7 @@ class MainWindow : public QMainWindow {
   QToolButton* btn_color_by_ = nullptr;
   QToolButton* btn_clip_ = nullptr;
   QActionGroup* color_by_group_ = nullptr;
+  QActionGroup* bg_menu_group_ = nullptr;
   QActionGroup* clip_group_ = nullptr;
   QActionGroup* measure_plane_group_ = nullptr;
 

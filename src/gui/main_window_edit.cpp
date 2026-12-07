@@ -1,12 +1,35 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "meshx/gui/main_window.hpp"
 
+#include <QColorDialog>
+#include <QLinearGradient>
+#include <QPainter>
 #include <QSet>
+#include <QSettings>
 #include <algorithm>
 #include <set>
 #include <vector>
 
 namespace meshx::gui {
+
+namespace {
+
+QIcon make_bg_swatch_icon(Rgb top, Rgb bot) {
+  QPixmap pm(24, 24);
+  pm.setDevicePixelRatio(2.0);
+  pm.fill(Qt::transparent);
+  QPainter p(&pm);
+  p.setRenderHint(QPainter::Antialiasing, true);
+  QLinearGradient grad(0, 1, 0, 11);
+  grad.setColorAt(0.0, QColor::fromRgbF(top.r, top.g, top.b));
+  grad.setColorAt(1.0, QColor::fromRgbF(bot.r, bot.g, bot.b));
+  p.setBrush(grad);
+  p.setPen(QPen(QColor(100, 116, 139, 180), 0.9));
+  p.drawRoundedRect(QRectF(1.0, 1.0, 10.0, 10.0), 2.5, 2.5);
+  return QIcon(pm);
+}
+
+}  // namespace
 
 void MainWindow::wire_edit_actions() {
   if (act_delete_) act_delete_->setEnabled(!app_state_.selection().volumes.empty());
@@ -15,6 +38,102 @@ void MainWindow::wire_edit_actions() {
   connect(&app_state_, &AppState::selection_changed, this, [this](const SelectionState& s) {
     if (act_delete_) act_delete_->setEnabled(!s.volumes.empty() && worker_ == nullptr);
   });
+  const QSettings cfg("meshx", "meshx-gui");
+  const QString bg_id = cfg.value("viewportBackground", "auto").toString();
+  const QString cust_str = cfg.value("viewportBgCustom").toString();
+  const QColor bg_cust = cust_str.isEmpty() ? QColor(52, 64, 90) : QColor(cust_str);
+  apply_viewport_bg(viewport_bg_preset_from_id(bg_id), bg_cust);
+}
+
+void MainWindow::apply_viewport_bg(ViewportBgPreset preset, const QColor& custom) {
+  QSettings cfg("meshx", "meshx-gui");
+  if (preset == ViewportBgPreset::Custom && custom.isValid()) {
+    viewport_->set_custom_bg_color(custom);
+    cfg.setValue("viewportBgCustom", custom.name());
+  } else {
+    viewport_->set_bg_preset(preset);
+  }
+  cfg.setValue("viewportBackground", QString::fromLatin1(viewport_bg_preset_id(preset)));
+  if (bg_menu_group_) {
+    for (QAction* a : bg_menu_group_->actions()) {
+      const bool match = (a->data().toInt() == static_cast<int>(preset));
+      a->blockSignals(true);
+      a->setChecked(match);
+      a->blockSignals(false);
+    }
+  }
+}
+
+void MainWindow::setup_bg_menu(QMenu* view_menu) {
+  if (!view_menu) return;
+  QMenu* bg_menu = view_menu->addMenu("Viewport Background");
+  bg_menu_group_ = new QActionGroup(bg_menu);
+  bg_menu_group_->setExclusive(true);
+  auto* act_auto = bg_menu->addAction("Follow Theme (Auto)");
+  act_auto->setCheckable(true);
+  act_auto->setData(static_cast<int>(ViewportBgPreset::Auto));
+  bg_menu_group_->addAction(act_auto);
+  connect(act_auto, &QAction::triggered, this, [this] {
+    apply_viewport_bg(ViewportBgPreset::Auto);
+  });
+  bg_menu->addSeparator();
+  for (const auto& p : viewport_bg_presets()) {
+    QAction* a = bg_menu->addAction(make_bg_swatch_icon(p.top, p.bottom), p.label);
+    a->setCheckable(true);
+    a->setData(static_cast<int>(p.preset));
+    bg_menu_group_->addAction(a);
+    connect(a, &QAction::triggered, this, [this, preset = p.preset] {
+      apply_viewport_bg(preset);
+    });
+  }
+  bg_menu->addSeparator();
+  QAction* act_custom = bg_menu->addAction("Custom Color...");
+  act_custom->setCheckable(true);
+  act_custom->setData(static_cast<int>(ViewportBgPreset::Custom));
+  bg_menu_group_->addAction(act_custom);
+  connect(act_custom, &QAction::triggered, this, [this] {
+    const QColor chosen = QColorDialog::getColor(
+        viewport_->custom_bg_color(), this, "Select 3D Viewport Background Color");
+    if (chosen.isValid()) apply_viewport_bg(ViewportBgPreset::Custom, chosen);
+    else apply_viewport_bg(viewport_->bg_preset(), viewport_->custom_bg_color());
+  });
+  const ViewportBgPreset cur = viewport_->bg_preset();
+  for (QAction* a : bg_menu_group_->actions()) {
+    if (a->data().toInt() == static_cast<int>(cur)) a->setChecked(true);
+  }
+}
+
+void MainWindow::set_bgcolor_cmd(const QStringList& toks,
+                                 const QString& raw_cmd,
+                                 bool from_console) {
+  if (toks.size() < 2) {
+    command_dock_->log_info(
+        QString("Current viewport background: %1").arg(viewport_bg_preset_id(viewport_->bg_preset())));
+    if (!from_console) command_dock_->echo_command(raw_cmd, true);
+    return;
+  }
+  const QString arg = toks[1].trimmed();
+  if (arg.startsWith('#')) {
+    const QColor c(arg);
+    if (c.isValid()) {
+      apply_viewport_bg(ViewportBgPreset::Custom, c);
+      if (!from_console) command_dock_->echo_command(raw_cmd, true);
+      return;
+    }
+  } else {
+    const QString k = arg.toLower();
+    bool known = (k == "auto");
+    for (const auto& p : viewport_bg_presets()) {
+      if (k == QLatin1String(p.id)) known = true;
+    }
+    if (known) {
+      apply_viewport_bg(viewport_bg_preset_from_id(k));
+      if (!from_console) command_dock_->echo_command(raw_cmd, true);
+      return;
+    }
+  }
+  command_dock_->log_error("Usage: bgcolor <auto|cad|studio|white|slate|ocean|twilight|obsidian|carbon|sand|#hex>");
+  if (!from_console) command_dock_->echo_command(raw_cmd, false);
 }
 
 void MainWindow::apply_post_delete_ui(const std::set<std::uint32_t>& sel,

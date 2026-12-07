@@ -470,9 +470,9 @@ void ViewportWidget::keyPressEvent(QKeyEvent* event) {
     case Qt::Key_E: set_pick_mode(PickMode::EraseRegion); emit pick_mode_changed(6); return;
     case Qt::Key_L: set_pick_mode(PickMode::LassoRegion); emit pick_mode_changed(4); return;
     case Qt::Key_Z: set_pick_mode(PickMode::PlaceZone); emit pick_mode_changed(5); return;
-    case Qt::Key_1: set_standard_view(0, 0); return;
-    case Qt::Key_3: set_standard_view(90, 0); return;
-    case Qt::Key_7: set_standard_view(0, 89); return;
+    case Qt::Key_1: set_standard_view(-90, 0); return;
+    case Qt::Key_3: set_standard_view(0, 0); return;
+    case Qt::Key_7: set_standard_view(-90, 89); return;
     case Qt::Key_5: set_orthographic(!camera_.is_orthographic()); return;
     case Qt::Key_W: set_wireframe(render_mode_ != RenderMode::Wireframe); return;
     case Qt::Key_X: set_xray(render_mode_ != RenderMode::XRay); return;

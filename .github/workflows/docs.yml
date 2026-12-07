@@ -28,7 +28,7 @@ jobs:
             cmake ninja-build g++ \
             libocct-foundation-dev libocct-modeling-data-dev \
             libocct-modeling-algorithms-dev libocct-data-exchange-dev \
-            libocct-ocaf-dev libhdf5-dev catch2 nlohmann-json3-dev
+            libocct-ocaf-dev libhdf5-dev libnetcdf-dev catch2 nlohmann-json3-dev
 
       - name: Configure and build MeshX (Release)
         run: |

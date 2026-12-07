@@ -25,12 +25,12 @@ struct CubeFaceDef {
 
 const std::array<CubeFaceDef, 6>& cube_faces() {
   static constexpr std::array<CubeFaceDef, 6> kFaces = {{
-      {"FRONT", {1, 3, 7, 5},  1,  0,  0,   0.0f,   0.0f},
-      {"BACK",  {2, 0, 4, 6}, -1,  0,  0, 180.0f,   0.0f},
-      {"RIGHT", {3, 2, 6, 7},  0,  1,  0,  90.0f,   0.0f},
-      {"LEFT",  {0, 1, 5, 4},  0, -1,  0, -90.0f,   0.0f},
-      {"TOP",   {4, 5, 7, 6},  0,  0,  1,   0.0f,  89.0f},
-      {"BOT",   {0, 2, 3, 1},  0,  0, -1,   0.0f, -89.0f},
+      {"FRONT", {0, 1, 5, 4},  0, -1,  0, -90.0f,   0.0f},
+      {"BACK",  {3, 2, 6, 7},  0,  1,  0,  90.0f,   0.0f},
+      {"RIGHT", {1, 3, 7, 5},  1,  0,  0,   0.0f,   0.0f},
+      {"LEFT",  {2, 0, 4, 6}, -1,  0,  0, 180.0f,   0.0f},
+      {"TOP",   {4, 5, 7, 6},  0,  0,  1, -90.0f,  89.0f},
+      {"BOT",   {0, 2, 3, 1},  0,  0, -1, -90.0f, -89.0f},
   }};
   return kFaces;
 }
@@ -107,7 +107,7 @@ void draw_shaded_view_cube(QPainter& p,
 
   // Frosted circular glass backdrop & subtle azimuth compass ring
   p.setBrush(dark ? QColor(15, 23, 42, 115) : QColor(255, 255, 255, 52));
-  p.setPen(QPen(dark ? QColor(148, 163, 184, 58) : QColor(255, 255, 255, 105), 1.0));
+  p.setPen(QPen(dark ? QColor(148, 163, 184, 58) : QColor(15, 23, 42, 42), 1.0));
   p.drawEllipse(ctr, 46.0, 46.0);
   p.setBrush(Qt::NoBrush);
   p.setPen(QPen(dark ? QColor(148, 163, 184, 42) : QColor(15, 23, 42, 34), 1.0));
@@ -227,7 +227,7 @@ std::optional<ViewCubeHit> hit_test_view_cube(const QPoint& pos,
                                               const QSize& size,
                                               const std::array<float, 16>& view_mat) {
   if (home_btn_rect(size).contains(pos)) {
-    return ViewCubeHit{45.0f, 30.0f, "Iso"};
+    return ViewCubeHit{-45.0f, 30.0f, "Iso"};
   }
   const QPointF ctr = view_cube_center(size);
   const auto faces = build_visible_cube_faces(size, view_mat);

@@ -16,6 +16,7 @@
 #include "meshx/api/project.hpp"
 #include "meshx/fem/exodus_io.hpp"
 #include "meshx/gui/main_window.hpp"
+#include "meshx/gui/viewport_overlay.hpp"
 #include "meshx/gui/viewport_scene.hpp"
 
 #define FEM_GUI_REQUIRE(cond)                                                  \
@@ -428,6 +429,26 @@ void test_workbench_switching_and_fem_slice() {
   FEM_GUI_REQUIRE(win.tree_model()->headerData(0, Qt::Horizontal, Qt::DisplayRole).toString() == "Name");
   FEM_GUI_REQUIRE(win.tree_model()->headerData(1, Qt::Horizontal, Qt::DisplayRole).toString() == "ID");
   FEM_GUI_REQUIRE(win.tree_model()->headerData(2, Qt::Horizontal, Qt::DisplayRole).toString() == "Material / BC");
+
+  // Front plane = XZ looking from -Y (yaw=-90, pitch=0 -> +X right, +Z up)
+  render::OrbitCamera front_cam;
+  front_cam.set_standard_view(-90.0f, 0.0f);
+  auto vc_front = hit_test_view_cube(QPoint(600 - 56, 62), QSize(600, 400), front_cam.view_matrix());
+  FEM_GUI_REQUIRE(vc_front.has_value() && vc_front->name == "FRONT" &&
+                  std::abs(vc_front->yaw_deg - (-90.0f)) < 1e-3f &&
+                  std::abs(vc_front->pitch_deg) < 1e-3f);
+  auto vc_home = hit_test_view_cube(QPoint(600 - 103, 23), QSize(600, 400), front_cam.view_matrix());
+  FEM_GUI_REQUIRE(vc_home.has_value() && vc_home->name == "Iso" &&
+                  std::abs(vc_home->yaw_deg - (-45.0f)) < 1e-3f);
+
+  // Viewport background presets + custom hex color command
+  win.execute_command("bgcolor ocean", false);
+  FEM_GUI_REQUIRE(win.viewport()->bg_preset() == ViewportBgPreset::DeepOcean);
+  win.execute_command("bgcolor #2d3748", false);
+  FEM_GUI_REQUIRE(win.viewport()->bg_preset() == ViewportBgPreset::Custom);
+  FEM_GUI_REQUIRE(win.viewport()->custom_bg_color() == QColor("#2d3748"));
+  win.execute_command("bgcolor auto", false);
+  FEM_GUI_REQUIRE(win.viewport()->bg_preset() == ViewportBgPreset::Auto);
 
   // Delete all remaining volumes and verify empty viewport cleanup
   win.execute_command("delete 1 2", false);

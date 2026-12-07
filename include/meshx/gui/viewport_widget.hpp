@@ -18,6 +18,7 @@
 
 #include "meshx/api/project.hpp"
 #include "meshx/core/bvh.hpp"
+#include "meshx/gui/design_tokens.hpp"
 #include "meshx/gui/viewport_scene.hpp"
 #include "meshx/render/camera.hpp"
 
@@ -93,6 +94,10 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   bool show_volume_edges() const { return show_volume_edges_; }
   std::size_t volume_edge_vertex_count() const { return tet_wire_data_.size() / 9; }
   void set_dark_theme(bool dark);
+  void set_bg_preset(ViewportBgPreset preset);
+  ViewportBgPreset bg_preset() const { return bg_preset_; }
+  void set_custom_bg_color(const QColor& col);
+  QColor custom_bg_color() const { return custom_bg_color_; }
   void set_standard_view(float yaw_deg, float pitch_deg);
   bool save_screenshot(const QString& png_path);
 
@@ -250,6 +255,9 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   bool clip_dragging_ = false;
   bool show_grid_ = false;
   bool dark_theme_ = false;
+  bool gl_ready_ = false;
+  ViewportBgPreset bg_preset_ = ViewportBgPreset::Auto;
+  QColor custom_bg_color_{52, 64, 90};
   QPoint press_mouse_;
   QPoint last_mouse_;
   bool mouse_dragged_ = false;

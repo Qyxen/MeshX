@@ -51,6 +51,7 @@ constexpr CommandEntry kCommands[] = {
     {"isolate", "isolate [id]", "Isolate selected or specified volume", false},
     {"show", "show [all]", "Show all volumes", false},
     {"theme", "theme <light|dark>", "Switch Light/Dark UI theme", false},
+    {"bgcolor", "bgcolor <auto|cad|studio|white|slate|ocean|twilight|obsidian|carbon|sand|#hex>", "Set 3D viewport background color", false},
     {"clear", "clear", "Clear console output", false},
     {"help", "help", "Show this command reference", false},
 };
@@ -134,7 +135,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   if (cmd == "view") {
     const QString v = (toks.size() >= 2) ? toks[1].toLower() : "iso";
     static const struct { const char* k; float az, el; } kV[] = {
-        {"iso", 45, 30}, {"front", 0, 0}, {"back", 180, 0}, {"left", -90, 0}, {"right", 90, 0}, {"top", 0, 89}, {"bottom", 0, -89}};
+        {"iso", -45, 30}, {"front", -90, 0}, {"back", 90, 0}, {"left", 180, 0}, {"right", 0, 0}, {"top", -90, 89}, {"bottom", -90, -89}};
     for (const auto& e : kV) if (v == e.k) { viewport_->set_standard_view(e.az, e.el); finish_sync(true); return; }
     finish_sync(false, "Unknown view: " + v); return;
   }
@@ -144,6 +145,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     else finish_sync(false, "Usage: theme <light|dark>");
     return;
   }
+  if (cmd == "bgcolor") { set_bgcolor_cmd(toks, trimmed, from_console); return; }
   if (cmd == "colorby") {
     const QString m = (toks.size() >= 2) ? toks[1].toLower() : "";
     static const struct { const char* k; ColorByMode mode; } kM[] = {

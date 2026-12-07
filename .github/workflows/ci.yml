@@ -55,7 +55,7 @@ jobs:
             libocct-foundation-dev libocct-modeling-data-dev \
             libocct-modeling-algorithms-dev libocct-data-exchange-dev \
             libocct-ocaf-dev libhdf5-dev libnetcdf-dev catch2 nlohmann-json3-dev \
-            qt6-base-dev libgl1-mesa-dev libglu1-mesa-dev xvfb
+            qt6-base-dev libgl1-mesa-dev libgl1-mesa-dri libglu1-mesa-dev xvfb
       - name: Configure GUI
         run: cmake --preset gui
       - name: Build GUI

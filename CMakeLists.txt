@@ -63,6 +63,15 @@ target_include_directories(meshx_core PUBLIC
 )
 target_link_libraries(meshx_core PRIVATE meshx_warnings)
 
+set(MESHX_OCCT_DE_LIBS "")
+foreach(_de_tgt IN ITEMS
+    TKXSBase TKDESTEP TKDEIGES
+    TKSTEPBase TKSTEPAttr TKSTEP209 TKSTEP TKXDESTEP TKIGES TKXDEIGES)
+  if(TARGET ${_de_tgt})
+    list(APPEND MESHX_OCCT_DE_LIBS ${_de_tgt})
+  endif()
+endforeach()
+
 # OCCT-first geometry model, import, healing, imprint, queries, and persistence
 add_library(meshx_geom STATIC
   src/geom/model.cpp
@@ -78,8 +87,7 @@ target_link_libraries(meshx_geom
   PUBLIC meshx::core
   PRIVATE
     TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKGeomAlgo TKTopAlgo TKBO TKBool TKShHealing
-    TKCDF TKLCAF TKCAF TKXCAF TKXSBase TKSTEPBase TKSTEPAttr TKSTEP209 TKSTEP
-    TKXDESTEP TKIGES TKXDEIGES
+    TKCDF TKLCAF TKCAF TKXCAF ${MESHX_OCCT_DE_LIBS}
     meshx_warnings
 )
 

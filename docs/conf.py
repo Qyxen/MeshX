@@ -58,7 +58,7 @@ html_theme_options = {
         "color-brand-primary": "#60A5FA",
         "color-brand-content": "#93C5FD",
     },
-    "source_repository": "https://github.com/approx-infinity/cad2dagmc",
+    "source_repository": "https://github.com/approx-infinity/MeshX",
     "source_branch": "gui",
     "source_directory": "docs/",
 }

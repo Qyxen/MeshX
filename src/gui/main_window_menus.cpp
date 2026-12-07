@@ -234,13 +234,13 @@ void MainWindow::setup_menus_and_toolbar() {
   });
   btn_pick_vol_ = make_pick_btn("Volume", "Pick volumes in 3D (V)", 0);
   btn_pick_surf_ = make_pick_btn("Surface", "Pick surfaces in 3D (S)", 1);
-  btn_pick_meas_ = make_pick_btn("Measure", "Measure 3D distance (M)", 2);
+  btn_pick_meas_ = make_pick_btn("Measure", "Measure Distance (M)", 2);
   btn_pick_meas_->setPopupMode(QToolButton::MenuButtonPopup);
   auto* meas_menu = new QMenu(btn_pick_meas_);
   measure_plane_group_ = new QActionGroup(meas_menu);
   measure_plane_group_->setExclusive(true);
   const struct { const char* label; const char* tip; MeasurePlane plane; } kMeasModes[] = {
-      {"3D Distance", "Measure 3D distance (M)", MeasurePlane::Dist3D},
+      {"Measure Distance", "Measure Distance (M)", MeasurePlane::Dist3D},
       {"XY Plane (2D)", "Measure 2D distance in XY plane (M)", MeasurePlane::XY},
       {"YZ Plane (2D)", "Measure 2D distance in YZ plane (M)", MeasurePlane::YZ},
       {"XZ Plane (2D)", "Measure 2D distance in XZ plane (M)", MeasurePlane::XZ},
@@ -328,9 +328,10 @@ void MainWindow::setup_menus_and_toolbar() {
   view_menu->addAction(act_ortho_);
   view_menu->addSeparator();
   view_menu->addAction("Isometric", this, [this] { execute_command("view iso", false); });
-  view_menu->addAction("Front (+X)", this, [this] { execute_command("view front", false); });
-  view_menu->addAction("Right (+Y)", this, [this] { execute_command("view right", false); });
+  view_menu->addAction("Front (-Y)", this, [this] { execute_command("view front", false); });
+  view_menu->addAction("Right (+X)", this, [this] { execute_command("view right", false); });
   view_menu->addAction("Top (+Z)", this, [this] { execute_command("view top", false); });
+  setup_bg_menu(view_menu);
   view_menu->addSeparator();
   view_menu->addAction("Color by Volume", this, [this] { execute_command("colorby volume", false); });
   view_menu->addAction("Color by Material", this, [this] { execute_command("colorby material", false); });

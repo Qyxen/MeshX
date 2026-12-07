@@ -150,7 +150,6 @@ QToolBar QToolButton::menu-button {
   subcontrol-position: right center;
   background-color: transparent;
   border: none;
-  border-left: 1px solid @border_subtle@;
   border-top-right-radius: 5px;
   border-bottom-right-radius: 5px;
   width: 14px;

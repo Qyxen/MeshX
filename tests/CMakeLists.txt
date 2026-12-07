@@ -9,7 +9,7 @@ target_link_libraries(test_geom
 
 add_executable(test_import_heal unit/test_import_heal.cpp)
 target_link_libraries(test_import_heal
-  PRIVATE meshx::facet TKPrim TKSTEP TKIGES TKXSBase TKBRep TKMath TKernel meshx_warnings
+  PRIVATE meshx::facet TKPrim ${MESHX_OCCT_DE_LIBS} TKBRep TKMath TKernel meshx_warnings
 )
 
 add_executable(test_imprint unit/test_imprint.cpp)
@@ -50,7 +50,7 @@ target_link_libraries(test_verify
 
 add_executable(test_api_pipeline unit/test_api_pipeline.cpp)
 target_link_libraries(test_api_pipeline
-  PRIVATE meshx::api meshx_c TKPrim TKSTEP TKXSBase TKBRep TKMath TKernel meshx_warnings
+  PRIVATE meshx::api meshx_c TKPrim ${MESHX_OCCT_DE_LIBS} TKBRep TKMath TKernel meshx_warnings
 )
 target_include_directories(test_api_pipeline SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
 
