@@ -347,7 +347,8 @@ MESHX_TEST("Project delete_volumes on CAD and conformal mesh with checkpoint und
   MESHX_CHECK(p.volumes()[0].material == "steel");
   MESHX_CHECK(p.volume_mesh_sizes().count(1) == 0);
   MESHX_CHECK(p.volume_mesh_sizes().count(2) == 1);
-  MESHX_CHECK(p.tetrahedra_count() > 0 && p.tetrahedra_count() < tets_both);
+  MESHX_CHECK(p.tetrahedra_count() > 0);
+  MESHX_CHECK(p.tetrahedra_count() < tets_both);
 
   auto q = p.verify_fem(0.05);
   MESHX_REQUIRE(q.is_ok());

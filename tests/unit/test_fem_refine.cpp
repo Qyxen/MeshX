@@ -457,7 +457,8 @@ MESHX_TEST("Global Auto-Refine respects max_total_elements and Local Auto-Refine
         min_far_edge = std::min(min_far_edge, emax);
       }
     }
-    MESHX_CHECK(max_core_edge > 0.0 && max_core_edge <= 1.2);
+    MESHX_CHECK(max_core_edge > 0.0);
+    MESHX_CHECK(max_core_edge <= 1.2);
     MESHX_CHECK(min_far_edge >= 2.0);
   }
 

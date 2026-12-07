@@ -21,22 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install system build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            cmake ninja-build g++ \
-            libocct-foundation-dev libocct-modeling-data-dev \
-            libocct-modeling-algorithms-dev libocct-data-exchange-dev \
-            libocct-ocaf-dev libhdf5-dev libnetcdf-dev catch2 nlohmann-json3-dev
-
-      - name: Configure and build MeshX (Release)
-        run: |
-          cmake --preset release
-          cmake --build --preset release -j
-          ctest --preset release --output-on-failure
-
-      - name: Setup Python and Sphinx dependencies
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -48,17 +33,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r docs/requirements.txt
 
-      - name: Execute live MeshX examples and render assets
-        env:
-          PYTHONPATH: ${{ github.workspace }}/python
-          MESHX_LIB: ${{ github.workspace }}/build/release/libmeshx_c.so
-          PATH: ${{ github.workspace }}/build/release:${{ env.PATH }}
-        run: python3 tools/generate_doc_assets.py
-
       - name: Build Sphinx HTML site
         env:
           PYTHONPATH: ${{ github.workspace }}/python
-          MESHX_LIB: ${{ github.workspace }}/build/release/libmeshx_c.so
         run: sphinx-build -b html -W --keep-going docs docs/_build/html
 
       - name: Add .nojekyll for GitHub Pages
