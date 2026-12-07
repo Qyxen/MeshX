@@ -407,7 +407,9 @@ void test_workbench_switching_and_fem_slice() {
   QApplication::processEvents();
   FEM_GUI_REQUIRE(win.snapshot().volumes.size() == 1);
   FEM_GUI_REQUIRE(win.snapshot().volumes[0].id == 2);
-  FEM_GUI_REQUIRE(win.snapshot().tet_count > 0);
+  if (api::is_gmsh_backend_available()) {
+    FEM_GUI_REQUIRE(win.snapshot().tet_count > 0);
+  }
   FEM_GUI_REQUIRE(win.act_undo()->isEnabled());
   win.act_undo()->trigger();
   QApplication::processEvents();

@@ -21,8 +21,14 @@ extensions = [
     "sphinx.ext.viewcode",
     "sphinx.ext.intersphinx",
     "sphinx_copybutton",
+    "myst_nb",
     "sphinx_rtd_theme",
 ]
+
+nb_execution_mode = "force"
+nb_execution_in_temp = True
+nb_execution_timeout = 600
+nb_execution_show_tb = True
 
 templates_path = ["_templates"]
 exclude_patterns = [

@@ -20,6 +20,7 @@ int meshx_import_brep(meshx_project* p, const char* data, size_t len);
 int meshx_import_brep_ex(meshx_project* p, const char* data, size_t len, const char* source_unit);
 int meshx_rename_volume(meshx_project* p, uint32_t volume_id, const char* new_name);
 int meshx_set_volume_color(meshx_project* p, uint32_t volume_id, float r, float g, float b);
+size_t meshx_delete_volumes(meshx_project* p, const uint32_t* ids, size_t count);
 int meshx_heal(meshx_project* p, double tolerance, int unify_faces);
 int meshx_imprint(meshx_project* p, double fuzzy, const char* overlaps_policy);
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 import ctypes
 import ctypes.util
 from dataclasses import dataclass
+from fnmatch import fnmatch
 import os
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -175,6 +176,10 @@ def _lib() -> ctypes.CDLL:
         c_vp, ctypes.c_uint32, ctypes.c_float, ctypes.c_float, ctypes.c_float
     ]
     lib.meshx_set_volume_color.restype = c_int
+    lib.meshx_delete_volumes.argtypes = [
+        c_vp, ctypes.POINTER(ctypes.c_uint32), c_size
+    ]
+    lib.meshx_delete_volumes.restype = c_size
     lib.meshx_heal.argtypes = [c_vp, c_double, c_int]
     lib.meshx_heal.restype = c_int
     lib.meshx_imprint.argtypes = [c_vp, c_double, c_char_p]
@@ -325,8 +330,79 @@ class Project:
             self._check(self._lib.meshx_import_brep(self._ptr, data, len(data)))
         return self
 
-    def rename_volume(self, volume_id: int, new_name: str) -> bool:
-        return self._lib.meshx_rename_volume(self._ptr, volume_id, new_name.encode()) == 0
+    @staticmethod
+    def _match_volume_ids(
+        volumes: Sequence[VolumeInfo], target: int | str
+    ) -> list[int]:
+        if isinstance(target, bool):
+            raise TypeError("Expected volume id (int) or name (str), got bool")
+        if isinstance(target, int):
+            return [target]
+        if isinstance(target, str):
+            exact = [v.id for v in volumes if v.name == target]
+            if exact:
+                return exact
+            if any(ch in target for ch in "*?["):
+                return [v.id for v in volumes if fnmatch(v.name, target)]
+            return []
+        raise TypeError(
+            f"Expected volume id (int) or name (str), got {type(target).__name__}"
+        )
+
+    def _resolve_volume_ids(
+        self,
+        targets: int | str | Sequence[int | str],
+        volumes: Sequence[VolumeInfo] | None = None,
+    ) -> list[int]:
+        vols = self.volumes if volumes is None else volumes
+        if isinstance(targets, (int, str, bool)):
+            return self._match_volume_ids(vols, targets)
+        if isinstance(targets, Sequence) and not isinstance(targets, (bytes, bytearray)):
+            out: list[int] = []
+            seen: set[int] = set()
+            for item in targets:
+                for vid in self._match_volume_ids(vols, item):
+                    if vid not in seen:
+                        seen.add(vid)
+                        out.append(vid)
+            return out
+        raise TypeError(
+            f"Expected volume id, name, or sequence of ids/names, got {type(targets).__name__}"
+        )
+
+    def rename_volume(self, volume: int | str, new_name: str) -> bool:
+        """Rename a volume identified by numeric id or current volume name."""
+        ids = self._resolve_volume_ids(volume)
+        if not ids:
+            return False
+        encoded = new_name.encode()
+        renamed = 0
+        for vid in ids:
+            if self._lib.meshx_rename_volume(self._ptr, vid, encoded) == 0:
+                renamed += 1
+        return renamed > 0
+
+    def rename_volumes(
+        self, mapping: Mapping[int | str, str] | Sequence[str]
+    ) -> int:
+        """Rename multiple volumes via a {id_or_name: new_name} map or ordered name list."""
+        vols = self.volumes
+        renamed = 0
+        if isinstance(mapping, Mapping):
+            for target, new_name in mapping.items():
+                encoded = str(new_name).encode()
+                for vid in self._resolve_volume_ids(target, vols):
+                    if self._lib.meshx_rename_volume(self._ptr, vid, encoded) == 0:
+                        renamed += 1
+            return renamed
+        if isinstance(mapping, Sequence) and not isinstance(mapping, (str, bytes, bytearray)):
+            for vol, new_name in zip(vols, mapping):
+                if self._lib.meshx_rename_volume(self._ptr, vol.id, str(new_name).encode()) == 0:
+                    renamed += 1
+            return renamed
+        raise TypeError(
+            f"Expected mapping or sequence of names, got {type(mapping).__name__}"
+        )
 
     def set_volume_color(self, volume_id: int, rgb: tuple[float, float, float]) -> bool:
         return (
@@ -335,6 +411,16 @@ class Project:
             )
             == 0
         )
+
+    def delete_volumes(
+        self, volumes: int | str | Sequence[int | str]
+    ) -> int:
+        """Remove volume(s) identified by id, name/glob, or a mixed sequence."""
+        ids = self._resolve_volume_ids(volumes)
+        if not ids:
+            return 0
+        arr = (ctypes.c_uint32 * len(ids))(*ids)
+        return int(self._lib.meshx_delete_volumes(self._ptr, arr, len(ids)))
 
     def _import_python_cad(
         self,
@@ -440,13 +526,55 @@ class Project:
         )
 
     def assign_material(
-        self, volumes: list[int], material: str, overwrite: bool = True
+        self,
+        volumes: int | str | Sequence[int | str],
+        material: str,
+        overwrite: bool = True,
     ) -> int:
-        arr = (ctypes.c_uint32 * len(volumes))(*volumes)
+        """Assign a material tag to volume(s) selected by id, name/glob, or a mixed sequence."""
+        if isinstance(volumes, str):
+            return self.assign_material_by_glob(volumes, material, overwrite=overwrite)
+        ids = self._resolve_volume_ids(volumes)
+        if not ids:
+            return 0
+        arr = (ctypes.c_uint32 * len(ids))(*ids)
         return int(
             self._lib.meshx_assign_material_ids(
-                self._ptr, arr, len(volumes), material.encode(), int(overwrite)
+                self._ptr, arr, len(ids), material.encode(), int(overwrite)
             )
+        )
+
+    def assign_materials(
+        self,
+        mapping: Mapping[int | str, str] | Sequence[str],
+        overwrite: bool = True,
+    ) -> int:
+        """Assign material tags from a {id_or_name: material} map or ordered material list."""
+        vols = self.volumes
+        assigned = 0
+        if isinstance(mapping, Mapping):
+            for target, material in mapping.items():
+                ids = self._resolve_volume_ids(target, vols)
+                if not ids:
+                    continue
+                arr = (ctypes.c_uint32 * len(ids))(*ids)
+                assigned += int(
+                    self._lib.meshx_assign_material_ids(
+                        self._ptr, arr, len(ids), str(material).encode(), int(overwrite)
+                    )
+                )
+            return assigned
+        if isinstance(mapping, Sequence) and not isinstance(mapping, (str, bytes, bytearray)):
+            for vol, material in zip(vols, mapping):
+                arr = (ctypes.c_uint32 * 1)(vol.id)
+                assigned += int(
+                    self._lib.meshx_assign_material_ids(
+                        self._ptr, arr, 1, str(material).encode(), int(overwrite)
+                    )
+                )
+            return assigned
+        raise TypeError(
+            f"Expected mapping or sequence of materials, got {type(mapping).__name__}"
         )
 
     def assign_bc_by_plane(

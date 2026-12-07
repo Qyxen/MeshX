@@ -43,6 +43,7 @@ fem_plan.md
 *.vtk
 *.vtu
 *.stl
+*.xml
 summary.h5
 statepoint.*.h5
 volume_*.h5

@@ -90,6 +90,12 @@ int meshx_set_volume_color(meshx_project* p, uint32_t volume_id, float r, float 
   return p->proj.set_volume_color(volume_id, meshx::Rgb{r, g, b}) ? 0 : 1;
 }
 
+size_t meshx_delete_volumes(meshx_project* p, const uint32_t* ids, size_t count) {
+  if (!p || !ids || count == 0) return 0;
+  std::vector<uint32_t> vec(ids, ids + count);
+  return p->proj.delete_volumes(vec);
+}
+
 int meshx_heal(meshx_project* p, double tolerance, int unify_faces) {
   if (!p) return 1;
   return record_status(p, p->proj.heal(tolerance, unify_faces != 0));
