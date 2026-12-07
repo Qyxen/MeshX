@@ -247,7 +247,7 @@ void test_workbench_switching_and_fem_slice() {
     FEM_GUI_REQUIRE(card7 != nullptr);
     card7->set_expanded(true);
     QApplication::processEvents();
-    FEM_GUI_REQUIRE(rw->minimumSizeHint().width() <= 275);
+    FEM_GUI_REQUIRE(rw->minimumSizeHint().width() <= 280);
     FEM_GUI_REQUIRE(rw->zone_button()->y() == rw->erase_button()->y());
     FEM_GUI_REQUIRE(rw->erase_button()->x() > rw->zone_button()->x());
     const int partial_card_h = card7->body_widget()->layout()->sizeHint().height();

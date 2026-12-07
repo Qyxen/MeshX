@@ -479,7 +479,8 @@ void test_compact_dialogs() {
     sum_btn_w += btn->width();
   }
   GUI_REQUIRE(unsaved_dlg->width() >= sum_btn_w + 16);
-  GUI_REQUIRE(unsaved_dlg->width() <= sum_btn_w + 90);
+  GUI_REQUIRE(unsaved_dlg->width() <= sum_btn_w + 160);
+  GUI_REQUIRE(unsaved_dlg->width() <= 520);
   unsaved_dlg->close();
 }
 

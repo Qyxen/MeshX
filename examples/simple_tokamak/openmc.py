@@ -79,7 +79,7 @@ mesh_filter = openmc.MeshFilter(unstructured_mesh)
 mesh_tally = openmc.Tally(name="volume_mesh_tally")
 mesh_tally.filters = [mesh_filter]
 mesh_tally.scores = ["heating", "flux"]
-mesh_tally.estimator = "collision"
+mesh_tally.estimator = "tracklength"
 tallies = openmc.Tallies([mesh_tally])
 
 # 6. Build and run the OpenMC model
