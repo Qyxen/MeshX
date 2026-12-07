@@ -3,7 +3,7 @@ name: Docs & GitHub Pages
 
 on:
   push:
-    branches: [main, gui]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -48,6 +48,7 @@ jobs:
 
   deploy:
     needs: build-docs
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
