@@ -50,6 +50,8 @@ enum class IconId {
   ThemeToggle,
   Cancel,
   Trash,
+  Undo,
+  Redo,
   Eraser,
   FemBlocks,
   FemBC,

@@ -396,11 +396,44 @@ void test_workbench_switching_and_fem_slice() {
     FEM_GUI_REQUIRE(vedges_vis.size() / 9 == 12);
   }
 
+  // Delete Selected Volume via action + Undo/Redo toolbar actions + console delete
+  win.app_state()->select_volumes({1});
+  QApplication::processEvents();
+  FEM_GUI_REQUIRE(win.act_delete() != nullptr && win.act_delete()->isEnabled());
+  FEM_GUI_REQUIRE(win.act_undo() != nullptr && !win.act_undo()->icon().isNull());
+  FEM_GUI_REQUIRE(win.act_redo() != nullptr && !win.act_redo()->icon().isNull());
+  win.act_delete()->trigger();
+  QApplication::processEvents();
+  FEM_GUI_REQUIRE(win.snapshot().volumes.size() == 1);
+  FEM_GUI_REQUIRE(win.snapshot().volumes[0].id == 2);
+  FEM_GUI_REQUIRE(win.snapshot().tet_count > 0);
+  FEM_GUI_REQUIRE(win.act_undo()->isEnabled());
+  win.act_undo()->trigger();
+  QApplication::processEvents();
+  FEM_GUI_REQUIRE(win.snapshot().volumes.size() == 2);
+  FEM_GUI_REQUIRE(win.act_redo()->isEnabled());
+  win.act_redo()->trigger();
+  QApplication::processEvents();
+  FEM_GUI_REQUIRE(win.snapshot().volumes.size() == 1);
+  win.act_undo()->trigger();
+  QApplication::processEvents();
+  FEM_GUI_REQUIRE(win.snapshot().volumes.size() == 2);
+
   // Verify switching back to DAGMC preserves project
   win.set_workbench(WorkbenchMode::Dagmc);
   QApplication::processEvents();
   FEM_GUI_REQUIRE(win.explorer_stack()->currentIndex() == 0);
   FEM_GUI_REQUIRE(win.snapshot().volumes.size() == 2);
+  FEM_GUI_REQUIRE(win.tree_model()->columnCount() == 3);
+  FEM_GUI_REQUIRE(win.tree_model()->headerData(0, Qt::Horizontal, Qt::DisplayRole).toString() == "Name");
+  FEM_GUI_REQUIRE(win.tree_model()->headerData(1, Qt::Horizontal, Qt::DisplayRole).toString() == "ID");
+  FEM_GUI_REQUIRE(win.tree_model()->headerData(2, Qt::Horizontal, Qt::DisplayRole).toString() == "Material / BC");
+
+  // Delete all remaining volumes and verify empty viewport cleanup
+  win.execute_command("delete 1 2", false);
+  QApplication::processEvents();
+  FEM_GUI_REQUIRE(win.snapshot().volumes.empty());
+  FEM_GUI_REQUIRE(!win.snapshot().has_facets);
 
   fs::remove_all(tmp);
 }

@@ -54,8 +54,8 @@ void MainWindow::setup_workbench_toolbar(QToolBar* tb, QMenu* view_menu) {
     QMenu* cm = btn_color_by_->menu();
     cm->addSeparator();
     const std::pair<const char*, ColorByMode> fem_modes[] = {
-        {"Color: Element Block", ColorByMode::ElementBlock},
-        {"Color: FEM Quality (SJ)", ColorByMode::FemQuality},
+        {"Element Block", ColorByMode::ElementBlock},
+        {"FEM Quality (SJ)", ColorByMode::FemQuality},
     };
     for (const auto& [lbl, md] : fem_modes) {
       QAction* a = cm->addAction(lbl);

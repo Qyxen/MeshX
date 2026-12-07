@@ -133,6 +133,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void surface_selected(std::uint32_t surface_id);
   void visibility_changed(const std::set<std::uint32_t>& hidden_volumes);
   void assign_material_requested(const std::set<std::uint32_t>& volume_ids);
+  void delete_selected_requested();
   void zone_region_updated(const api::RefinementRegionInfo& region,
                            const std::set<std::uint32_t>& hit_vols,
                            const std::set<std::uint32_t>& hit_surfs);

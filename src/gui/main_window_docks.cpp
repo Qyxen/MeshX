@@ -31,6 +31,10 @@ void MainWindow::setup_docks() {
 
   tree_filter_ = new QLineEdit(tree_panel);
   tree_filter_->setPlaceholderText("Search volumes, IDs, or materials (Ctrl+F)...");
+  tree_filter_->setClearButtonEnabled(true);
+  for (auto* cb : tree_filter_->findChildren<QToolButton*>()) {
+    cb->setAccessibleName("Clear search"); cb->setToolTip("Clear search");
+  }
 
   auto* pill_row = new QHBoxLayout();
   pill_row->setContentsMargins(0, 0, 0, 0);
@@ -60,17 +64,18 @@ void MainWindow::setup_docks() {
   volume_tree_->setModel(tree_proxy_);
   volume_tree_->setUniformRowHeights(true);
   volume_tree_->setAlternatingRowColors(true);
+  volume_tree_->setIndentation(14);
+  volume_tree_->setAllColumnsShowFocus(true);
   volume_tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
   volume_tree_->setSelectionBehavior(QAbstractItemView::SelectRows);
   volume_tree_->setItemDelegateForColumn(2, new MaterialComboDelegate(tree_model_, volume_tree_));
   volume_tree_->setContextMenuPolicy(Qt::CustomContextMenu);
   auto* hdr = volume_tree_->header();
   hdr->setStretchLastSection(false);
-  hdr->setMinimumSectionSize(44);
-  hdr->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-  hdr->setSectionResizeMode(1, QHeaderView::Stretch);
+  hdr->setMinimumSectionSize(38);
+  hdr->setSectionResizeMode(0, QHeaderView::Stretch);
+  hdr->setSectionResizeMode(1, QHeaderView::ResizeToContents);
   hdr->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-  hdr->setSectionResizeMode(3, QHeaderView::ResizeToContents);
 
   connect(volume_tree_->selectionModel(), &QItemSelectionModel::selectionChanged,
           this, [this](const QItemSelection&, const QItemSelection&) {
@@ -111,6 +116,8 @@ void MainWindow::setup_docks() {
     menu.addAction("Isolate Selected (I)", this, [this] { execute_command("isolate", false); });
     menu.addAction("Hide Selected (H)", this, [this] { execute_command("hide", false); });
     menu.addAction("Show All (Shift+H)", this, [this] { execute_command("show all", false); });
+    menu.addSeparator();
+    menu.addAction("Delete Selected (Del)", this, &MainWindow::on_delete_selected_volumes);
     menu.exec(volume_tree_->viewport()->mapToGlobal(pos));
   });
 

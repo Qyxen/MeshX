@@ -120,6 +120,9 @@ class Model {
   BBox bbox() const { return bbox_; }
   bool empty() const { return volumes_.empty(); }
 
+  // Remove specified volumes, preserving surviving IDs and metadata.
+  std::size_t remove_volumes(const std::vector<VolumeId>& ids);
+
  private:
   void rebuild_tables(const std::vector<VolumeInfo>& carried_volumes);
 

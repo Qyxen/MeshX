@@ -34,9 +34,9 @@ void MainWindow::setup_menus_and_toolbar() {
   connect(act_save_proj_as_, &QAction::triggered, this, &MainWindow::on_save_project_as);
 
   act_undo_ = undo_stack_.createUndoAction(this, tr("Undo"));
-  act_undo_->setShortcut(QKeySequence::Undo);
+  act_undo_->setShortcut(QKeySequence::Undo); act_undo_->setToolTip("Undo (Ctrl+Z)");
   act_redo_ = undo_stack_.createRedoAction(this, tr("Redo"));
-  act_redo_->setShortcut(QKeySequence::Redo);
+  act_redo_->setShortcut(QKeySequence::Redo); act_redo_->setToolTip("Redo (Ctrl+Shift+Z)");
 
   act_run_ = make_act("Run All", "F5", "Run Heal -> Imprint -> Facet -> Verify");
   connect(act_run_, &QAction::triggered, this, &MainWindow::on_run_all);
@@ -92,6 +92,9 @@ void MainWindow::setup_menus_and_toolbar() {
   tb->addAction(act_open_proj_);
   tb->addAction(act_save_proj_);
   tb->addSeparator();
+  tb->addAction(act_undo_);
+  tb->addAction(act_redo_);
+  tb->addSeparator();
   tb->addAction(act_run_);
   tb->addAction(act_verify_);
   tb->addAction(act_export_);
@@ -119,12 +122,12 @@ void MainWindow::setup_menus_and_toolbar() {
   color_by_group_ = new QActionGroup(color_menu);
   color_by_group_->setExclusive(true);
   const struct { const char* label; ColorByMode mode; } kColorModes[] = {
-      {"Color: Vol", ColorByMode::Volume},
-      {"Color: Mat", ColorByMode::Material},
-      {"Color: Status", ColorByMode::Status},
-      {"Color: BC", ColorByMode::BoundaryCondition},
-      {"Color: CAD", ColorByMode::CadColor},
-      {"Color: Quality", ColorByMode::QualityHeatmap},
+      {"Volume ID", ColorByMode::Volume},
+      {"Material", ColorByMode::Material},
+      {"Verification Status", ColorByMode::Status},
+      {"Boundary Condition", ColorByMode::BoundaryCondition},
+      {"CAD Color", ColorByMode::CadColor},
+      {"Mesh Quality", ColorByMode::QualityHeatmap},
   };
   for (const auto& cm : kColorModes) {
     QAction* a = color_menu->addAction(cm.label);
@@ -144,11 +147,11 @@ void MainWindow::setup_menus_and_toolbar() {
   clip_group_ = new QActionGroup(clip_menu);
   clip_group_->setExclusive(true);
   const struct { const char* label; ClipAxis axis; } kClipAxes[] = {
-      {"Clip: Off", ClipAxis::None},
-      {"Clip: X", ClipAxis::X},
-      {"Clip: Y", ClipAxis::Y},
-      {"Clip: Z", ClipAxis::Z},
-      {"Clip: View", ClipAxis::View},
+      {"Off", ClipAxis::None},
+      {"X Plane", ClipAxis::X},
+      {"Y Plane", ClipAxis::Y},
+      {"Z Plane", ClipAxis::Z},
+      {"View Plane", ClipAxis::View},
   };
   for (const auto& ca : kClipAxes) {
     QAction* a = clip_menu->addAction(ca.label);
@@ -183,7 +186,7 @@ void MainWindow::setup_menus_and_toolbar() {
     for (QAction* a : color_by_group_->actions()) {
       const bool match = (a->data().toInt() == static_cast<int>(m));
       a->blockSignals(true); a->setChecked(match); a->blockSignals(false);
-      if (match) btn_color_by_->setToolTip(a->text());
+      if (match) btn_color_by_->setToolTip("Color: " + a->text());
     }
   });
   connect(viewport_, &ViewportWidget::clip_axis_changed, this, [this](ClipAxis ax) {
@@ -193,7 +196,7 @@ void MainWindow::setup_menus_and_toolbar() {
     for (QAction* a : clip_group_->actions()) {
       const bool match = (a->data().toInt() == static_cast<int>(ax));
       a->blockSignals(true); a->setChecked(match); a->blockSignals(false);
-      if (match) btn_clip_->setToolTip(a->text());
+      if (match) btn_clip_->setToolTip("Section Clip: " + a->text());
     }
   });
   connect(viewport_, &ViewportWidget::volume_edges_toggled, this, [this](bool on) {
@@ -237,10 +240,10 @@ void MainWindow::setup_menus_and_toolbar() {
   measure_plane_group_ = new QActionGroup(meas_menu);
   measure_plane_group_->setExclusive(true);
   const struct { const char* label; const char* tip; MeasurePlane plane; } kMeasModes[] = {
-      {"Measure: 3D", "Measure 3D distance (M)", MeasurePlane::Dist3D},
-      {"Measure: XY Plane (2D)", "Measure 2D distance in XY plane (M)", MeasurePlane::XY},
-      {"Measure: YZ Plane (2D)", "Measure 2D distance in YZ plane (M)", MeasurePlane::YZ},
-      {"Measure: XZ Plane (2D)", "Measure 2D distance in XZ plane (M)", MeasurePlane::XZ},
+      {"3D Distance", "Measure 3D distance (M)", MeasurePlane::Dist3D},
+      {"XY Plane (2D)", "Measure 2D distance in XY plane (M)", MeasurePlane::XY},
+      {"YZ Plane (2D)", "Measure 2D distance in YZ plane (M)", MeasurePlane::YZ},
+      {"XZ Plane (2D)", "Measure 2D distance in XZ plane (M)", MeasurePlane::XZ},
   };
   for (const auto& mm : kMeasModes) {
     QAction* a = meas_menu->addAction(mm.label);
@@ -307,6 +310,9 @@ void MainWindow::setup_menus_and_toolbar() {
     app_state_.clear_selection();
     viewport_->clear_measurement();
   });
+  act_delete_ = edit_menu->addAction("Delete Selected", QKeySequence::Delete,
+                                     this, &MainWindow::on_delete_selected_volumes);
+  wire_edit_actions();
   edit_menu->addSeparator();
   edit_menu->addAction("Preferences...", QKeySequence("Ctrl+,"), this, &MainWindow::on_preferences);
 
@@ -382,7 +388,7 @@ void MainWindow::setup_menus_and_toolbar() {
         "F5 / F7 / F12 : Run All / Verify / Toggle Console\n"
         "F / 1 / 3 / 7 / 5 : Fit / Front / Right / Top / Ortho\n"
         "W / X / T / G : Wireframe / X-Ray / Volume Edges / Grid\n"
-        "H / Shift+H / I : Hide / Show All / Isolate");
+        "H / Shift+H / I / Del : Hide / Show All / Isolate / Delete Selected");
   });
   help_menu->addAction("About MeshX", this, [this] {
     QMessageBox::about(this, "About MeshX",
@@ -395,13 +401,13 @@ void MainWindow::refresh_icons() {
   setWindowIcon(make_icon(IconId::AppLogo, col, 32));
   const std::pair<QAction*, IconId> act_icons[] = {
       {act_import_, IconId::Import}, {act_open_proj_, IconId::Open}, {act_save_proj_, IconId::Save},
-      {act_save_proj_as_, IconId::Save}, {act_run_, IconId::RunAll}, {act_verify_, IconId::Verify},
+      {act_save_proj_as_, IconId::Save}, {act_undo_, IconId::Undo}, {act_redo_, IconId::Redo}, {act_run_, IconId::RunAll}, {act_verify_, IconId::Verify},
       {act_export_, IconId::Export}, {act_fit_, IconId::FitView}, {act_edges_, IconId::ShadedEdges},
       {act_shaded_, IconId::Shaded}, {act_wire_, IconId::Wireframe}, {act_xray_, IconId::XRay},
       {act_vol_edges_, IconId::VolumeEdges},
       {act_grid_, IconId::Grid}, {act_ortho_, IconId::Ortho}, {act_theme_, IconId::ThemeToggle},
       {act_cancel_, IconId::Cancel}, {act_fem_mesh_, IconId::RunAll}, {act_fem_refine_, IconId::Heal},
-      {act_fem_verify_, IconId::Verify}, {act_fem_export_, IconId::Export},
+      {act_fem_verify_, IconId::Verify}, {act_fem_export_, IconId::Export}, {act_delete_, IconId::Trash},
   };
   for (const auto& [a, id] : act_icons) if (a) a->setIcon(make_icon(id, col, 22));
   if (btn_color_by_) btn_color_by_->setIcon(make_icon(IconId::ColorBy, col, 22));

@@ -236,6 +236,11 @@ class Project {
                               bool overwrite = true);
   bool rename_volume(std::uint32_t volume_id, std::string_view new_name);
   bool set_volume_color(std::uint32_t volume_id, Rgb color);
+  std::size_t delete_volumes(const std::vector<std::uint32_t>& volume_ids);
+
+  // Lightweight immutable state checkpoint for GUI undo/redo of destructive edits
+  std::shared_ptr<const void> capture_checkpoint() const;
+  bool restore_checkpoint(const std::shared_ptr<const void>& checkpoint);
   std::size_t set_surface_bc(const std::vector<std::uint32_t>& surface_ids,
                              std::string_view kind);
   std::vector<std::uint32_t> unassigned_volumes() const;

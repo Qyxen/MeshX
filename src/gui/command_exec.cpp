@@ -46,6 +46,7 @@ constexpr CommandEntry kCommands[] = {
     {"grid", "grid [on|off]", "Toggle ground reference grid", false},
     {"ortho", "ortho [on|off]", "Toggle orthographic projection", false},
     {"select", "select <id...>", "Select volumes by ID", false},
+    {"delete", "delete [id...]", "Delete selected or specified volumes", true},
     {"hide", "hide [id...]", "Hide selected or specified volumes", false},
     {"isolate", "isolate [id]", "Isolate selected or specified volume", false},
     {"show", "show [all]", "Show all volumes", false},
@@ -178,6 +179,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   }
   if (cmd == "isolate") { if (toks.size() >= 2) app_state_.select_volumes({toks[1].toUInt()}); viewport_->isolate_selected(); finish_sync(true); return; }
   if (cmd == "show") { app_state_.set_hidden({}); finish_sync(true); return; }
+  if (cmd == "delete") { delete_volumes_cmd(toks, trimmed, from_console); return; }
   if (cmd == "volumes") {
     QString out = QString("Volumes (%1):").arg(snapshot_.volumes.size());
     for (const auto& v : snapshot_.volumes)

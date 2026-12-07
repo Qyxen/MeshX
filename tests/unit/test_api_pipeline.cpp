@@ -306,3 +306,62 @@ MESHX_TEST("Phase F4: Project FEM workflow, recipe, C ABI, and Exodus re-import"
   fs::remove(rep_p);
   fs::remove(rec_p);
 }
+
+MESHX_TEST("Project delete_volumes on CAD and conformal mesh with checkpoint undo") {
+  if (!is_gmsh_backend_available()) return;
+
+  namespace fs = std::filesystem;
+  const fs::path brep_p = fs::temp_directory_path() / "meshx_del_two_box.brep";
+  {
+    TopoDS_Shape s1 = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 3, 3, 3).Shape();
+    TopoDS_Shape s2 = BRepPrimAPI_MakeBox(gp_Pnt(3, 0, 0), 3, 3, 3).Shape();
+    BRep_Builder b;
+    TopoDS_Compound comp;
+    b.MakeCompound(comp);
+    b.Add(comp, s1);
+    b.Add(comp, s2);
+    BRepTools::Write(comp, brep_p.string().c_str());
+  }
+
+  Project p;
+  MESHX_REQUIRE(p.import_cad(brep_p.string()).is_ok());
+  MESHX_REQUIRE(p.imprint().is_ok());
+  MESHX_REQUIRE(p.assign_material({1}, "copper") == 1);
+  MESHX_REQUIRE(p.assign_material({2}, "steel") == 1);
+  p.set_volume_mesh_size(1, 0.2, 1.5);
+  p.set_volume_mesh_size(2, 0.2, 1.5);
+  MESHX_CHECK(p.set_volume_block({1}, 11, "b1") == 1);
+  MESHX_CHECK(p.set_volume_block({2}, 22, "b2") == 1);
+
+  FemMeshSpec spec;
+  spec.mesher = "gmsh";
+  spec.max_mesh_size = 1.5;
+  MESHX_REQUIRE(p.generate_fem_mesh(spec).is_ok());
+  const std::size_t tets_both = p.tetrahedra_count();
+  MESHX_REQUIRE(tets_both > 10);
+
+  const auto cp = p.capture_checkpoint();
+  MESHX_CHECK(p.delete_volumes({1}) == 1);
+  MESHX_REQUIRE(p.volumes().size() == 1);
+  MESHX_CHECK(p.volumes()[0].id == 2);
+  MESHX_CHECK(p.volumes()[0].material == "steel");
+  MESHX_CHECK(p.volume_mesh_sizes().count(1) == 0);
+  MESHX_CHECK(p.volume_mesh_sizes().count(2) == 1);
+  MESHX_CHECK(p.tetrahedra_count() > 0 && p.tetrahedra_count() < tets_both);
+
+  auto q = p.verify_fem(0.05);
+  MESHX_REQUIRE(q.is_ok());
+  MESHX_CHECK(q.value().conformal_boundary);
+  MESHX_CHECK(q.value().total_blocks == 1);
+
+  MESHX_REQUIRE(p.restore_checkpoint(cp));
+  MESHX_CHECK(p.volumes().size() == 2);
+  MESHX_CHECK(p.tetrahedra_count() == tets_both);
+
+  MESHX_CHECK(p.delete_volumes({1, 2}) == 2);
+  MESHX_CHECK(p.volumes().empty());
+  MESHX_CHECK(!p.has_geometry());
+  MESHX_CHECK(!p.has_facets());
+
+  fs::remove(brep_p);
+}

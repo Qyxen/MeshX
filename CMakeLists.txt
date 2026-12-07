@@ -152,6 +152,7 @@ target_link_libraries(meshx_verify
 add_library(meshx_api STATIC
   src/api/inspect.cpp
   src/api/project.cpp
+  src/api/project_edit.cpp
   src/api/project_fem.cpp
   src/api/project_fem_refine.cpp
   src/api/python_cad.cpp
@@ -233,6 +234,7 @@ if(MESHX_WITH_GUI)
     src/gui/command_exec.cpp
     src/gui/viewport_hud.cpp
     src/gui/viewport_overlay.cpp
+    src/gui/viewport_viewcube.cpp
     src/gui/viewport_scene.cpp
     src/gui/viewport_scene_fem.cpp
     src/gui/viewport_region.cpp
@@ -245,6 +247,7 @@ if(MESHX_WITH_GUI)
     src/gui/fem_pipeline_panel_local.cpp
     src/gui/main_window_menus.cpp
     src/gui/main_window_docks.cpp
+    src/gui/main_window_edit.cpp
     src/gui/main_window_export.cpp
     src/gui/main_window_workbench.cpp
     src/gui/main_window_regions.cpp

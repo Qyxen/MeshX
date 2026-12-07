@@ -3,6 +3,7 @@
 
 #include <QHash>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPixmap>
 
 #include <cstdint>
@@ -313,11 +314,24 @@ QIcon make_icon(IconId id, const QColor& color, int size) {
       p.drawLine(QPointF(5, 12), QPointF(19, 12));
       p.drawLine(QPointF(12, 5), QPointF(12, 19));
       break;
-    case IconId::ClipPlane:
-      draw_cube_outline(p);
-      p.setPen(QPen(sky, 2.0));
-      p.drawLine(QPointF(3, 12), QPointF(21, 12));
+    case IconId::ClipPlane: {
+      // Shaded lower volume + dashed clipped-away top + protruding teal/amber section slice
+      p.setPen(QPen(QColor(148, 163, 184), 1.15, Qt::DashLine, Qt::RoundCap, Qt::RoundJoin));
+      p.drawPolygon(QPolygonF({{12, 3.2}, {19.5, 7.4}, {12, 11.6}, {4.5, 7.4}}));
+      p.drawLine(QPointF(4.5, 7.4), QPointF(4.5, 11.6)); p.drawLine(QPointF(19.5, 7.4), QPointF(19.5, 11.6));
+      p.setPen(QPen(QColor(30, 64, 175), 1.25, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.setBrush(QColor(147, 197, 253)); p.drawPolygon(QPolygonF({{4.5, 11.6}, {12, 15.8}, {12, 20.6}, {4.5, 16.4}}));
+      p.setBrush(QColor(96, 165, 250)); p.drawPolygon(QPolygonF({{19.5, 11.6}, {12, 15.8}, {12, 20.6}, {19.5, 16.4}}));
+      p.setBrush(QColor(254, 243, 199)); p.setPen(QPen(orange, 1.45, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.drawPolygon(QPolygonF({{12, 7.4}, {19.5, 11.6}, {12, 15.8}, {4.5, 11.6}}));
+      p.setPen(QPen(orange, 1.05, Qt::SolidLine, Qt::RoundCap));
+      p.drawLine(QPointF(7.5, 10.2), QPointF(9.6, 14.1));
+      p.drawLine(QPointF(10.5, 8.7), QPointF(13.5, 14.5));
+      p.drawLine(QPointF(14.4, 9.1), QPointF(16.5, 13.0));
+      p.setBrush(Qt::NoBrush); p.setPen(QPen(teal, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.drawPolygon(QPolygonF({{12, 6.2}, {21.5, 11.6}, {12, 17.0}, {2.5, 11.6}}));
       break;
+    }
     case IconId::EyeOn:
       p.setPen(QPen(teal, 1.7));
       p.drawEllipse(QPointF(12, 12), 8, 5);
@@ -460,6 +474,22 @@ QIcon make_icon(IconId id, const QColor& color, int size) {
       p.drawLine(QPointF(12.0, 4.5), QPointF(12.0, 19.5));
       p.drawLine(QPointF(4.5, 12.0), QPointF(19.5, 12.0));
       break;
+    case IconId::Undo: {
+      p.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      QPainterPath path; path.moveTo(5.5, 9.0); path.lineTo(13.5, 9.0);
+      path.quadTo(19.0, 9.0, 19.0, 13.8); path.quadTo(19.0, 18.5, 13.5, 18.5); path.lineTo(9.0, 18.5);
+      p.drawPath(path);
+      p.drawPolyline(QPolygonF({{9.2, 5.2}, {5.0, 9.0}, {9.2, 12.8}}));
+      break;
+    }
+    case IconId::Redo: {
+      p.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      QPainterPath path; path.moveTo(18.5, 9.0); path.lineTo(10.5, 9.0);
+      path.quadTo(5.0, 9.0, 5.0, 13.8); path.quadTo(5.0, 18.5, 10.5, 18.5); path.lineTo(15.0, 18.5);
+      p.drawPath(path);
+      p.drawPolyline(QPolygonF({{14.8, 5.2}, {19.0, 9.0}, {14.8, 12.8}}));
+      break;
+    }
   }
 
   QIcon out(pm);

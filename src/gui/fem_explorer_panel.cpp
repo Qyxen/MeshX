@@ -472,6 +472,8 @@ void FemExplorerPanel::show_context_menu(const QPoint& pos) {
   menu.addAction("Isolate Selected (I)", this, [this] { emit command_requested("isolate"); });
   menu.addAction("Hide Selected (H)", this, [this] { emit command_requested("hide"); });
   menu.addAction("Show All (Shift+H)", this, [this] { emit command_requested("show all"); });
+  menu.addSeparator();
+  menu.addAction("Delete Selected (Del)", this, [this] { emit command_requested("delete"); });
   menu.exec(model_tree_->viewport()->mapToGlobal(pos));
 }
 

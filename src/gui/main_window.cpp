@@ -160,10 +160,8 @@ void MainWindow::refresh_snapshot() {
 }
 
 void MainWindow::refresh_viewport(bool fit_camera) {
-  if (snapshot_.has_facets) {
-    viewport_->set_scene(project_.mesh_buffer(), snapshot_.volumes,
-                         snapshot_.surfaces, fit_camera);
-  }
+  if (snapshot_.has_facets) viewport_->set_scene(project_.mesh_buffer(), snapshot_.volumes, snapshot_.surfaces, fit_camera);
+  else viewport_->set_scene(api::MeshBuffer{}, {}, {}, false);
 }
 
 void MainWindow::refresh_viewport_colors() {

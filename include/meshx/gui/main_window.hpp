@@ -83,6 +83,9 @@ class MainWindow : public QMainWindow {
   QAction* act_fem_verify() const { return act_fem_verify_; }
   QAction* act_fem_export() const { return act_fem_export_; }
   QAction* act_volume_edges() const { return act_vol_edges_; }
+  QAction* act_delete() const { return act_delete_; }
+  QAction* act_undo() const { return act_undo_; }
+  QAction* act_redo() const { return act_redo_; }
   bool is_busy() const { return worker_ != nullptr; }
   ViewportWidget* viewport() const { return viewport_; }
   const ProjectSnapshot& snapshot() const { return snapshot_; }
@@ -177,6 +180,15 @@ class MainWindow : public QMainWindow {
   void on_export_vtu();
   void on_export_msh();
   void on_toggle_theme();
+  void wire_edit_actions();
+  void on_delete_selected_volumes();
+  void delete_volumes_cmd(const QStringList& toks, const QString& raw_cmd, bool from_console);
+  void execute_delete_volumes(const std::vector<std::uint32_t>& ids,
+                              const QString& raw_cmd,
+                              bool from_console);
+  void apply_post_delete_ui(const std::set<std::uint32_t>& sel,
+                            const std::set<std::uint32_t>& hidden,
+                            bool fit_camera);
 
   api::Project project_;
   AppState app_state_;
@@ -253,6 +265,7 @@ class MainWindow : public QMainWindow {
   QAction* act_save_proj_as_ = nullptr;
   QAction* act_undo_ = nullptr;
   QAction* act_redo_ = nullptr;
+  QAction* act_delete_ = nullptr;
   QAction* act_run_ = nullptr;
   QAction* act_verify_ = nullptr;
   QAction* act_export_ = nullptr;

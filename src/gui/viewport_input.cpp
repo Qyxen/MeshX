@@ -253,14 +253,12 @@ bool ViewportWidget::pick_measure_point(const QPoint& pos, bool ortho_lock, Vec3
 void ViewportWidget::show_context_menu(const QPoint& global_pos) {
   QMenu menu(this);
   const bool has_sel = !selected_volumes_.empty();
-  auto* act_mat = menu.addAction("Inspect / Assign Material...");
-  act_mat->setEnabled(has_sel);
-  auto* act_iso = menu.addAction("Isolate Selected (I)");
-  act_iso->setEnabled(has_sel);
-  auto* act_hide = menu.addAction("Hide Selected (H)");
-  act_hide->setEnabled(has_sel);
-  auto* act_show = menu.addAction("Show All Volumes (Shift+H)");
-  act_show->setEnabled(!hidden_volumes_.empty());
+  auto* act_mat = menu.addAction("Inspect / Assign Material..."); act_mat->setEnabled(has_sel);
+  auto* act_iso = menu.addAction("Isolate Selected (I)"); act_iso->setEnabled(has_sel);
+  auto* act_hide = menu.addAction("Hide Selected (H)"); act_hide->setEnabled(has_sel);
+  auto* act_show = menu.addAction("Show All Volumes (Shift+H)"); act_show->setEnabled(!hidden_volumes_.empty());
+  menu.addSeparator();
+  auto* act_del = menu.addAction("Delete Selected (Del)"); act_del->setEnabled(has_sel);
   menu.addSeparator();
   auto* act_zoom = menu.addAction(has_sel ? "Zoom to Selection" : "Fit View (F)");
 
@@ -270,6 +268,7 @@ void ViewportWidget::show_context_menu(const QPoint& global_pos) {
   else if (chosen == act_iso) isolate_selected();
   else if (chosen == act_hide) hide_selected();
   else if (chosen == act_show) show_all_volumes();
+  else if (chosen == act_del) emit delete_selected_requested();
   else if (chosen == act_zoom) zoom_to_selection();
 }
 
@@ -327,6 +326,9 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
   } else if (event->buttons() & Qt::MiddleButton) {
     camera_.pan(static_cast<float>(delta.x()), static_cast<float>(delta.y())); update();
   } else {
+    hover_pos_ = event->pos();
+    const bool over_vc = hit_test_view_cube(event->pos(), size(), camera_.view_matrix()).has_value();
+    if (over_vc) { setCursor(Qt::PointingHandCursor); update(); return; }
     if (hit_test_clip_gizmo(event->pos())) setCursor(Qt::OpenHandCursor);
     else setCursor((pick_mode_ == PickMode::Measure || static_cast<int>(pick_mode_) >= 3) ? Qt::CrossCursor : Qt::ArrowCursor);
     if (pick_mode_ == PickMode::Measure) {
@@ -340,20 +342,12 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
       const auto hit = pick_at(event->pos());
       emit cursor_world_moved(hit.hit, hit.hit_point);
       const std::uint32_t next_hover = hit.hit ? hit.volume_id : 0;
-      hover_pos_ = event->pos();
       if (next_hover != 0) {
         const QString vname = QString::fromStdString(vol_names_[next_hover]);
-        const QString vmat = vol_materials_[next_hover].empty()
-                                 ? "<unassigned>"
-                                 : QString::fromStdString(vol_materials_[next_hover]);
+        const QString vmat = vol_materials_[next_hover].empty() ? "<unassigned>" : QString::fromStdString(vol_materials_[next_hover]);
         hover_tooltip_ = QString("#%1 %2 [%3]").arg(next_hover).arg(vname, vmat);
-      } else {
-        hover_tooltip_.clear();
-      }
-      if (next_hover != hovered_volume_) {
-        hovered_volume_ = next_hover;
-        recolor_mesh_vertices();
-      }
+      } else hover_tooltip_.clear();
+      if (next_hover != hovered_volume_) { hovered_volume_ = next_hover; recolor_mesh_vertices(); }
       update();
     }
   }
@@ -486,6 +480,7 @@ void ViewportWidget::keyPressEvent(QKeyEvent* event) {
     case Qt::Key_G: set_show_grid(!show_grid_); return;
     case Qt::Key_H: if (event->modifiers() & Qt::ShiftModifier) show_all_volumes(); else hide_selected(); return;
     case Qt::Key_I: isolate_selected(); return;
+    case Qt::Key_Delete: emit delete_selected_requested(); return;
     case Qt::Key_Escape:
       if (static_cast<int>(pick_mode_) >= 3 || pick_mode_ == PickMode::Measure) {
         set_pick_mode(PickMode::Volume); emit pick_mode_changed(0); return;
