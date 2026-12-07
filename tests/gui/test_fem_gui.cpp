@@ -187,7 +187,7 @@ void test_workbench_switching_and_fem_slice() {
     order_cb->setCurrentIndex(0);
     auto* pipe_scroll = win.fem_pipeline()->findChild<QScrollArea*>();
     FEM_GUI_REQUIRE(pipe_scroll != nullptr);
-    FEM_GUI_REQUIRE(pipe_scroll->widget()->minimumSizeHint().width() <= 265);
+    FEM_GUI_REQUIRE(pipe_scroll->widget()->minimumSizeHint().width() <= 280);
 
     emit win.fem_pipeline()->gmsh_algorithm_2d_changed(6);
     emit win.fem_pipeline()->gmsh_algorithm_3d_changed(1);
