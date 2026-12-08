@@ -176,6 +176,10 @@ class MainWindow : public QMainWindow {
   void on_fem_auto_refine();
   void on_fem_local_refine();
   void on_fem_verify();
+  bool try_execute_fem_command(const QString& cmd,
+                               const QStringList& toks,
+                               const QString& raw_cmd,
+                               bool from_console);
   void on_export_exodus();
   void on_export_vtu();
   void on_export_msh();

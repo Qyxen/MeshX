@@ -31,6 +31,10 @@ constexpr CommandEntry kCommands[] = {
     {"facet", "facet [defl] [ang] [min] [max] [mesher] [tet|surf]", "Run shared-edge watertight faceting", true},
     {"verify", "verify [ray_samples]", "Run watertight/overlap/ray verification", true},
     {"verify_openmc", "verify_openmc [particles] [vol_samples] [python]", "Run OpenMC dummy-material volume + transport check", true},
+    {"fem_mesh", "fem_mesh", "Generate conformal FEM 3D tetrahedral mesh", true},
+    {"fem_refine", "fem_refine", "Run global FEM adaptive auto-refinement", true},
+    {"fem_local_refine", "fem_local_refine [vol_id...]", "Run local FEM auto-refinement on specified/selected volumes", true},
+    {"fem_verify", "fem_verify", "Run FEM mesh quality & Exodus conformity audit", false},
     {"export", "export <path.h5m> [--vtk v] [--msh m] [--tet-h5m t]", "Export DAGMC .h5m (plus .vtk/.msh/volumetric .h5m)", true},
     {"exportmesh", "exportmesh <path.msh|path.h5m|path.vtk>", "Export conformal .msh, volumetric .h5m, or .vtk mesh", true},
     {"run_all", "run_all", "Run heal -> imprint -> facet -> verify", true},
@@ -119,7 +123,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     if (!info.isEmpty()) { if (ok) command_dock_->log_info(info); else command_dock_->log_error(info); }
     if (!from_console) command_dock_->echo_command(trimmed, ok);
   };
-
+  if (try_execute_fem_command(cmd, toks, trimmed, from_console)) return;
   if (cmd == "help") { finish_sync(true, command_help_text()); return; }
   if (cmd == "clear") { command_dock_->clear_console(); return; }
   if (cmd == "fit") { viewport_->fit_view(); finish_sync(true); return; }
@@ -213,16 +217,13 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     if (toks.size() >= 4 && toks[1].toLower() == "id") {
       const std::uint32_t vid = toks[2].toUInt();
       const std::size_t n = project_.assign_material({vid}, toks[3].toStdString(), true);
-      finish_mat(n > 0, tr("Assign Material"), QString("Assigned '%1' to volume #%2.").arg(toks[3]).arg(vid));
-      return;
+      finish_mat(n > 0, tr("Assign Material"), QString("Assigned '%1' to volume #%2.").arg(toks[3]).arg(vid)); return;
     }
     if (toks.size() >= 3) {
       const std::size_t n = project_.assign_material_by_glob(toks[1].toStdString(), toks[2].toStdString(), true);
-      finish_mat(true, tr("Assign Material by Glob"), QString("Assigned '%1' to %2 volume(s).").arg(toks[2]).arg(n));
-      return;
+      finish_mat(true, tr("Assign Material by Glob"), QString("Assigned '%1' to %2 volume(s).").arg(toks[2]).arg(n)); return;
     }
-    finish_sync(false, "Usage: material <glob> <mat>  OR  material id <id> <mat>");
-    return;
+    finish_sync(false, "Usage: material <glob> <mat>  OR  material id <id> <mat>"); return;
   }
   if (cmd == "bc") {
     if (toks.size() >= 9 && toks[1].toLower() == "plane") {

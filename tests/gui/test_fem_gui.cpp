@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QPushButton>
 #include <QScrollArea>
+#include <QTableWidget>
 
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepTools.hxx>
@@ -15,6 +17,8 @@
 
 #include "meshx/api/project.hpp"
 #include "meshx/fem/exodus_io.hpp"
+#include "meshx/gui/command_exec.hpp"
+#include "meshx/gui/diagnostics_panel.hpp"
 #include "meshx/gui/main_window.hpp"
 #include "meshx/gui/viewport_overlay.hpp"
 #include "meshx/gui/viewport_scene.hpp"
@@ -463,9 +467,31 @@ void test_workbench_switching_and_fem_slice() {
 
 }  // namespace
 
+void test_fem_diagnostics_quick_fixes() {
+  DiagnosticsPanel panel;
+  QString last_cmd;
+  QObject::connect(&panel, &DiagnosticsPanel::fix_action_requested, [&](const QString& cmd) { last_cmd = cmd; });
+  panel.set_issues({{"warning", "poor_tet_quality", 4, {1, 2, 3}, "Block 4 poor"},
+                    {"warning", "cad_mesh_volume_error", 8, {4, 5, 6}, "Block 8 vol err"},
+                    {"info", "thin_shell_aspect_ratio", 5, {7, 8, 9}, "Thin shell 5"},
+                    {"error", "missing_volume_tets", 2, {0, 0, 0}, "Missing tets"}});
+  auto* tbl = panel.findChild<QTableWidget*>();
+  FEM_GUI_REQUIRE(tbl && tbl->rowCount() == 4);
+  auto btn = [&](int r) { return qobject_cast<QPushButton*>(tbl->cellWidget(r, 5)); };
+  FEM_GUI_REQUIRE(btn(0)->text() == "Auto-Refine Block" && btn(0)->isEnabled());
+  FEM_GUI_REQUIRE(btn(1)->text() == "Refine Block" && btn(1)->isEnabled());
+  FEM_GUI_REQUIRE(btn(2)->text() == "Info Only" && !btn(2)->isEnabled());
+  FEM_GUI_REQUIRE(btn(3)->text() == "Remesh 3D FEM" && btn(3)->isEnabled());
+  btn(0)->click(); FEM_GUI_REQUIRE(last_cmd == "fem_local_refine 4");
+  btn(1)->click(); FEM_GUI_REQUIRE(last_cmd == "fem_local_refine 8");
+  btn(3)->click(); FEM_GUI_REQUIRE(last_cmd == "fem_mesh");
+  FEM_GUI_REQUIRE(known_command_names().contains("fem_local_refine") && known_command_names().contains("fem_refine"));
+}
+
 int main(int argc, char** argv) {
   QApplication app(argc, argv);
   test_workbench_switching_and_fem_slice();
+  test_fem_diagnostics_quick_fixes();
   std::cout << "test_fem_gui: all checks passed\n";
   return 0;
 }

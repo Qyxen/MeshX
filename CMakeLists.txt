@@ -241,6 +241,7 @@ if(MESHX_WITH_GUI)
     src/gui/properties_panel.cpp
     src/gui/command_dock.cpp
     src/gui/command_exec.cpp
+    src/gui/command_exec_fem.cpp
     src/gui/viewport_hud.cpp
     src/gui/viewport_overlay.cpp
     src/gui/viewport_viewcube.cpp

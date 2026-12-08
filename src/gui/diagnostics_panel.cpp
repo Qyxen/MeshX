@@ -45,6 +45,25 @@ QLabel* make_kpi_card(const QString& title, QWidget* parent, QHBoxLayout* row) {
 
 QString suggested_fix_for_code(const QString& code, std::uint32_t entity_id, QString& out_cmd) {
   const QString low = code.toLower();
+  if (low == "poor_tet_quality" || low == "inverted_tets" || low == "cad_mesh_volume_error") {
+    out_cmd = entity_id ? QString("fem_local_refine %1").arg(entity_id) : QString("fem_refine");
+    if (!entity_id) return "Global Auto-Refine";
+    return (low == "cad_mesh_volume_error") ? "Refine Block" : "Auto-Refine Block";
+  }
+  if (low == "missing_volume_tets" || low == "invalid_tet_node" ||
+      low == "invalid_tet10_node" || low == "boundary_nonconformal" || low == "empty_mesh") {
+    out_cmd = "fem_mesh";
+    return "Remesh 3D FEM";
+  }
+  if (low == "thin_shell_aspect_ratio") {
+    out_cmd.clear();
+    return "Info Only";
+  }
+  if (low == "unset_block_id" || low == "duplicate_block_id" || low == "missing_sidesets" ||
+      low == "empty_sideset" || low == "empty_nodeset" || low == "invalid_nodeset_node") {
+    out_cmd = "fem_verify";
+    return "Re-audit FEM";
+  }
   if (low.contains("mat") || low.contains("unassigned")) {
     out_cmd = entity_id ? QString("material id %1 steel").arg(entity_id) : QString("material * steel");
     return "Assign default material";
@@ -134,7 +153,10 @@ void DiagnosticsPanel::rebuild_table() {
 
     const int row = table_->rowCount();
     table_->insertRow(row);
-    auto* sev_item = new QTableWidgetItem(sev == "ERROR" ? "✕ ERROR" : "⚠ WARN");
+    const QString sev_lbl = (sev == "ERROR")
+                                ? QString("✕ ERROR")
+                                : (sev.startsWith("WARN") ? QString("⚠ WARN") : QString("ℹ INFO"));
+    auto* sev_item = new QTableWidgetItem(sev_lbl);
     sev_item->setData(Qt::UserRole, i);
     if (sev == "ERROR") sev_item->setForeground(QColor(tok.status_error));
     else if (sev.startsWith("WARN")) sev_item->setForeground(QColor(tok.status_warn));
@@ -152,8 +174,12 @@ void DiagnosticsPanel::rebuild_table() {
     QString fix_cmd;
     const QString fix_lbl = suggested_fix_for_code(code, iss.entity_id, fix_cmd);
     auto* fix_btn = new QPushButton(fix_lbl, table_);
-    connect(fix_btn, &QPushButton::clicked, this,
-            [this, fix_cmd] { emit fix_action_requested(fix_cmd); });
+    if (fix_cmd.isEmpty()) {
+      fix_btn->setEnabled(false);
+    } else {
+      connect(fix_btn, &QPushButton::clicked, this,
+              [this, fix_cmd] { emit fix_action_requested(fix_cmd); });
+    }
     table_->setCellWidget(row, 5, fix_btn);
   }
 }
