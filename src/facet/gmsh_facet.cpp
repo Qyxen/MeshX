@@ -71,7 +71,7 @@ int resolve_gmsh_threads(const FacetingSpec& spec) {
     return std::clamp(spec.gmsh_threads, 1, 64);
   }
   const unsigned hw = std::thread::hardware_concurrency();
-  return static_cast<int>(std::clamp(hw > 0 ? std::min(hw, 8U) : 2U, 1U, 8U));
+  return static_cast<int>(std::clamp(hw > 0 ? std::min(hw, 4U) : 2U, 1U, 4U));
 }
 
 Status run_gmsh_process(const std::string& gmsh_bin,
@@ -170,7 +170,11 @@ std::string build_gmsh_geo_script(const std::string& brep_filename,
       << "Mesh.MaxNumThreads1D = 1;\nMesh.MaxNumThreads2D = " << (safe_fallback ? 1 : nthreads)
       << ";\nMesh.MaxNumThreads3D = " << nthreads << ";\n"
       << "Merge \"" << brep_filename << "\";\n";
-  const int alg2d = safe_fallback ? 1 : (spec.gmsh_algorithm_2d > 0 ? spec.gmsh_algorithm_2d : 5);
+  int alg2d = safe_fallback ? 1 : (spec.gmsh_algorithm_2d > 0 ? spec.gmsh_algorithm_2d : 5);
+  if (!safe_fallback && !spec.regions.empty() && alg2d == 6) {
+    alg2d = 5;
+  }
+  const int alg3d = safe_fallback ? 1 : (spec.gmsh_algorithm_3d > 0 ? spec.gmsh_algorithm_3d : 10);
   out << "Mesh.Algorithm = " << alg2d << ";\nMesh.AlgorithmSwitchOnFailure = 1;\n"
       << "Mesh.LcIntegrationPrecision = " << (safe_fallback ? "2e-3" : "1e-3") << ";\n"
       << "Mesh.MeshSizeFromCurvature = " << ((safe_fallback || !spec.curvature_sizing) ? 0 : pts_per_circle) << ";\n"
@@ -180,13 +184,16 @@ std::string build_gmsh_geo_script(const std::string& brep_filename,
   if (spec.element_order == 2 && spec.fast_order2) {
     out << "Mesh.SecondOrderLinear = 1;\n";
   }
+  if (!safe_fallback && spec.optimize_mesh && spec.regions.empty() && spec.generate_volume_tets) {
+    out << "Mesh.Smoothing = 5;\n";
+  }
   if (spec.generate_volume_tets && spec.optimize_mesh) {
-    out << "Mesh.Optimize = 1;\nMesh.OptimizeThreshold = " << (plan.has_ultra_thin ? "0.01" : "0.2") << ";\n";
+    const char* opt_thr = plan.all_ultra_thin ? "0.01" : (alg3d == 1 ? "0.25" : "0.2");
+    out << "Mesh.Optimize = 1;\nMesh.OptimizeThreshold = " << opt_thr << ";\n";
   }
   detail::emit_gmsh_sizing_fields(out, model, spec, plan, safe_fallback);
 
   if (spec.generate_volume_tets) {
-    const int alg3d = safe_fallback ? 1 : (spec.gmsh_algorithm_3d > 0 ? spec.gmsh_algorithm_3d : 10);
     out << "Mesh.Algorithm3D = " << alg3d << ";\n";
     out << "Mesh 3;\n";
   } else {

@@ -62,12 +62,9 @@ void test_workbench_switching_and_fem_slice() {
   }
 
   MainWindow win;
-  win.resize(1360, 840);
-  (void)win.grab();
-  QApplication::processEvents();
-
-  win.set_workbench(WorkbenchMode::Dagmc);
-  QApplication::processEvents();
+  win.resize(1360, 840); (void)win.grab(); QApplication::processEvents();
+  win.workbench_switcher()->setCurrentIndex(1); FEM_GUI_REQUIRE(win.workbench() == WorkbenchMode::Fem);
+  win.set_workbench(WorkbenchMode::Dagmc); QApplication::processEvents();
   FEM_GUI_REQUIRE(win.workbench() == WorkbenchMode::Dagmc);
   FEM_GUI_REQUIRE(win.properties_panel()->summary_units_text() == "cm (DAGMC)");
   FEM_GUI_REQUIRE(win.properties_panel()->title_text() == "Inspector — Project Summary");
@@ -103,6 +100,8 @@ void test_workbench_switching_and_fem_slice() {
   FEM_GUI_REQUIRE(win.pipeline_stack()->currentIndex() == 1);
   FEM_GUI_REQUIRE(!win.act_run_dagmc()->isVisible());
   FEM_GUI_REQUIRE(win.act_fem_mesh()->isVisible());
+  FEM_GUI_REQUIRE(win.act_poor_markers() && win.act_poor_markers()->isChecked() && win.viewport()->show_poor_tet_markers());
+  win.act_poor_markers()->setChecked(false); FEM_GUI_REQUIRE(!win.viewport()->show_poor_tet_markers()); win.act_poor_markers()->setChecked(true);
   FEM_GUI_REQUIRE(win.snapshot().volumes.size() == 2);
   FEM_GUI_REQUIRE(win.app_state()->selection().volumes.count(1) == 1);
   FEM_GUI_REQUIRE(win.fem_explorer()->model_tree()->columnCount() == 2);
@@ -225,7 +224,8 @@ void test_workbench_switching_and_fem_slice() {
     // Partial RefinementRegion UI: visual mouse selection + Scope toggle + live preview count
     win.fem_pipeline()->local_target_mode_combo()->setCurrentIndex(1);
     auto* rw = win.fem_pipeline()->local_region_widget();
-    FEM_GUI_REQUIRE(rw != nullptr);
+    FEM_GUI_REQUIRE(rw != nullptr && !rw->paint_button()->icon().isNull() && !rw->lasso_button()->icon().isNull() &&
+                    !rw->zone_button()->icon().isNull() && !rw->erase_button()->icon().isNull());
     api::RefinementRegionInfo drawn;
     drawn.shape = 1;  // Box drawn visually with mouse
     drawn.center = {2.0, 2.0, 2.0};

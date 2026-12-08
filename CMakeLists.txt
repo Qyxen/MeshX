@@ -126,6 +126,8 @@ target_link_libraries(meshx_dagmc
 # FEM 3D tet optimization, conformal auto-refinement, and Exodus II I/O
 add_library(meshx_fem STATIC
   src/fem/tet_optimize.cpp
+  src/fem/tet_cavity_repair.cpp
+  src/fem/fem_adaptive_repair.cpp
   src/fem/fem_refine.cpp
   src/fem/exodus_cdf.cpp
   src/fem/exodus_netcdf.cpp
@@ -135,7 +137,7 @@ add_library(meshx_fem STATIC
 add_library(meshx::fem ALIAS meshx_fem)
 target_link_libraries(meshx_fem
   PUBLIC meshx::dagmc
-  PRIVATE TKernel TKMath meshx_warnings
+  PRIVATE TKernel TKMath TKBRep TKG3d TKGeomBase TKGeomAlgo meshx_warnings
 )
 if(MESHX_WITH_EXODUS AND NETCDF_INCLUDE_DIR AND NETCDF_LIBRARY)
   target_include_directories(meshx_fem SYSTEM PRIVATE ${NETCDF_INCLUDE_DIR})

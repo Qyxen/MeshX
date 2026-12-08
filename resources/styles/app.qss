@@ -51,7 +51,7 @@ QCheckBox::indicator:checked {
 }
 
 QMenuBar {
-  background-color: @bg_base@;
+  background-color: @bg_menubar@;
   border-bottom: 1px solid @border_subtle@;
   padding: 2px 6px;
 }
@@ -107,18 +107,18 @@ QToolBar {
   background-color: @bg_base@;
   border-bottom: 1px solid @border_subtle@;
   spacing: 3px;
-  padding: 4px 8px;
+  padding: 0px 2px;
 }
 QToolBar::separator {
   background-color: @border_subtle@;
   width: 1px;
-  margin: 5px 6px;
+  margin: 2px 6px;
 }
 QToolBar QToolButton {
   background-color: transparent;
   border: 1px solid transparent;
   border-radius: 5px;
-  padding: 4px 6px;
+  padding: 1px 5px;
 }
 QToolBar QToolButton:hover {
   background-color: @bg_hover@;
@@ -132,10 +132,10 @@ QToolBar QToolButton:checked {
   border: 1px solid @focus_ring@;
 }
 QToolBar QToolButton[popupMode="1"] {
-  padding: 4px 18px 4px 6px;
+  padding: 1px 18px 1px 5px;
 }
 QToolBar QToolButton[popupMode="2"] {
-  padding: 4px 19px 4px 6px;
+  padding: 1px 19px 1px 5px;
 }
 QToolBar QToolButton[popupMode="2"]::menu-indicator {
   subcontrol-origin: padding;

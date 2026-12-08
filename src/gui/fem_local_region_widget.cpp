@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "meshx/gui/fem_local_region_widget.hpp"
 
+#include <QColor>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -9,6 +10,9 @@
 
 #include <algorithm>
 #include <cmath>
+
+#include "meshx/gui/icons.hpp"
+#include "meshx/gui/theme.hpp"
 
 namespace meshx::gui {
 namespace {
@@ -34,6 +38,7 @@ QPushButton* mk_tool_btn(QWidget* p, const QString& text, const QString& tip, bo
   auto* b = new QPushButton(text, p);
   b->setMinimumWidth(0);
   b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  b->setIconSize(QSize(16, 16));
   b->setCheckable(checkable);
   b->setToolTip(tip);
   return b;
@@ -264,6 +269,14 @@ FemLocalRegionWidget::FemLocalRegionWidget(QWidget* parent) : QWidget(parent) {
     if (rid == 0) cur_elems_lbl_->setText("—");
     emit active_region_changed(rid);
   });
+  refresh_icons(icon_color_for_theme(ThemeMode::Light));
+}
+
+void FemLocalRegionWidget::refresh_icons(const QColor& color) {
+  if (btn_paint_) btn_paint_->setIcon(make_icon(IconId::PaintBrush, color, 16));
+  if (btn_lasso_) btn_lasso_->setIcon(make_icon(IconId::Lasso, color, 16));
+  if (btn_zone_) btn_zone_->setIcon(make_icon(IconId::ZoneBox, color, 16));
+  if (btn_erase_) btn_erase_->setIcon(make_icon(IconId::Eraser, color, 16));
 }
 
 std::uint32_t FemLocalRegionWidget::selected_region_id() const {

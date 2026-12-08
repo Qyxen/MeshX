@@ -43,6 +43,13 @@ struct AutoRefineResult {
   std::vector<SurfaceId> refined_surfaces;
 };
 
+// Compute CAD bounding-diagonal to wall-thickness aspect ratio for each volume.
+std::vector<double> compute_cad_aspect_ratios(const geom::Model& model);
+
+// Unified TET4 quality score (knupp SJ + aspect ratio + dihedral bounds); optionally flags poor tets.
+double fem_tet_quality_score(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d,
+                             double min_sj = 0.15, bool* out_poor = nullptr);
+
 // Compute minimum Knupp scaled Jacobian in [-1, 1] and inverted count for a volume's TET4 mesh.
 std::pair<double, std::size_t> volume_tet4_scaled_jacobian(const FacetModel& mesh,
                                                            std::uint32_t vol_idx);
@@ -52,7 +59,20 @@ std::pair<double, std::size_t> volume_tet4_scaled_jacobian(const FacetModel& mes
 std::size_t optimize_fem_blocks(FacetModel& mesh,
                                 const geom::Model* cad = nullptr,
                                 double quality_threshold = 0.20,
-                                const std::set<std::size_t>* active_vols = nullptr);
+                                const std::set<std::size_t>* active_vols = nullptr,
+                                bool smooth_cad_boundary = false);
+
+// Guarded linear star-cavity & interior-edge repair for surviving poor boundary/corner tets.
+std::size_t repair_poor_tets_cavity(FacetModel& mesh,
+                                    const geom::Model* cad = nullptr,
+                                    double min_scaled_jacobian = 0.15,
+                                    const std::set<std::size_t>* active_vols = nullptr);
+
+// Localized CAD-projected conformal longest-edge tet/tri refinement on target volumes.
+std::size_t adaptive_conformal_refine_fem(FacetModel& mesh,
+                                          const geom::Model* cad,
+                                          const std::set<std::size_t>& target_vols,
+                                          const AutoRefineOptions& opts);
 
 // Promote linear TRI3/TET4 conformal mesh to straight-edged quadratic TRI6/TET10 in Gmsh node order.
 void promote_fem_mesh_to_order2(FacetModel& mesh);

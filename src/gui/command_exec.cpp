@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "meshx/gui/command_exec.hpp"
 
+#include <QDir>
 #include <QElapsedTimer>
 #include <QStatusBar>
 
@@ -46,7 +47,7 @@ constexpr CommandEntry kCommands[] = {
     {"voledges", "voledges [on|off]", "Toggle 3D volume tet mesh edges", false},
     {"view", "view <iso|front|back|left|right|top|bottom>", "Set standard camera view", false},
     {"colorby", "colorby <volume|material|status|bc>", "Color mesh by volume, material, status, or BC", false},
-    {"clip", "clip <off|x|y|z|view> [0..1]", "Toggle dynamic section/clipping plane", false},
+    {"clip", "clip <off|xy|yz|zx|view> [0..1]", "Toggle dynamic section/clipping plane", false},
     {"grid", "grid [on|off]", "Toggle ground reference grid", false},
     {"ortho", "ortho [on|off]", "Toggle orthographic projection", false},
     {"select", "select <id...>", "Select volumes by ID", false},
@@ -57,6 +58,8 @@ constexpr CommandEntry kCommands[] = {
     {"theme", "theme <light|dark>", "Switch Light/Dark UI theme", false},
     {"bgcolor", "bgcolor <auto|cad|studio|white|slate|ocean|twilight|obsidian|carbon|sand|#hex>", "Set 3D viewport background color", false},
     {"clear", "clear", "Clear console output", false},
+    {"pwd", "pwd", "Print current working directory", false},
+    {"cd", "cd <dir>", "Change current working directory", false},
     {"help", "help", "Show this command reference", false},
 };
 
@@ -69,15 +72,9 @@ QStringList split_command_tokens(const QString& line) {
   bool in_token = false;
   for (int i = 0; i < line.size(); ++i) {
     const QChar ch = line[i];
-    if (!quote.isNull()) {
-      if (ch == quote) quote = QChar(); else cur.append(ch);
-      continue;
-    }
+    if (!quote.isNull()) { if (ch == quote) quote = QChar(); else cur.append(ch); continue; }
     if (ch == '"' || ch == '\'') { quote = ch; in_token = true; continue; }
-    if (ch.isSpace()) {
-      if (in_token) { tokens.append(cur); cur.clear(); in_token = false; }
-      continue;
-    }
+    if (ch.isSpace()) { if (in_token) { tokens.append(cur); cur.clear(); in_token = false; } continue; }
     cur.append(ch); in_token = true;
   }
   if (in_token) tokens.append(cur);
@@ -126,6 +123,13 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   if (try_execute_fem_command(cmd, toks, trimmed, from_console)) return;
   if (cmd == "help") { finish_sync(true, command_help_text()); return; }
   if (cmd == "clear") { command_dock_->clear_console(); return; }
+  if (cmd == "pwd") { finish_sync(true, QDir::currentPath()); return; }
+  if (cmd == "cd") {
+    const QString target = (toks.size() >= 2) ? toks[1] : QDir::homePath();
+    if (QDir::setCurrent(target)) { update_cwd_indicator(); finish_sync(true, "Working directory: " + QDir::currentPath()); }
+    else finish_sync(false, "Directory not found: " + target);
+    return;
+  }
   if (cmd == "fit") { viewport_->fit_view(); finish_sync(true); return; }
   if (cmd == "wireframe" || cmd == "xray" || cmd == "voledges") {
     QAction* act = (cmd == "wireframe") ? act_wire_ : ((cmd == "xray") ? act_xray_ : act_vol_edges_);
@@ -162,9 +166,10 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     const QString ax = (toks.size() >= 2) ? toks[1].toLower() : "off";
     const float pos = (toks.size() >= 3) ? toks[2].toFloat() : 0.5f;
     static const struct { const char* k; ClipAxis a; } kA[] = {
-        {"off", ClipAxis::None}, {"none", ClipAxis::None}, {"x", ClipAxis::X}, {"y", ClipAxis::Y}, {"z", ClipAxis::Z}, {"view", ClipAxis::View}, {"camera", ClipAxis::View}};
+        {"off", ClipAxis::None}, {"none", ClipAxis::None}, {"xy", ClipAxis::Z}, {"yz", ClipAxis::X}, {"zx", ClipAxis::Y},
+        {"xz", ClipAxis::Y}, {"x", ClipAxis::X}, {"y", ClipAxis::Y}, {"z", ClipAxis::Z}, {"view", ClipAxis::View}, {"camera", ClipAxis::View}};
     for (const auto& e : kA) if (ax == e.k) { viewport_->set_clip_plane(e.a, pos); finish_sync(true); return; }
-    finish_sync(false, "Usage: clip <off|x|y|z|view> [0..1]"); return;
+    finish_sync(false, "Usage: clip <off|xy|yz|zx|view> [0..1]"); return;
   }
   if (cmd == "grid" || cmd == "ortho") {
     const bool on = (toks.size() >= 2) ? (toks[1].toLower() == "on" || toks[1] == "1") : true;
@@ -232,11 +237,9 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
       const std::size_t n = project_.assign_bc_by_plane(pt, nm, toks[8].toStdString());
       on_settings_changed(pipeline_state_, StepId::Materials);
       mark_dirty(); refresh_snapshot(); refresh_viewport_colors();
-      finish_sync(true, QString("Assigned BC '%1' to %2 surface(s).").arg(toks[8]).arg(n));
-      return;
+      finish_sync(true, QString("Assigned BC '%1' to %2 surface(s).").arg(toks[8]).arg(n)); return;
     }
-    finish_sync(false, "Usage: bc plane <px> <py> <pz> <nx> <ny> <nz> <kind>");
-    return;
+    finish_sync(false, "Usage: bc plane <px> <py> <pz> <nx> <ny> <nz> <kind>"); return;
   }
   if (cmd == "graveyard") {
     settings_.graveyard = true;
@@ -483,11 +486,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
         [this, trimmed, from_console, primary, timer](bool ok, const QString& err) {
           on_step_finished(pipeline_state_, StepId::Export, ok, static_cast<double>(timer->elapsed()) / 1000.0, ok ? primary.toStdString() : err.toStdString());
           if (!ok) command_dock_->log_error("Export failed: " + err);
-          else {
-            command_dock_->log_info("Exported: " + primary);
-            if (toast_) toast_->show_message("Exported " + primary, false);
-            show_status_text("Exported " + primary);
-          }
+          else { command_dock_->log_info("Exported: " + primary); if (toast_) toast_->show_message("Exported " + primary, false); show_status_text("Exported " + primary); }
           if (!from_console) command_dock_->echo_command(trimmed, ok);
         });
     return;

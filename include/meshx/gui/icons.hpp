@@ -62,6 +62,7 @@ enum class IconId {
   FemSurface,
   FemMesh,
   FemRefine,
+  PoorMarkers,
 };
 
 // Render and cache a crisp, multi-DPI vector icon in the requested foreground ink color.

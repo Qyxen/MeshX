@@ -338,6 +338,20 @@ void paint_core_icon(QPainter& p, IconId id, const IconPalette& pal) {
       p.drawPolyline(QPolygonF({{14.4, 5.8}, {18.2, 9.2}, {14.4, 12.6}}));
       break;
     }
+    case IconId::PoorMarkers: {
+      // Subtle warning tetrahedron frame behind a 3-axis red indicator crosshair
+      p.setPen(QPen(pal.ink_soft, 1.15, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.setBrush(with_alpha(pal.red, pal.dark_bg ? 42 : 26));
+      p.drawPolygon(QPolygonF({{12.0, 3.6}, {20.0, 17.6}, {4.0, 17.6}}));
+      p.setPen(QPen(pal.red, 1.85, Qt::SolidLine, Qt::RoundCap));
+      p.drawLine(QPointF(12.0, 4.8), QPointF(12.0, 19.6));
+      p.drawLine(QPointF(5.2, 16.0), QPointF(18.8, 8.6));
+      p.drawLine(QPointF(5.2, 8.6), QPointF(18.8, 16.0));
+      p.setBrush(pal.amber);
+      p.setPen(Qt::NoPen);
+      p.drawEllipse(QPointF(12.0, 12.3), 2.1, 2.1);
+      break;
+    }
     default:
       detail::paint_cad_icon(p, id, pal);
       break;

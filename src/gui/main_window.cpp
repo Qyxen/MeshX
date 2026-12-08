@@ -103,7 +103,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   app_state_.set_workbench(saved_wb);
   sync_workbench_ui(saved_wb);
   if (settings.contains("geometry")) restoreGeometry(settings.value("geometry").toByteArray());
-  if (settings.contains("windowState_v8")) restoreState(settings.value("windowState_v8").toByteArray());
+  if (settings.contains("windowState_v9")) restoreState(settings.value("windowState_v9").toByteArray());
   else reset_workspace_layout();
   refresh_volume_tree();
   refresh_pipeline_cards();
@@ -131,7 +131,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
   settings.setValue("theme", theme_ == ThemeMode::Dark ? "dark" : "light");
   settings.setValue("workbench", app_state_.workbench() == WorkbenchMode::Fem ? "fem" : "dagmc");
   settings.setValue("geometry", saveGeometry());
-  settings.setValue("windowState_v8", saveState());
+  settings.setValue("windowState_v9", saveState());
   QMainWindow::closeEvent(event);
 }
 
@@ -430,6 +430,7 @@ void MainWindow::update_status_badges() {
     else if (watertight_state_ == 0) watertight_badge_->set_status("Watertight: No", "error");
     else watertight_badge_->set_status("Unverified", "muted");
   }
+  update_cwd_indicator();
 }
 
 void MainWindow::mark_dirty(bool dirty) { setWindowModified(dirty); }
