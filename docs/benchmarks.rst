@@ -36,41 +36,41 @@ Measured in the ``moose`` Conda environment using **MeshX** ``0.1.0`` (``build/r
      - Flipped Edges
    * - **cad_to_dagmc (0.14.2)**
      - surface
-     - **5.471**
-     - 5.276..5.495
-     - 592.0
+     - **5.181**
+     - 4.578..5.285
+     - 643.0
      - 110,004
      - 0
      - 0.0031%
      - **0.6121%**
      - 104
+   * - **meshx (0.1.0)**
+     - surface
+     - 5.319
+     - 5.255..5.377
+     - **465.4**
+     - 122,554
+     - 0
+     - 0.0235%
+     - 0.8455%
+     - **0**
    * - **stellarmesh (2.2.0)**
      - surface
-     - 6.694
-     - 6.665..6.804
-     - 782.3
+     - 6.621
+     - 6.607..6.632
+     - 777.4
      - 164,286
      - 0
      - 0.0026%
      - **0.6121%**
      - 104
    * - **meshx (0.1.0)**
-     - surface
-     - 10.132
-     - 9.886..11.526
-     - **474.4**
-     - 122,554
-     - 0
-     - 0.0235%
-     - 0.8455%
-     - **0**
-   * - **meshx (0.1.0)**
      - volume
-     - **17.997**
-     - 17.832..18.125
-     - **487.8**
+     - **12.313**
+     - 12.285..12.413
+     - **476.1**
      - 122,554
-     - **489,015**
+     - **488,644**
      - 0.0235%
      - 0.8455%
      - **0**
@@ -149,9 +149,9 @@ Breaking the surface volume check down by component clarifies why the **total su
 Key Findings
 ------------
 
-1. **Conformal 3D volume meshing reliability:** On the ``volume`` track, **MeshX** was the only tool to complete the coupled surface + 3D tetrahedral pipeline (``489,015`` tetrahedra in ``18.0 s`` median). Both ``cad_to_dagmc`` and ``stellarmesh`` failed 3D meshing on the 360° periodic cylinder seam (``Invalid boundary mesh (overlapping facets) on surface 4`` in Gmsh Delaunay 3D; Stellarmesh also failed with ``HXT 3D mesh failed`` under HXT).
-2. **Lowest memory footprint:** MeshX used the least peak RAM (``474.4 MB`` on ``surface``, ``487.8 MB`` on ``volume``) compared to ``cad_to_dagmc`` (``592.0 MB``) and ``stellarmesh`` (``782.3 MB``), enabled by its C++20 core without PyMOAB or CadQuery runtime overhead during meshing and ``.h5m`` export.
-3. **Surface phase breakdown:** In ``raw_runs.json`` for the ``surface`` track, MeshX's Gmsh meshing step took ``2.40–2.83 s`` and ``.h5m`` export took ``< 0.01 s`` (``0.004–0.007 s``), while explicit B-Rep tolerance healing and priority imprinting (``heal`` + ``imprint``) accounted for ``7.16–8.51 s`` (``~73%`` of MeshX's total time). By comparison, ``cad_to_dagmc`` spent ``0.09–0.24 s`` in import and ``5.18–5.39 s`` in combined imprint/mesh/export, and Stellarmesh spent ``0.13 s`` in import, ``1.34–1.47 s`` in imprint, ``4.01–4.02 s`` in mesh, and ``1.16–1.20 s`` in PyMOAB ``.h5m`` export.
+1. **Conformal 3D volume meshing reliability:** On the ``volume`` track, **MeshX** was the only tool to complete the coupled surface + 3D tetrahedral pipeline (``488,644`` tetrahedra in ``12.31 s`` median). Both ``cad_to_dagmc`` and ``stellarmesh`` failed 3D meshing on the 360° periodic cylinder seam (``Invalid boundary mesh (overlapping facets) on surface 4`` in Gmsh Delaunay 3D; Stellarmesh also failed with ``HXT 3D mesh failed`` under HXT).
+2. **Lowest memory footprint:** MeshX used the least peak RAM (``465.4 MB`` on ``surface``, ``476.1 MB`` on ``volume``) compared to ``cad_to_dagmc`` (``643.0 MB``) and ``stellarmesh`` (``777.4 MB``), enabled by its C++20 core without PyMOAB or CadQuery runtime overhead during meshing and ``.h5m`` export.
+3. **Surface phase breakdown:** In ``raw_runs.json`` for the ``surface`` track, MeshX spent ``0.16–0.17 s`` in import, ``2.44–2.58 s`` in single-pass healing/imprinting/overlap check, ``2.50–2.72 s`` in Gmsh meshing, and ``0.005–0.008 s`` in ``.h5m`` export (``5.32 s`` median total). By comparison, ``cad_to_dagmc`` spent ``0.09–0.10 s`` in import and ``4.49–5.19 s`` in combined imprint/mesh/export (``5.18 s`` median), and Stellarmesh spent ``0.12–0.13 s`` in import, ``1.34–1.37 s`` in imprint, ``3.96–3.98 s`` in mesh, and ``1.16–1.18 s`` in PyMOAB ``.h5m`` export (``6.62 s`` median).
 4. **Methodology & environment notes:**
    - **Stellarmesh OCCT ABI workaround:** Under PyPI ``cadquery-ocp 7.9.3.1.1`` and ``gmsh 4.15.2``, Stellarmesh's default ``gmsh.model.occ.import_shapes_native_pointer`` raised ``OpenCASCADE exception GeomAdaptor_Surface::UContinuity``; ``run_stellarmesh.py`` therefore transfers shapes via temporary ``.brep`` files.
    - **Gmsh 2D algorithm selection:** Stellarmesh's default ``GmshSurfaceAlgo.AUTOMATIC`` (``MeshAdapt``) required ~28 minutes on a single warmup run due to the large curved ``Surface of Revolution`` tokamak layers before aligning all three tools on Gmsh 2D ``Delaunay`` (``5``).

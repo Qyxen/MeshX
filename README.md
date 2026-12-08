@@ -44,8 +44,8 @@ Prebuilt Ubuntu 24.04 & 26.04 `.deb` packages are also published on [GitHub Rele
 
 On the 5-layer fusion tokamak model (`examples/simple_tokamak/model.py`, `810 cm` outer radius, `max_mesh_size=25.0 cm`, `min_mesh_size=5.0 cm`, single-threaded Gmsh 2D `Delaunay`):
 
-- **Lowest peak memory:** `474.4 MB` on surface DAGMC `.h5m` (`592.0 MB` for `cad_to_dagmc`, `782.3 MB` for Stellarmesh) and `487.8 MB` for coupled surface + 3D tetrahedral meshing.
-- **Conformal 3D volume meshing:** MeshX was the only tool to complete the coupled surface + 3D tetrahedral track (`489,015` tets in `18.0 s` median), while `cad_to_dagmc` and Stellarmesh failed on the periodic cylinder seam (`surface 4`).
+- **Fast & lowest peak memory:** `5.32 s` surface DAGMC `.h5m` at `465.4 MB` peak RSS (vs. `5.18 s` / `643.0 MB` for `cad_to_dagmc`, and `6.62 s` / `777.4 MB` for Stellarmesh).
+- **Conformal 3D volume meshing:** MeshX was the only tool to complete the coupled surface + 3D tetrahedral track (`488,644` tets in `12.31 s` median at `476.1 MB` peak RSS), while `cad_to_dagmc` and Stellarmesh failed on the periodic cylinder seam (`surface 4`).
 - **Mesh fidelity:** `0` flipped winding edges (`104` flipped edges on `r=10 cm` in `cad_to_dagmc` and Stellarmesh).
 
 See [Benchmarks](docs/benchmarks.rst) for the full methodology, phase breakdown, and per-volume metrics, and [benchmarks/tokamak_comparison/README.md](benchmarks/tokamak_comparison/README.md) to run it locally.
