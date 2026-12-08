@@ -200,6 +200,8 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
           &CommandDockWidget::diagnostic_activated);
   connect(diagnostics_, &DiagnosticsPanel::fix_action_requested, this,
           &CommandDockWidget::command_requested);
+  connect(diagnostics_, &DiagnosticsPanel::fix_all_requested, this,
+          &CommandDockWidget::script_requested);
   diag_tab_idx_ = tabs_->addTab(diagnostics_, "Problems (0)");
 
   // 3. Script tab (supports Python CadQuery/Paramak scripts and meshx CLI workflows)

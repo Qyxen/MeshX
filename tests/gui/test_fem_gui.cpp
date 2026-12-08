@@ -448,20 +448,14 @@ void test_workbench_switching_and_fem_slice() {
                   std::abs(vc_home->yaw_deg - (-45.0f)) < 1e-3f);
 
   // Viewport background presets + custom hex color command
-  win.execute_command("bgcolor ocean", false);
-  FEM_GUI_REQUIRE(win.viewport()->bg_preset() == ViewportBgPreset::DeepOcean);
+  win.execute_command("bgcolor ocean", false); FEM_GUI_REQUIRE(win.viewport()->bg_preset() == ViewportBgPreset::DeepOcean);
   win.execute_command("bgcolor #2d3748", false);
-  FEM_GUI_REQUIRE(win.viewport()->bg_preset() == ViewportBgPreset::Custom);
-  FEM_GUI_REQUIRE(win.viewport()->custom_bg_color() == QColor("#2d3748"));
-  win.execute_command("bgcolor auto", false);
-  FEM_GUI_REQUIRE(win.viewport()->bg_preset() == ViewportBgPreset::Auto);
+  FEM_GUI_REQUIRE(win.viewport()->bg_preset() == ViewportBgPreset::Custom && win.viewport()->custom_bg_color() == QColor("#2d3748"));
+  win.execute_command("bgcolor auto", false); FEM_GUI_REQUIRE(win.viewport()->bg_preset() == ViewportBgPreset::Auto);
 
   // Delete all remaining volumes and verify empty viewport cleanup
-  win.execute_command("delete 1 2", false);
-  QApplication::processEvents();
-  FEM_GUI_REQUIRE(win.snapshot().volumes.empty());
-  FEM_GUI_REQUIRE(!win.snapshot().has_facets);
-
+  win.execute_command("delete 1 2", false); QApplication::processEvents();
+  FEM_GUI_REQUIRE(win.snapshot().volumes.empty() && !win.snapshot().has_facets);
   fs::remove_all(tmp);
 }
 
@@ -486,6 +480,12 @@ void test_fem_diagnostics_quick_fixes() {
   btn(1)->click(); FEM_GUI_REQUIRE(last_cmd == "fem_local_refine 8");
   btn(3)->click(); FEM_GUI_REQUIRE(last_cmd == "fem_mesh");
   FEM_GUI_REQUIRE(known_command_names().contains("fem_local_refine") && known_command_names().contains("fem_refine"));
+  QStringList batch_cmds;
+  QObject::connect(&panel, &DiagnosticsPanel::fix_all_requested, [&](const QStringList& cmds) { batch_cmds = cmds; });
+  for (auto* b : panel.findChildren<QPushButton*>()) {
+    if (b->text() == "Fix All (3)") { b->click(); break; }
+  }
+  FEM_GUI_REQUIRE(batch_cmds == QStringList({"fem_mesh", "fem_local_refine 4 8"}));
 }
 
 int main(int argc, char** argv) {

@@ -71,7 +71,7 @@ int resolve_gmsh_threads(const FacetingSpec& spec) {
     return std::clamp(spec.gmsh_threads, 1, 64);
   }
   const unsigned hw = std::thread::hardware_concurrency();
-  return static_cast<int>(std::clamp(hw > 0 ? std::min(hw, 4U) : 2U, 1U, 4U));
+  return static_cast<int>(std::clamp(hw > 0 ? std::min(hw, 8U) : 2U, 1U, 8U));
 }
 
 Status run_gmsh_process(const std::string& gmsh_bin,
@@ -167,7 +167,8 @@ std::string build_gmsh_geo_script(const std::string& brep_filename,
   std::ostringstream out;
   out << std::setprecision(12);
   out << "SetFactory(\"OpenCASCADE\");\nGeneral.NumThreads = " << nthreads << ";\n"
-      << "Mesh.MaxNumThreads1D = 1;\nMesh.MaxNumThreads2D = 1;\nMesh.MaxNumThreads3D = " << nthreads << ";\n"
+      << "Mesh.MaxNumThreads1D = 1;\nMesh.MaxNumThreads2D = " << (safe_fallback ? 1 : nthreads)
+      << ";\nMesh.MaxNumThreads3D = " << nthreads << ";\n"
       << "Merge \"" << brep_filename << "\";\n";
   const int alg2d = safe_fallback ? 1 : (spec.gmsh_algorithm_2d > 0 ? spec.gmsh_algorithm_2d : 5);
   out << "Mesh.Algorithm = " << alg2d << ";\nMesh.AlgorithmSwitchOnFailure = 1;\n"

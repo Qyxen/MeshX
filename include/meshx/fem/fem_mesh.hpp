@@ -28,6 +28,7 @@ struct AutoRefineOptions {
   std::vector<std::uint32_t> target_regions;
   std::map<VolumeId, std::size_t> max_elements_per_volume;
   std::map<SurfaceId, std::size_t> max_elements_per_surface;
+  const FacetModel* initial_mesh = nullptr;  // Optional existing mesh to rescue/seed without redoing iter 0
 };
 
 struct AutoRefineResult {
@@ -47,7 +48,7 @@ std::pair<double, std::size_t> volume_tet4_scaled_jacobian(const FacetModel& mes
                                                            std::uint32_t vol_idx);
 
 // Boundary-preserving 3D tet quality pass (3-2/4-4/2-3 flips + interior smoothing)
-// skipping ultra-thin sheets (D/t > 2000) to recover quality without stalling.
+// skipping ultra-thin sheets (D/t > 500) to recover quality without stalling.
 std::size_t optimize_fem_blocks(FacetModel& mesh,
                                 const geom::Model* cad = nullptr,
                                 double quality_threshold = 0.20,

@@ -314,7 +314,7 @@ std::size_t optimize_fem_blocks(FacetModel& mesh,
       const auto& gv = cad->volumes()[vi];
       const double area = vol_areas[gv.id.value];
       const double thick = (area > 0.0) ? (2.0 * gv.volume / area) : 0.0;
-      if (thick > 0.0 && (gv.bbox.diagonal() / thick) > 2000.0) continue;
+      if (thick > 0.0 && (gv.bbox.diagonal() / thick) > 500.0) continue;
     }
 
     if (vol.tet10.empty()) {
