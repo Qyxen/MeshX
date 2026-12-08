@@ -9,6 +9,7 @@
 #include <QWidget>
 
 #include "meshx/api/project.hpp"
+#include "meshx/gui/chat_panel.hpp"
 #include "meshx/gui/diagnostics_panel.hpp"
 
 namespace meshx::gui {
@@ -54,6 +55,11 @@ class CommandDockWidget : public QWidget {
   void set_verify_summary(const api::VerifySummary& summary,
                           const std::vector<api::VolumeSummary>& volumes = {});
   void show_console_tab() { if (tabs_ && repl_) tabs_->setCurrentWidget(repl_); }
+  void set_bridge_socket(const QString& socket_path) {
+    if (chat_panel_) chat_panel_->set_bridge_socket(socket_path);
+  }
+  ChatPanel* chat_panel() const { return chat_panel_; }
+  QString console_text() const { return repl_ ? repl_->toPlainText() : QString(); }
   void clear_console() { repl_->clear_console(); }
   QSize sizeHint() const override { return QSize(640, 260); }
 
@@ -75,6 +81,7 @@ class CommandDockWidget : public QWidget {
   QPlainTextEdit* script_editor_ = nullptr;
   DiagnosticsPanel* diagnostics_ = nullptr;
   ReportPanel* report_ = nullptr;
+  ChatPanel* chat_panel_ = nullptr;
   int diag_tab_idx_ = -1;
 };
 

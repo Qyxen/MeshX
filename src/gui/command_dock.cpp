@@ -314,6 +314,9 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
   h_lay->addWidget(history_list_, 1);
   tabs_->addTab(hist_page, "History");
 
+  chat_panel_ = new ChatPanel(tabs_);
+  tabs_->addTab(chat_panel_, "AI Chat");
+
   auto history_text = [this] {
     QStringList lines;
     for (int i = 0; i < history_list_->count(); ++i) lines.append(history_list_->item(i)->text());
@@ -324,6 +327,7 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
     if (cur == script_page) QApplication::clipboard()->setText(script_editor_->toPlainText());
     else if (cur == error_view_) QApplication::clipboard()->setText(error_view_->toPlainText());
     else if (cur == hist_page) QApplication::clipboard()->setText(history_text());
+    else if (cur == chat_panel_) QApplication::clipboard()->setText(chat_panel_->transcript_text());
     else QApplication::clipboard()->setText(repl_->toPlainText());
   });
   connect(btn_clear, &QToolButton::clicked, this, [this, script_page, hist_page] {
@@ -331,20 +335,23 @@ CommandDockWidget::CommandDockWidget(QWidget* parent) : QWidget(parent) {
     if (cur == script_page) script_editor_->clear();
     else if (cur == error_view_) error_view_->clear();
     else if (cur == hist_page) { history_list_->clear(); history_combo_->clear(); }
+    else if (cur == chat_panel_) chat_panel_->clear_chat();
     else repl_->clear_console();
   });
   connect(btn_save_log, &QToolButton::clicked, this, [this, script_page, hist_page, btn_save, history_text] {
     QWidget* cur = tabs_->currentWidget();
     if (cur == script_page) { btn_save->click(); return; }
     const QString def = (cur == error_view_) ? "meshx_errors.log"
-                      : ((cur == hist_page) ? "meshx_history.mx" : "meshx_console.log");
+                      : ((cur == hist_page) ? "meshx_history.mx"
+                      : ((cur == chat_panel_) ? "meshx_chat.log" : "meshx_console.log"));
     const QString path = save_file_dialog(this, "Save Tab Content", def, "Log / Script (*.log *.txt *.mx)");
     if (path.isEmpty()) return;
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
       QTextStream out(&f);
       out << (cur == error_view_ ? error_view_->toPlainText()
-                                 : (cur == hist_page ? history_text() : repl_->toPlainText()));
+                                 : (cur == hist_page ? history_text()
+                                 : (cur == chat_panel_ ? chat_panel_->transcript_text() : repl_->toPlainText())));
     }
   });
   connect(btn_hide, &QToolButton::clicked, this, &CommandDockWidget::close_requested);

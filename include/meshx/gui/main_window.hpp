@@ -16,6 +16,7 @@
 #include <QProgressBar>
 #include <QScrollArea>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QStackedWidget>
 #include <QStringList>
 #include <QTabWidget>
@@ -46,6 +47,8 @@
 #include "meshx/gui/viewport_widget.hpp"
 
 namespace meshx::gui {
+
+class AgentBridge;
 
 class MainWindow : public QMainWindow {
   Q_OBJECT
@@ -87,6 +90,13 @@ class MainWindow : public QMainWindow {
   QAction* act_undo() const { return act_undo_; }
   QAction* act_redo() const { return act_redo_; }
   bool is_busy() const { return worker_ != nullptr; }
+  bool has_queued_commands() const { return !pending_commands_.isEmpty(); }
+  const api::Project& project() const { return project_; }
+  CommandDockWidget* command_dock() const { return command_dock_; }
+  AgentBridge* agent_bridge() const { return agent_bridge_; }
+  int watertight_state() const { return watertight_state_; }
+  int problem_errors() const { return problem_errors_; }
+  int problem_warnings() const { return problem_warnings_; }
   ViewportWidget* viewport() const { return viewport_; }
   const ProjectSnapshot& snapshot() const { return snapshot_; }
   const PipelineSettings& pipeline_settings() const { return settings_; }
@@ -101,6 +111,9 @@ class MainWindow : public QMainWindow {
                           std::function<void()> redo_fn);
   QToolButton* cwd_button() const { return cwd_btn_; }
   void update_cwd_indicator();
+
+ signals:
+  void async_task_finished(bool ok, const QString& err);
 
  protected:
   void closeEvent(QCloseEvent* event) override;
@@ -223,6 +236,7 @@ class MainWindow : public QMainWindow {
   QDockWidget* cmd_dock_ = nullptr;
   QStackedWidget* explorer_stack_ = nullptr;
   QStackedWidget* pipeline_stack_ = nullptr;
+  QSplitter* right_split_ = nullptr;
   QTabWidget* explorer_tabs_ = nullptr;
   FemExplorerPanel* fem_explorer_ = nullptr;
   FemPipelinePanel* fem_pipeline_ = nullptr;
@@ -239,6 +253,7 @@ class MainWindow : public QMainWindow {
   MaterialsPanel* materials_panel_ = nullptr;
   PropertiesPanel* props_panel_ = nullptr;
   CommandDockWidget* command_dock_ = nullptr;
+  AgentBridge* agent_bridge_ = nullptr;
   QMenu* recent_menu_ = nullptr;
   QButtonGroup* pick_group_ = nullptr;
   QToolButton* btn_pick_mouse_ = nullptr;

@@ -182,6 +182,7 @@ target_link_libraries(meshx_api
 # ABI-stable C shared library for Python (and any FFI)
 add_library(meshx_c SHARED
   src/api/c_api.cpp
+  src/api/c_api_agent.cpp
 )
 target_link_libraries(meshx_c PRIVATE meshx::api meshx_warnings)
 
@@ -204,12 +205,14 @@ if(MESHX_WITH_MOAB)
 endif()
 
 if(MESHX_WITH_GUI)
-  find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
+  find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets Network)
   set(CMAKE_AUTOMOC ON)
   set(CMAKE_AUTORCC ON)
   add_library(meshx_gui_lib STATIC
     resources/gui.qrc
+    include/meshx/gui/agent_bridge.hpp
     include/meshx/gui/app_state.hpp
+    include/meshx/gui/chat_panel.hpp
     include/meshx/gui/design_tokens.hpp
     include/meshx/gui/icons.hpp
     include/meshx/gui/theme.hpp
@@ -264,10 +267,12 @@ if(MESHX_WITH_GUI)
     src/gui/main_window_workbench.cpp
     src/gui/main_window_regions.cpp
     src/gui/python_cad_ui.cpp
+    src/gui/agent_bridge.cpp
+    src/gui/chat_panel.cpp
     src/gui/main_window.cpp
   )
   target_link_libraries(meshx_gui_lib
-    PUBLIC meshx::api meshx::render Qt6::Widgets Qt6::OpenGLWidgets
+    PUBLIC meshx::api meshx::render Qt6::Widgets Qt6::OpenGLWidgets Qt6::Network
     PRIVATE meshx_warnings
   )
   add_executable(meshx-gui src/gui/main.cpp)

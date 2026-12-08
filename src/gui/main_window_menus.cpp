@@ -417,6 +417,10 @@ void MainWindow::refresh_icons() {
   if (btn_pick_meas_) btn_pick_meas_->setIcon(make_icon(IconId::Measure, col, 26));
   if (cancel_btn_) cancel_btn_->setIcon(make_icon(IconId::Cancel, col, 16));
   if (cwd_btn_) cwd_btn_->setIcon(make_icon(IconId::Open, col, 14));
+  if (workbench_combo_) {
+    workbench_combo_->setItemIcon(0, make_icon(IconId::Facet, col, 14));
+    workbench_combo_->setItemIcon(1, make_icon(IconId::FemMesh, col, 14));
+  }
   if (fem_pipeline_) fem_pipeline_->refresh_icons(col);
   if (main_toolbar_ && main_toolbar_->layout()) main_toolbar_->layout()->setContentsMargins(2, 2, 2, 2);
 }
@@ -445,6 +449,10 @@ void MainWindow::reset_workspace_layout() {
   if (cmd_dock_) cmd_dock_->show();
   resizeDocks({tree_dock_, pipe_dock_}, {305, 295}, Qt::Horizontal);
   resizeDocks({cmd_dock_}, {305}, Qt::Vertical);
+  if (right_split_) {
+    const int rh = right_split_->height() > 340 ? right_split_->height() : 800;
+    right_split_->setSizes({std::max(160, rh - 309), 305});
+  }
 }
 
 }  // namespace meshx::gui

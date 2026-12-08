@@ -67,7 +67,8 @@ void test_workbench_switching_and_fem_slice() {
   win.set_workbench(WorkbenchMode::Dagmc); QApplication::processEvents();
   FEM_GUI_REQUIRE(win.workbench() == WorkbenchMode::Dagmc);
   FEM_GUI_REQUIRE(win.properties_panel()->summary_units_text() == "cm (DAGMC)");
-  FEM_GUI_REQUIRE(win.properties_panel()->title_text() == "Inspector — Project Summary");
+  FEM_GUI_REQUIRE(win.properties_panel()->title_text() == "Inspector — Project Summary" &&
+                  win.properties_panel()->findChild<QFrame*>("InspectorCard") != nullptr);
   FEM_GUI_REQUIRE(win.explorer_stack()->currentIndex() == 0);
   FEM_GUI_REQUIRE(win.pipeline_stack()->currentIndex() == 0);
   FEM_GUI_REQUIRE(win.act_run_dagmc()->isVisible());

@@ -56,8 +56,8 @@ QMenuBar {
   padding: 2px 6px;
 }
 QMenuBar::item {
-  padding: 4px 9px;
-  border-radius: 5px;
+  padding: 3px 8px;
+  border-radius: 4px;
   background: transparent;
 }
 QMenuBar::item:selected {
@@ -66,13 +66,13 @@ QMenuBar::item:selected {
 QMenu {
   background-color: @bg_surface@;
   border: 1px solid @border_strong@;
-  border-radius: 8px;
-  padding: 5px;
+  border-radius: 4px;
+  padding: 3px;
 }
 QMenu::item {
-  padding: 6px 14px 6px 26px;
-  border-radius: 5px;
-  margin: 1px 0px;
+  padding: 3px 14px 3px 7px;
+  border-radius: 3px;
+  margin: 0px;
 }
 QMenu::item:selected {
   background-color: @accent_primary@;
@@ -84,11 +84,15 @@ QMenu::item:checked {
 QMenu::item:checked:selected {
   color: @text_on_accent@;
 }
+QMenu::item:disabled {
+  color: @text_disabled@;
+  background-color: transparent;
+}
 QMenu::indicator {
   width: 12px;
   height: 12px;
-  margin-left: 7px;
-  border-radius: 3px;
+  margin-left: 5px;
+  border-radius: 2px;
   background: transparent;
 }
 QMenu::indicator:checked {
@@ -97,10 +101,13 @@ QMenu::indicator:checked {
 QMenu::indicator:checked:selected {
   image: url(@menu_check_white_icon@);
 }
+QMenu::icon {
+  padding-left: 4px;
+}
 QMenu::separator {
   height: 1px;
   background: @border_subtle@;
-  margin: 4px 6px;
+  margin: 3px 4px;
 }
 
 QToolBar {
@@ -245,6 +252,21 @@ QWidget#StepCardBody {
   border-bottom-left-radius: 6px;
   border-bottom-right-radius: 6px;
 }
+QFrame#InspectorCard {
+  background-color: @bg_surface@;
+  border: 1px solid @border_subtle@;
+  border-radius: 4px;
+}
+QFrame#InspectorHeader {
+  background-color: @bg_elevated@;
+  border-bottom: 1px solid @border_subtle@;
+  border-top-left-radius: 3px;
+  border-top-right-radius: 3px;
+}
+QScrollArea#InspectorScroll, QWidget#InspectorBody {
+  background-color: @bg_surface@;
+  border: none;
+}
 
 QGroupBox {
   background-color: @bg_surface@;
@@ -304,14 +326,55 @@ QTreeView::indicator:checked {
 QLineEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus, QPlainTextEdit:focus {
   border: 1px solid @focus_ring@;
 }
+QComboBox {
+  combobox-popup: 0;
+  padding: 2px 20px 2px 6px;
+}
+QComboBox:hover {
+  border-color: @border_strong@;
+  background-color: @bg_elevated@;
+}
+QComboBox:on {
+  border-color: @focus_ring@;
+  background-color: @bg_surface@;
+}
+QToolBar QComboBox#WorkbenchCombo {
+  border: 1px solid @border_strong@;
+  border-radius: 4px;
+  padding: 2px 20px 2px 7px;
+}
 QComboBox::drop-down {
   border: none;
-  width: 20px;
+  width: 18px;
+  subcontrol-origin: padding;
+  subcontrol-position: top right;
 }
 QComboBox::down-arrow {
   width: 10px;
   height: 10px;
   image: url(@chevron_down_icon@);
+}
+QComboBox QAbstractItemView {
+  background-color: @bg_surface@;
+  border: 1px solid @border_strong@;
+  border-radius: 4px;
+  padding: 2px;
+  outline: 0;
+  selection-background-color: @accent_primary@;
+  selection-color: @text_on_accent@;
+}
+QComboBox QAbstractItemView::item {
+  padding: 3px 8px;
+  border-radius: 3px;
+  min-height: 18px;
+}
+QComboBox QAbstractItemView::item:hover {
+  background-color: @bg_hover@;
+  color: @text_primary@;
+}
+QComboBox QAbstractItemView::item:selected {
+  background-color: @accent_primary@;
+  color: @text_on_accent@;
 }
 
 QPushButton {

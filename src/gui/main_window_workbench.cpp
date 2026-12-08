@@ -25,6 +25,7 @@ void MainWindow::setup_workbench_toolbar(QToolBar* tb, QMenu* view_menu) {
   workbench_combo_->setToolTip("Switch between DAGMC (.h5m) and FEM (.exo) workbenches (Ctrl+1 / Ctrl+2)");
   workbench_combo_->addItem("DAGMC", static_cast<int>(WorkbenchMode::Dagmc));
   workbench_combo_->addItem("FEM", static_cast<int>(WorkbenchMode::Fem));
+  workbench_combo_->setIconSize(QSize(14, 14));
   workbench_combo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
   workbench_combo_->setFixedHeight(26);
   tb->insertWidget(act_run_, workbench_combo_);
@@ -96,12 +97,12 @@ void MainWindow::setup_fem_docks(QScrollArea* dagmc_pipe_scroll) {
   fem_pipeline_ = new FemPipelinePanel(pipeline_stack_);
   pipeline_stack_->addWidget(fem_pipeline_);
 
-  auto* right_split = new QSplitter(Qt::Vertical, pipe_dock_);
-  right_split->addWidget(pipeline_stack_);
-  right_split->addWidget(props_panel_);
-  right_split->setStretchFactor(0, 3);
-  right_split->setStretchFactor(1, 2);
-  pipe_dock_->setWidget(right_split);
+  right_split_ = new QSplitter(Qt::Vertical, pipe_dock_);
+  right_split_->setObjectName("RightDockSplitter");
+  right_split_->addWidget(pipeline_stack_);
+  right_split_->addWidget(props_panel_);
+  right_split_->setStretchFactor(0, 1); right_split_->setStretchFactor(1, 0);
+  right_split_->setSizes({500, 305}); pipe_dock_->setWidget(right_split_);
 
   // Wire FEM Explorer signals
   connect(fem_explorer_, &FemExplorerPanel::volumes_selected, &app_state_, &AppState::select_volumes);
