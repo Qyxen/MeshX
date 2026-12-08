@@ -107,6 +107,8 @@ def _write_summary(records: list[dict[str, Any]], out_dir: Path) -> None:
                     "tets": "",
                     "h5m_mb": "",
                     "vol_err_pct": "",
+                    "max_vol_err_pct": "",
+                    "flipped_edges": "",
                     "openmc_pps": "",
                     "openmc_lost": "",
                 }
@@ -134,6 +136,8 @@ def _write_summary(records: list[dict[str, Any]], out_dir: Path) -> None:
                 "tets": ev.get("tet_count", ok_grp[-1].get("tet_count", "")),
                 "h5m_mb": ev.get("surface_h5m_mb", ""),
                 "vol_err_pct": ev.get("total_volume_err_pct", ""),
+                "max_vol_err_pct": ev.get("max_abs_volume_err_pct", ""),
+                "flipped_edges": ev.get("flipped_winding_edges", ""),
                 "openmc_pps": ev.get("openmc_particles_per_sec", ""),
                 "openmc_lost": ev.get("openmc_lost_particles", ""),
             }
@@ -149,21 +153,22 @@ def _write_summary(records: list[dict[str, Any]], out_dir: Path) -> None:
     md_lines = [
         "# Simple Tokamak Benchmark Summary",
         "",
-        "| Tool | Track | Max Size (cm) | Threads | Median Total (s) | Min..Max (s) | Peak RSS (MB) | Triangles | Tets | Vol Err (%) | OpenMC (p/s) |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Tool | Track | Max Size (cm) | Threads | Median Total (s) | Min..Max (s) | Peak RSS (MB) | Triangles | Tets | Total Vol Err (%) | Max Vol Err (%) | Flipped Edges | OpenMC (p/s) |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in summary_rows:
         if row["status"] != "ok":
             md_lines.append(
                 f"| {row['tool']} | {row['track']} | {row['max_mesh_size_cm']} | "
-                f"{row['threads']} | {row['status']} | - | - | - | - | - | - |"
+                f"{row['threads']} | {row['status']} | - | - | - | - | - | - | - | - |"
             )
             continue
         md_lines.append(
             f"| {row['tool']} ({row['version']}) | {row['track']} | {row['max_mesh_size_cm']} | "
             f"{row['threads']} | {row['median_total_s']:.3f} | "
             f"{row['min_total_s']:.3f}..{row['max_total_s']:.3f} | {row['peak_rss_mb']:.1f} | "
-            f"{row['triangles']} | {row['tets']} | {row['vol_err_pct']} | {row['openmc_pps']} |"
+            f"{row['triangles']} | {row['tets']} | {row['vol_err_pct']} | "
+            f"{row['max_vol_err_pct']} | {row['flipped_edges']} | {row['openmc_pps']} |"
         )
     (out_dir / "summary.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
 

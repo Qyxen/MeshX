@@ -61,22 +61,37 @@ def inspect_h5m_moab(
     expected_materials = {v["material"] for v in metadata["volumes"]}
     missing_materials = sorted(expected_materials - found_materials)
 
-    # Compute enclosed volume of each DAGMC volume entity set from surface triangle divergence
+    # Compute enclosed volume and winding consistency of each DAGMC volume entity set
+    id_tag = mb.tag_get_handle(types.GLOBAL_ID_TAG_NAME)
     vol_sets = mb.get_entities_by_type_and_tag(root, types.MBENTITYSET, [cat_tag], ["Volume"])
+
+    def _vol_gid(vs: Any) -> int:
+        try:
+            return int(mb.tag_get_data(id_tag, [vs], flat=True)[0])
+        except Exception:
+            return 0
+
+    vol_sets = sorted(vol_sets, key=_vol_gid)
     mesh_volumes: list[float] = []
-    for vs in vol_sets:
+    per_volume_report: list[dict[str, Any]] = []
+    total_flipped_edges = 0
+    total_open_edges = 0
+    inconsistent_surfaces = 0
+
+    for idx, vs in enumerate(vol_sets):
         child_surfs = mb.get_child_meshsets(vs)
         signed_vol6 = 0.0
+        vol_directed_edges: dict[tuple[int, int], int] = {}
         for ss in child_surfs:
             stri = mb.get_entities_by_type(ss, types.MBTRI)
             if not stri:
                 continue
             conn = np.asarray(mb.get_connectivity(stri), dtype=np.uint64).reshape(-1, 3)
-            # Map handles via coordinates directly
-            tri_pts = np.asarray(mb.get_coords(np.asarray(conn.ravel(), dtype=np.uint64)), dtype=np.float64).reshape(-1, 3, 3)
+            tri_pts = np.asarray(
+                mb.get_coords(np.asarray(conn.ravel(), dtype=np.uint64)), dtype=np.float64
+            ).reshape(-1, 3, 3)
             v0, v1, v2 = tri_pts[:, 0], tri_pts[:, 1], tri_pts[:, 2]
             cross = np.cross(v1, v2)
-            # Without sense orientation per face, sum triangle-by-triangle using sense if available
             sense = 1.0
             try:
                 sense_tag = mb.tag_get_handle("GEOM_SENSE_2")
@@ -86,7 +101,41 @@ def inspect_h5m_moab(
             except Exception:
                 pass
             signed_vol6 += sense * float(np.sum(np.einsum("ij,ij->i", v0, cross)))
-        mesh_volumes.append(abs(signed_vol6) / 6.0)
+
+            # Check per-surface winding consistency and closed-volume edge balance
+            surf_seen: set[tuple[int, int]] = set()
+            surf_bad = 0
+            for a, b, c in conn.tolist():
+                edges = ((a, b), (b, c), (c, a)) if sense > 0 else ((b, a), (c, b), (a, c))
+                for u, w in edges:
+                    if (u, w) in surf_seen:
+                        surf_bad += 1
+                    else:
+                        surf_seen.add((u, w))
+                    key = (u, w) if u < w else (w, u)
+                    vol_directed_edges[key] = vol_directed_edges.get(key, 0) + (1 if u < w else -1)
+            if surf_bad > 0:
+                inconsistent_surfaces += 1
+                total_flipped_edges += surf_bad
+
+        open_in_vol = sum(1 for val in vol_directed_edges.values() if val != 0)
+        total_open_edges += open_in_vol
+        mvol = abs(signed_vol6) / 6.0
+        mesh_volumes.append(mvol)
+        if idx < len(metadata["volumes"]):
+            vmeta = metadata["volumes"][idx]
+            cvol = float(vmeta["cad_volume_cm3"])
+            err_pct = (mvol - cvol) / cvol * 100.0 if cvol > 0 else 0.0
+            per_volume_report.append(
+                {
+                    "name": vmeta["name"],
+                    "material": vmeta["material"],
+                    "mesh_volume_cm3": round(mvol, 2),
+                    "cad_volume_cm3": round(cvol, 2),
+                    "volume_err_pct": round(err_pct, 4),
+                    "open_edges": open_in_vol,
+                }
+            )
 
     # Separate volumetric tet file (Track B)
     tet_count = len(tets)
@@ -122,6 +171,10 @@ def inspect_h5m_moab(
         mesh_diag = sum((bbox[i + 3] - bbox[i]) ** 2 for i in range(3)) ** 0.5
         bbox_ok = (0.85 * cad_diag) <= mesh_diag <= (2.5 * cad_diag)
 
+    max_abs_vol_err_pct = (
+        max(abs(v["volume_err_pct"]) for v in per_volume_report) if per_volume_report else None
+    )
+
     return {
         "surface_h5m_mb": round(h5m_path.stat().st_size / (1024.0 * 1024.0), 3),
         "tet_file_mb": round(tet_file_mb, 3),
@@ -136,6 +189,11 @@ def inspect_h5m_moab(
         "mesh_volume_sum_cm3": round(cad_vol_sum, 3),
         "cad_volume_sum_cm3": round(exp_total, 3),
         "total_volume_err_pct": round(total_vol_err_pct, 4) if total_vol_err_pct is not None else None,
+        "max_abs_volume_err_pct": round(max_abs_vol_err_pct, 4) if max_abs_vol_err_pct is not None else None,
+        "flipped_winding_edges": int(total_flipped_edges),
+        "inconsistent_surfaces": int(inconsistent_surfaces),
+        "unmatched_volume_edges": int(total_open_edges),
+        "per_volume": per_volume_report,
     }
 
 

@@ -13,7 +13,7 @@ To keep the comparison apples-to-apples, the benchmark suite under ``benchmarks/
 - **Two separate tracks:**
   - **Surface track (``surface``):** Watertight DAGMC ``.h5m`` surface model with all 4 material tags (``copper``, ``tungsten``, ``Li4SiO4``, ``steel``).
   - **Volume track (``volume``):** Watertight DAGMC surface ``.h5m`` plus a conformal 3D tetrahedral volume mesh.
-- **Process isolation & verification:** Each configuration runs ``1`` warmup followed by ``3`` timed subprocesses. Peak resident set size (RSS) is recorded per child process via ``resource.getrusage(RUSAGE_SELF).ru_maxrss``, and outputs are verified with ``evaluate_h5m.py`` for bounding-box scale, material tags, triangle/tet counts, and closed-surface CAD volume preservation.
+- **Process isolation & verification:** Each configuration runs ``1`` warmup followed by ``3`` timed subprocesses. Peak resident set size (RSS) is recorded per child process via ``resource.getrusage(RUSAGE_SELF).ru_maxrss``, and outputs are verified with ``evaluate_h5m.py`` for bounding-box scale, material tags, triangle/tet counts, per-volume CAD preservation, and surface triangle winding consistency.
 
 Tokamak Comparison Results
 --------------------------
@@ -22,16 +22,18 @@ Measured in the ``moose`` Conda environment using **MeshX** ``0.1.0`` (``build/r
 
 .. list-table:: ``simple_tokamak`` at ``max_mesh_size = 25.0 cm``, ``min_mesh_size = 5.0 cm``, ``threads = 1``
    :header-rows: 1
-   :widths: 18 10 13 13 11 11 10 14
+   :widths: 17 8 11 12 9 9 8 9 9 8
 
    * - Tool
      - Track
-     - Median Total (s)
+     - Median (s)
      - Min..Max (s)
      - Peak RSS (MB)
      - Triangles
      - Tets
-     - CAD Vol Err (%)
+     - Total Vol Err (%)
+     - Max Vol Err (%)
+     - Flipped Edges
    * - **cad_to_dagmc (0.14.2)**
      - surface
      - **5.471**
@@ -40,6 +42,8 @@ Measured in the ``moose`` Conda environment using **MeshX** ``0.1.0`` (``build/r
      - 110,004
      - 0
      - 0.0031%
+     - **0.6121%**
+     - 104
    * - **stellarmesh (2.2.0)**
      - surface
      - 6.694
@@ -48,6 +52,8 @@ Measured in the ``moose`` Conda environment using **MeshX** ``0.1.0`` (``build/r
      - 164,286
      - 0
      - 0.0026%
+     - **0.6121%**
+     - 104
    * - **meshx (0.1.0)**
      - surface
      - 10.132
@@ -56,6 +62,8 @@ Measured in the ``moose`` Conda environment using **MeshX** ``0.1.0`` (``build/r
      - 122,554
      - 0
      - 0.0235%
+     - 0.8455%
+     - **0**
    * - **meshx (0.1.0)**
      - volume
      - **17.997**
@@ -64,9 +72,13 @@ Measured in the ``moose`` Conda environment using **MeshX** ``0.1.0`` (``build/r
      - 122,554
      - **489,015**
      - 0.0235%
+     - 0.8455%
+     - **0**
    * - **cad_to_dagmc (0.14.2)**
      - volume
      - Failed
+     - —
+     - —
      - —
      - —
      - —
@@ -80,8 +92,59 @@ Measured in the ``moose`` Conda environment using **MeshX** ``0.1.0`` (``build/r
      - —
      - —
      - —
+     - —
+     - —
 
-All passing outputs contained the 5 expected DAGMC volume sets, all 4 material groups (``copper``, ``tungsten``, ``Li4SiO4``, ``steel``), and matched the ``[-810, 810] × [-810, 810] × [-510, 510] cm`` geometry extent. Output file sizes on disk were ``5.17 MB`` (MeshX surface ``.h5m``) plus ``24.57 MB`` (MeshX tetrahedral ``.h5m``), ``5.71 MB`` (``cad_to_dagmc``), and ``5.97 MB`` (Stellarmesh).
+All passing outputs contained the 5 expected DAGMC volume sets, all 4 material groups (``copper``, ``tungsten``, ``Li4SiO4``, ``steel``), zero unmatched volume boundary edges, and matched the ``[-810, 810] × [-810, 810] × [-510, 510] cm`` geometry extent. Output file sizes on disk were ``5.17 MB`` (MeshX surface ``.h5m``) plus ``24.57 MB`` (MeshX tetrahedral ``.h5m``), ``5.71 MB`` (``cad_to_dagmc``), and ``5.97 MB`` (Stellarmesh).
+
+Per-Volume CAD Error & Normal Consistency
+-----------------------------------------
+
+Breaking the surface volume check down by component clarifies why the **total summed error** looks smaller for ``cad_to_dagmc`` and Stellarmesh (``~0.003%``) than MeshX (``0.0235%``):
+
+.. list-table:: Per-volume CAD volume error on the ``surface`` track
+   :header-rows: 1
+   :widths: 20 18 15 15 15 17
+
+   * - Component
+     - CAD Volume (cm³)
+     - MeshX Err
+     - ``cad_to_dagmc`` Err
+     - Stellarmesh Err
+     - Notes
+   * - ``central_solenoid`` (r=10..40)
+     - 4,806,636.76
+     - -0.6925%
+     - +0.6121%
+     - +0.6121%
+     - MeshX: 0 flipped edges; others: 104 flipped edges on r=10
+   * - ``tf_coil`` (r=40..90)
+     - 20,828,759.29
+     - -0.8455%
+     - +0.0065%
+     - +0.0080%
+     - MeshX: uniform 24-gon chordal shrinkage
+   * - ``first_wall``
+     - 101,076,661.32
+     - -0.0017%
+     - +0.0027%
+     - -0.0018%
+     - Matched accuracy across tools
+   * - ``breeder_blanket``
+     - 744,018,439.50
+     - +0.0003%
+     - +0.0005%
+     - +0.0005%
+     - Matched accuracy across tools
+   * - ``vacuum_vessel``
+     - 72,646,047.00
+     - -0.0176%
+     - -0.0116%
+     - -0.0116%
+     - Matched accuracy across tools
+
+- **Why MeshX's summed error is `-0.0235%`:** MeshX enables ``Mesh.MeshSizeFromCurvature`` from ``angular_deg=15.0`` (``24`` points per full circle), producing clean, inward-inscribed 24-gon cross-sections on ``tf_coil`` and ``central_solenoid`` with zero flipped normals (``0`` flipped winding edges). Because every curved surface shrinks slightly inward, the negative errors accumulate cleanly rather than cancelling out; tightening ``angular_deg`` (e.g., to ``7.5°``) cuts this $O(1/N^2)$ chordal shrinkage by ~4×.
+- **Why ``cad_to_dagmc`` and Stellarmesh show `~0.003%` total:** Without curvature sizing, Gmsh meshed the $r = 10\text{ cm}$ inner solenoid cylinder with only 7 circumferential vertices and **104 flipped winding edges** (``109`` of ``392`` triangles pointing outward instead of inward), artificially pushing ``central_solenoid`` positive (``+29,423 cm³`` / ``+0.6121%``) and cancelling the negative shrinkage on ``vacuum_vessel`` (``-8,412 cm³``).
 
 Key Findings
 ------------
