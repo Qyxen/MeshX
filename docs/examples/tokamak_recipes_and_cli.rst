@@ -55,15 +55,14 @@ Save reproducible meshing settings in ``simple_tokamak.yaml`` and run via ``mesh
    graveyard: true
    mesher: gmsh
    angular_deg: 15.0
-   max_mesh_size: 25.0
-   volume_tets: true
-   material:
-     - layer_1=copper
-     - layer_2=copper
-     - layer_3=tungsten
-     - layer_4=Li4SiO4
-     - layer_5=steel
-   output_h5m: simple_tokamak_surface.h5m
+   max_size: 25.0
+   volume_mesh: true
+   material: layer_1=copper
+   material: layer_2=copper
+   material: layer_3=tungsten
+   material: layer_4=Li4SiO4
+   material: layer_5=steel
+   output: simple_tokamak_surface.h5m
    output_tet_h5m: simple_tokamak_volume.h5m
    output_report: verify_report.json
 
