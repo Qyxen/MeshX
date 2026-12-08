@@ -10,6 +10,11 @@ from typing import Any
 
 from .gui_bridge import GuiClient, connect_gui, discover_gui_sessions
 from .project import Project, inspect_file, is_gmsh_available, verify_h5m
+from .pycad_introspect import (
+    inspect_python_cad_api,
+    render_paramak_tokamak_script,
+    validate_python_cad_script,
+)
 
 
 class SessionStore:
@@ -535,6 +540,84 @@ def build_tool_specs() -> list[dict[str, Any]]:
                 {**_GUI_SOCK_PROP, "path": {"type": "string"}}, ["path"]
             ),
         },
+        {
+            "name": "meshx_gui_get_script",
+            "description": "Read the current text and mode ('auto'|'python'|'cli') inside the meshx-gui Script tab editor.",
+            "inputSchema": _schema({**_GUI_SOCK_PROP}),
+        },
+        {
+            "name": "meshx_gui_set_script",
+            "description": "Update the meshx-gui Script tab editor with Python CAD or CLI script code and optionally execute it live.",
+            "inputSchema": _schema(
+                {
+                    **_GUI_SOCK_PROP,
+                    "text": {"type": "string"},
+                    "mode": {"type": "string", "enum": ["auto", "python", "cli"]},
+                    "run": {"type": "boolean", "default": False},
+                    "wait": {"type": "boolean", "default": True},
+                    "show_tab": {"type": "boolean", "default": False},
+                },
+                ["text"],
+            ),
+        },
+        {
+            "name": "meshx_read_script_file",
+            "description": "Read a text script/recipe file (.py, .mx, .txt, .jou, .yaml, .yml, .json) from disk.",
+            "inputSchema": _schema({"path": {"type": "string"}}, ["path"]),
+        },
+        {
+            "name": "meshx_write_script_file",
+            "description": "Create or overwrite a text script/recipe file (.py, .mx, .txt, .jou, .yaml, .yml, .json) on disk.",
+            "inputSchema": _schema(
+                {"path": {"type": "string"}, "content": {"type": "string"}},
+                ["path", "content"],
+            ),
+        },
+        {
+            "name": "meshx_inspect_python_api",
+            "description": "Inspect the installed Python CAD library (e.g., 'paramak', 'cadquery', 'build123d') for exact version, symbols, enums, and function signatures before writing scripts.",
+            "inputSchema": _schema(
+                {
+                    "module": {"type": "string", "default": "paramak"},
+                    "symbols": {"type": "array", "items": {"type": "string"}},
+                    "python_executable": {"type": "string"},
+                }
+            ),
+        },
+        {
+            "name": "meshx_validate_python_script",
+            "description": "Dry-run and validate a Python CAD script (Paramak/CadQuery/build123d) in an isolated temporary Project without editing or affecting the live GUI. ALWAYS call this and get valid=true before calling meshx_gui_set_script.",
+            "inputSchema": _schema(
+                {
+                    "script_code": {"type": "string"},
+                    "python_executable": {"type": "string"},
+                    "source_unit": {"type": "string"},
+                    "allow_file_export": {"type": "boolean", "default": False},
+                },
+                ["script_code"],
+            ),
+        },
+        {
+            "name": "meshx_build_paramak_tokamak_script",
+            "description": "Generate a verified Paramak `paramak.tokamak_from_plasma` Python script (with LayerType.GAP/SOLID/PLASMA radial build and `result = ...`, zero unwanted file exports) ready to validate or customize.",
+            "inputSchema": _schema(
+                {
+                    "plasma_thickness": {"type": "number", "default": 300.0},
+                    "inner_gap": {"type": "number", "default": 10.0},
+                    "solenoid_thickness": {"type": "number", "default": 30.0},
+                    "tf_coil_thickness": {"type": "number", "default": 50.0},
+                    "inner_vessel_thickness": {"type": "number", "default": 10.0},
+                    "inboard_blanket_thickness": {"type": "number", "default": 120.0},
+                    "first_wall_thickness": {"type": "number", "default": 20.0},
+                    "scrape_off_gap": {"type": "number", "default": 60.0},
+                    "outboard_blanket_thickness": {"type": "number", "default": 120.0},
+                    "outer_vessel_thickness": {"type": "number", "default": 10.0},
+                    "elongation": {"type": "number", "default": 2.0},
+                    "triangularity": {"type": "number", "default": 0.55},
+                    "rotation_angle": {"type": "number", "default": 360.0},
+                }
+            ),
+        },
     ]
 
 
@@ -544,6 +627,40 @@ def dispatch_tool(
     """Execute one MCP tool against SessionStore and return structured JSON dict."""
     if name == "meshx_inspect_file":
         return inspect_file(args["filepath"])
+    if name == "meshx_read_script_file":
+        return _read_script_file(args["path"])
+    if name == "meshx_write_script_file":
+        return _write_script_file(args["path"], args["content"])
+    if name == "meshx_inspect_python_api":
+        return inspect_python_cad_api(
+            str(args.get("module") or "paramak"),
+            symbols=args.get("symbols"),
+            python_executable=args.get("python_executable"),
+        )
+    if name == "meshx_validate_python_script":
+        return validate_python_cad_script(
+            str(args.get("script_code") or ""),
+            python_executable=args.get("python_executable"),
+            source_unit=args.get("source_unit"),
+            allow_file_export=bool(args.get("allow_file_export", False)),
+        )
+    if name == "meshx_build_paramak_tokamak_script":
+        script = render_paramak_tokamak_script(
+            plasma_thickness=float(args.get("plasma_thickness", 300.0)),
+            inner_gap=float(args.get("inner_gap", 10.0)),
+            solenoid_thickness=float(args.get("solenoid_thickness", 30.0)),
+            tf_coil_thickness=float(args.get("tf_coil_thickness", 50.0)),
+            inner_vessel_thickness=float(args.get("inner_vessel_thickness", 10.0)),
+            inboard_blanket_thickness=float(args.get("inboard_blanket_thickness", 120.0)),
+            first_wall_thickness=float(args.get("first_wall_thickness", 20.0)),
+            scrape_off_gap=float(args.get("scrape_off_gap", 60.0)),
+            outboard_blanket_thickness=float(args.get("outboard_blanket_thickness", 120.0)),
+            outer_vessel_thickness=float(args.get("outer_vessel_thickness", 10.0)),
+            elongation=float(args.get("elongation", 2.0)),
+            triangularity=float(args.get("triangularity", 0.55)),
+            rotation_angle=float(args.get("rotation_angle", 360.0)),
+        )
+        return {"script_code": script}
     if name == "meshx_capabilities":
         return {"gmsh_available": is_gmsh_available(), "sessions": store.summary_list()}
     if name == "meshx_new_session":
@@ -849,4 +966,45 @@ def _dispatch_gui_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return client.set_workbench(str(args["workbench"]))
     if name == "meshx_gui_screenshot":
         return client.capture_screenshot(args["path"])
+    if name == "meshx_gui_get_script":
+        return client.get_script()
+    if name == "meshx_gui_set_script":
+        return client.set_script(
+            str(args["text"]),
+            mode=args.get("mode"),
+            run=bool(args.get("run", False)),
+            wait=bool(args.get("wait", True)),
+            show_tab=bool(args.get("show_tab", False)),
+        )
     raise KeyError(f"Unknown GUI tool '{name}'")
+
+
+_ALLOWED_SCRIPT_EXTS = {".py", ".mx", ".txt", ".jou", ".yaml", ".yml", ".json"}
+
+
+def _validate_script_path(raw_path: str) -> Path:
+    p = Path(str(raw_path))
+    if p.suffix.lower() not in _ALLOWED_SCRIPT_EXTS:
+        raise ValueError(
+            f"Unsupported script file extension '{p.suffix}'. "
+            f"Allowed: {', '.join(sorted(_ALLOWED_SCRIPT_EXTS))}"
+        )
+    return p
+
+
+def _read_script_file(raw_path: str) -> dict[str, Any]:
+    p = _validate_script_path(raw_path)
+    if not p.is_file():
+        raise FileNotFoundError(f"Script file not found: {p}")
+    if p.stat().st_size > 1_048_576:
+        raise ValueError("Script file exceeds 1 MiB limit")
+    text = p.read_text(encoding="utf-8")
+    return {"path": str(p), "line_count": len(text.splitlines()), "content": text}
+
+
+def _write_script_file(raw_path: str, content: str) -> dict[str, Any]:
+    p = _validate_script_path(raw_path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    text = str(content)
+    p.write_text(text, encoding="utf-8")
+    return {"path": str(p), "line_count": len(text.splitlines()), "bytes": len(text.encode("utf-8"))}

@@ -212,7 +212,6 @@ if(MESHX_WITH_GUI)
     resources/gui.qrc
     include/meshx/gui/agent_bridge.hpp
     include/meshx/gui/app_state.hpp
-    include/meshx/gui/chat_panel.hpp
     include/meshx/gui/design_tokens.hpp
     include/meshx/gui/icons.hpp
     include/meshx/gui/theme.hpp
@@ -234,6 +233,7 @@ if(MESHX_WITH_GUI)
     include/meshx/gui/viewport_overlay.hpp
     include/meshx/gui/viewport_scene.hpp
     include/meshx/gui/viewport_widget.hpp
+    include/meshx/gui/terminal_panel.hpp
     include/meshx/gui/main_window.hpp
     src/gui/design_tokens.cpp
     src/gui/icons.cpp
@@ -268,7 +268,10 @@ if(MESHX_WITH_GUI)
     src/gui/main_window_regions.cpp
     src/gui/python_cad_ui.cpp
     src/gui/agent_bridge.cpp
-    src/gui/chat_panel.cpp
+    src/gui/terminal_canvas.cpp
+    src/gui/terminal_input.cpp
+    src/gui/terminal_panel.cpp
+    src/gui/vt_screen.cpp
     src/gui/main_window.cpp
   )
   target_link_libraries(meshx_gui_lib

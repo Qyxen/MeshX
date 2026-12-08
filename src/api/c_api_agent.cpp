@@ -7,6 +7,7 @@
 
 #include "meshx/api/c_api_internal.hpp"
 #include "meshx/api/inspect.hpp"
+#include "meshx/api/python_cad.hpp"
 #include "meshx/core/json.hpp"
 
 namespace {
@@ -386,6 +387,28 @@ int meshx_verify_fem_json(meshx_project* p,
   out << "], \"issues\": ";
   write_issues(out, s.issues);
   out << '}';
+  p->last_error.clear();
+  p->json_buf = out.str();
+  return 0;
+}
+
+int meshx_python_cad_envs_json(meshx_project* p) {
+  if (!p) return 1;
+  const auto envs = meshx::api::discover_cad_python_envs();
+  std::ostringstream out;
+  out << "{\"envs\": [";
+  for (std::size_t i = 0; i < envs.size(); ++i) {
+    const auto& e = envs[i];
+    if (i > 0) out << ", ";
+    out << "{\"python_path\": ";
+    meshx::core::write_json_str(out, e.python_path);
+    out << ", \"version\": ";
+    meshx::core::write_json_str(out, e.version);
+    out << ", \"has_cadquery\": " << (e.has_cadquery ? "true" : "false")
+        << ", \"has_paramak\": " << (e.has_paramak ? "true" : "false")
+        << ", \"has_build123d\": " << (e.has_build123d ? "true" : "false") << '}';
+  }
+  out << "]}";
   p->last_error.clear();
   p->json_buf = out.str();
   return 0;

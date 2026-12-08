@@ -36,6 +36,16 @@ Typical FEM thermal/structural workflow:
 """
 
 
+_INSTRUCTIONS_TEXT = (
+    "MeshX Engineering MCP Server (`meshx-mcp`).\n"
+    "- When working with a live MeshX Desktop window (`MESHX_GUI_SOCKET` set or running session discoverable via `meshx_gui_discover`), "
+    "ALWAYS write generated/edited Paramak, CadQuery, or MeshX CLI scripts directly into the GUI Script panel using `meshx_gui_set_script(text=..., mode='python', run=False/True)` "
+    "(prefer validating Python CAD scripts first with `meshx_validate_python_script`).\n"
+    "- Paramak scripts in this repo use `paramak.tokamak_from_plasma(radial_build=[(paramak.LayerType.GAP|SOLID|PLASMA, t), ...])` assigned to `result = ...` (NO `.export_step()` unless asked).\n"
+    "- Interact with the live viewport using `meshx_gui_get_state`, `meshx_gui_execute`, `meshx_gui_select`, `meshx_gui_set_workbench`, and `meshx_gui_screenshot`."
+)
+
+
 class McpServer:
     """Stateless JSON-RPC 2.0 dispatcher over a stateful MeshX SessionStore."""
 
@@ -70,6 +80,7 @@ class McpServer:
                             "prompts": {},
                         },
                         "serverInfo": {"name": "meshx-mcp", "version": __version__},
+                        "instructions": _INSTRUCTIONS_TEXT,
                     },
                 )
             if method == "ping":

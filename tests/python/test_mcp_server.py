@@ -70,6 +70,7 @@ def test_mcp_protocol_and_dagmc_pipeline():
             }
         )
         assert init["result"]["serverInfo"]["name"] == "meshx-mcp"
+        assert "meshx_gui_set_script" in init["result"].get("instructions", "")
         # Notification produces no response
         assert srv.handle_request({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
 
@@ -206,6 +207,10 @@ def test_gui_bridge_client_and_mcp_tools():
                         res = {"workbench": params.get("workbench")}
                     elif m == "capture_screenshot":
                         res = {"path": params.get("path"), "width": 800, "height": 600}
+                    elif m == "get_script":
+                        res = {"text": "# empty", "mode": "auto"}
+                    elif m == "set_script":
+                        res = {"updated": True, "mode": params.get("mode", "python"), "line_count": 2}
                     conn.sendall((json.dumps({"id": req["id"], "ok": True, "result": res}) + "\n").encode("utf-8"))
 
         t = threading.Thread(target=serve, daemon=True)
@@ -227,7 +232,73 @@ def test_gui_bridge_client_and_mcp_tools():
             assert wb["workbench"] == "fem"
             shot = _call(mcp, 24, "meshx_gui_screenshot", {"socket_path": str(sock_path), "path": str(Path(tmp) / "v.png")})
             assert shot["width"] == 800
-            assert "execute_command" in seen_methods
+
+            gs = _call(mcp, 25, "meshx_gui_get_script", {"socket_path": str(sock_path)})
+            assert gs["mode"] == "auto"
+            ss = _call(mcp, 26, "meshx_gui_set_script", {"socket_path": str(sock_path), "text": "import paramak\nx = 1", "mode": "python", "run": False})
+            assert ss["updated"] is True
+
+            py_file = Path(tmp) / "tokamak.py"
+            wr = _call(mcp, 27, "meshx_write_script_file", {"path": str(py_file), "content": "import paramak\n# test\n"})
+            assert wr["line_count"] == 2
+            rd = _call(mcp, 28, "meshx_read_script_file", {"path": str(py_file)})
+            assert "import paramak" in rd["content"]
+
+            bad_wr = mcp.handle_request({"jsonrpc": "2.0", "id": 29, "method": "tools/call", "params": {"name": "meshx_write_script_file", "arguments": {"path": str(Path(tmp) / "bad.h5m"), "content": "nope"}}})
+            assert bad_wr["result"]["isError"] is True
+
+            py_api = _call(mcp, 30, "meshx_inspect_python_api", {"module": "enum", "symbols": ["Enum"], "python_executable": sys.executable})
+            assert py_api["module"] == "enum" and "Enum" in py_api["details"]
+            assert "result =" in py_api["meshx_script_contract"]
+
+            built_tok = _call(mcp, 31, "meshx_build_paramak_tokamak_script", {"rotation_angle": 180})
+            tok_code = built_tok["script_code"]
+            assert "paramak.tokamak_from_plasma(" in tok_code
+            assert "rotation_angle=180" in tok_code
+            assert "export_step" not in tok_code
+
+            val_syn = _call(mcp, 32, "meshx_validate_python_script", {"script_code": "def broken(:"})
+            assert val_syn["valid"] is False and "SyntaxError" in val_syn["error"]
+
+            val_exp = _call(
+                mcp,
+                33,
+                "meshx_validate_python_script",
+                {
+                    "script_code": "import paramak\nresult = paramak.Tokamak()\nresult.export_step('bad.step')\n",
+                    "python_executable": sys.executable,
+                },
+            )
+            assert val_exp["valid"] is False
+            assert any("export_step" in w or "file-export" in w for w in val_exp["warnings"])
+            assert "tokamak_from_plasma" in val_exp["hint"]
+
+            assert "execute_command" in seen_methods and "set_script" in seen_methods
+
+            # CLI `python3 -m meshx.gui_bridge` + idempotent `cli_setup` MCP installer
+            from meshx.gui_bridge import main as bridge_cli_main
+            from meshx.cli_setup import install_cli_mcp_configs
+
+            assert bridge_cli_main(["--socket", str(sock_path), "set-script", "--mode", "python", "--text", "result = 7"]) == 0
+            assert bridge_cli_main(["--socket", str(sock_path), "exec", "fit"]) == 0
+
+            home_tmp = Path(tmp) / "fake_home"
+            (home_tmp / ".codex").mkdir(parents=True, exist_ok=True)
+            (home_tmp / ".codex" / "config.toml").write_text('model = "gpt-5"\n', encoding="utf-8")
+            (home_tmp / ".gemini").mkdir(parents=True, exist_ok=True)
+            (home_tmp / ".gemini" / "settings.json").write_text('{"theme": "Default"}\n', encoding="utf-8")
+
+            updated = install_cli_mcp_configs(home_dir=home_tmp, mcp_script="/x/mcp_server.py", lib_path="/x/libmeshx_c.so")
+            # Run second time to confirm idempotency & no duplication
+            install_cli_mcp_configs(home_dir=home_tmp, mcp_script="/x/mcp_server.py", lib_path="/x/libmeshx_c.so")
+            codex_txt = Path(updated["codex"]).read_text(encoding="utf-8")
+            assert 'model = "gpt-5"' in codex_txt and codex_txt.count("[mcp_servers.meshx]") == 1
+            assert 'env_vars = ["MESHX_GUI_SOCKET", "MESHX_LIB", "PYTHONPATH"]' in codex_txt
+            gem_cfg = json.loads(Path(updated["gemini"]).read_text(encoding="utf-8"))
+            assert gem_cfg["theme"] == "Default" and "meshx" in gem_cfg["mcpServers"]
+            cl_cfg = json.loads(Path(updated["claude"]).read_text(encoding="utf-8"))
+            assert cl_cfg["mcpServers"]["meshx"]["args"] == ["/x/mcp_server.py"]
+
             print("Python GUI bridge client & MCP tools tests PASSED!")
         finally:
             stop.set()

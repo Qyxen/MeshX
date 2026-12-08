@@ -257,6 +257,7 @@ int meshx_verify_fem_json(meshx_project* p,
                           double min_jacobian,
                           double max_aspect_ratio,
                           double max_rel_vol_error);
+int meshx_python_cad_envs_json(meshx_project* p);
 
 #ifdef __cplusplus
 }

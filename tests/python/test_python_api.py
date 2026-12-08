@@ -339,6 +339,10 @@ def test_agent_c_api_extensions():
         p2 = meshx.Project(units="cm").load(proj_dir)
         assert len(p2.volumes) == 1
         assert p2.state_dict()["volumes"][0]["material"] == "steel"
+
+        # Python CAD environment discovery returns valid list of dicts
+        envs = meshx.discover_python_cad_envs()
+        assert isinstance(envs, list)
         print("Agent C API extensions tests PASSED!")
 
 

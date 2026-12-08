@@ -338,6 +338,8 @@ def _lib() -> ctypes.CDLL:
     lib.meshx_verify_openmc_json.restype = c_int
     lib.meshx_verify_fem_json.argtypes = [c_vp, c_double, c_double, c_double]
     lib.meshx_verify_fem_json.restype = c_int
+    lib.meshx_python_cad_envs_json.argtypes = [c_vp]
+    lib.meshx_python_cad_envs_json.restype = c_int
 
     _LIB = lib
     return lib
@@ -1143,3 +1145,10 @@ def inspect_file(filepath: str | Path) -> dict[str, Any]:
     p = Project()
     p._check(p._lib.meshx_inspect_file_json(p._ptr, str(filepath).encode()))
     return p._read_json_buf()
+
+
+def discover_python_cad_envs() -> list[dict[str, Any]]:
+    """Return discovered Python interpreters that have cadquery/paramak/build123d."""
+    p = Project()
+    p._check(p._lib.meshx_python_cad_envs_json(p._ptr))
+    return list(p._read_json_buf().get("envs") or [])

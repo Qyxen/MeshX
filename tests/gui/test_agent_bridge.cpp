@@ -2,11 +2,16 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QLocalSocket>
+#include <QPixmap>
+#include <QScrollBar>
 #include <QSurfaceFormat>
+#include <QWheelEvent>
 
 #include <cstdio>
 #include <cstdlib>
@@ -15,9 +20,10 @@
 #include <string>
 
 #include "meshx/gui/agent_bridge.hpp"
-#include "meshx/gui/chat_panel.hpp"
 #include "meshx/gui/command_dock.hpp"
 #include "meshx/gui/main_window.hpp"
+#include "meshx/gui/terminal_panel.hpp"
+#include "meshx/gui/vt_screen.hpp"
 
 #define BRIDGE_REQUIRE(cond)                                                          \
   do {                                                                                \
@@ -152,20 +158,116 @@ int main(int argc, char** argv) {
   const QJsonObject err_resp = rpc_call(sp, 7, QStringLiteral("no_such_method"));
   BRIDGE_REQUIRE(!err_resp.value(QStringLiteral("ok")).toBool());
 
-  // 6. Verify AI Chat tab in bottom CommandDockWidget
+  // 6. Verify AgentBridge set_script & get_script on CommandDockWidget
   BRIDGE_REQUIRE(win.command_dock() != nullptr);
-  auto* chat = win.command_dock()->chat_panel();
-  BRIDGE_REQUIRE(chat != nullptr);
-  BRIDGE_REQUIRE(chat->bridge_socket() == sp);
-  chat->set_provider(QStringLiteral("openai"));
-  BRIDGE_REQUIRE(chat->provider() == QStringLiteral("openai"));
-  BRIDGE_REQUIRE(!chat->model().isEmpty());
-  chat->set_provider(QStringLiteral("ollama"));
-  BRIDGE_REQUIRE(chat->provider() == QStringLiteral("ollama"));
-  chat->set_provider(QStringLiteral("anthropic"));
-  BRIDGE_REQUIRE(chat->provider() == QStringLiteral("anthropic"));
-  chat->set_provider(QStringLiteral("gemini"));
-  BRIDGE_REQUIRE(chat->provider() == QStringLiteral("gemini"));
+  QJsonObject ss_params;
+  ss_params[QStringLiteral("text")] = QStringLiteral("material * copper");
+  ss_params[QStringLiteral("mode")] = QStringLiteral("cli");
+  ss_params[QStringLiteral("run")] = true;
+  const QJsonObject ss_resp = rpc_call(sp, 8, QStringLiteral("set_script"), ss_params);
+  BRIDGE_REQUIRE(ss_resp.value(QStringLiteral("ok")).toBool());
+  BRIDGE_REQUIRE(ss_resp.value(QStringLiteral("result"))
+                     .toObject()
+                     .value(QStringLiteral("state"))
+                     .toObject()
+                     .value(QStringLiteral("volumes"))
+                     .toArray()
+                     .at(0)
+                     .toObject()
+                     .value(QStringLiteral("material"))
+                     .toString() == QStringLiteral("copper"));
+
+  const QJsonObject gs_resp = rpc_call(sp, 9, QStringLiteral("get_script"));
+  BRIDGE_REQUIRE(gs_resp.value(QStringLiteral("ok")).toBool());
+  BRIDGE_REQUIRE(gs_resp.value(QStringLiteral("result")).toObject().value(QStringLiteral("text")).toString() ==
+                 QStringLiteral("material * copper"));
+  BRIDGE_REQUIRE(gs_resp.value(QStringLiteral("result")).toObject().value(QStringLiteral("mode")).toString() ==
+                 QStringLiteral("cli"));
+
+  // 7. VtScreen ANSI/VT100/alt-screen/mouse-tracking + live TerminalPanel PTY in bottom dock
+  {
+    meshx::gui::VtScreen vt(10, 40);
+    vt.feed(QByteArray("hello world\x1b[6GMeshX\r\nsecond\x1b[38;2;10;20;30m!\x1b[0m"));
+    BRIDGE_REQUIRE(vt.plain_text().contains(QStringLiteral("helloMeshXd")));
+    BRIDGE_REQUIRE(vt.plain_text().contains(QStringLiteral("second!")));
+    vt.feed(QByteArray("\x1b[?1049h\x1b[?1000h\x1b[?1006hALT SCREEN"));
+    BRIDGE_REQUIRE(vt.alt_screen_active() && vt.mouse_tracking() && vt.mouse_sgr());
+    vt.feed(QByteArray("\x1b[?1000l\x1b[?1049l"));
+    BRIDGE_REQUIRE(!vt.alt_screen_active() && !vt.mouse_tracking());
+    BRIDGE_REQUIRE(vt.plain_text().contains(QStringLiteral("second!")));
+    BRIDGE_REQUIRE(!vt.plain_text().contains(QStringLiteral("ALT SCREEN")));
+  }
+
+  auto* term = win.command_dock()->terminal_panel();
+  BRIDGE_REQUIRE(term != nullptr);
+  BRIDGE_REQUIRE(term->bridge_socket() == sp);
+  BRIDGE_REQUIRE(term->mcp_json_snippet().contains(sp));
+  BRIDGE_REQUIRE(term->codex_toml_snippet().contains(sp));
+  win.command_dock()->show_terminal_tab();
+  BRIDGE_REQUIRE(win.command_dock()->is_terminal_active());
+  term->resize(640, 240);
+  if (auto* cv = term->findChild<meshx::gui::TerminalCanvasWidget*>(QStringLiteral("TermCanvas"))) {
+    cv->resize(620, 200);
+  }
+  QApplication::processEvents();
+  term->start_command(
+      QStringLiteral("/bin/sh"),
+      {QStringLiteral("-c"), QStringLiteral("printf 'PTY_OK:%s\\n' \"$MESHX_GUI_SOCKET\"; seq 1 50; echo SEQ_DONE")});
+  QElapsedTimer pt;
+  pt.start();
+  while (pt.elapsed() < 2000 && !term->transcript_text().contains(QStringLiteral("SEQ_DONE"))) {
+    QApplication::processEvents(QEventLoop::AllEvents, 20);
+  }
+  QString flat_out = term->transcript_text();
+  flat_out.remove(QLatin1Char('\n'));
+  BRIDGE_REQUIRE(flat_out.contains(QStringLiteral("PTY_OK:") + sp));
+  // Verify terminal wheel scroll & scrollbar update cleanly
+  auto* term_sb = term->findChild<QScrollBar*>(QStringLiteral("TermScrollBar"));
+  BRIDGE_REQUIRE(term_sb != nullptr && term_sb->maximum() > 0);
+  if (auto* canvas = term->findChild<meshx::gui::TerminalCanvasWidget*>(QStringLiteral("TermCanvas"))) {
+    QWheelEvent whe(QPointF(50, 50), QPointF(50, 50), QPoint(0, 0), QPoint(0, 120),
+                    Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(canvas, &whe);
+    BRIDGE_REQUIRE(canvas->scroll_offset() > 0);
+  }
+  // Verify shortcut-bound letters ('f', 'w', 'x', 't') trigger ShortcutOverride accept on canvas.
+  if (auto* canvas = term->findChild<meshx::gui::TerminalCanvasWidget*>(QStringLiteral("TermCanvas"))) {
+    for (const auto& [qt_key, txt] : std::vector<std::pair<Qt::Key, QString>>{
+             {Qt::Key_F, QStringLiteral("f")},
+             {Qt::Key_W, QStringLiteral("w")},
+             {Qt::Key_X, QStringLiteral("x")},
+             {Qt::Key_T, QStringLiteral("t")},
+         }) {
+      QKeyEvent ov(QEvent::ShortcutOverride, qt_key, Qt::NoModifier, txt);
+      QApplication::sendEvent(canvas, &ov);
+      BRIDGE_REQUIRE(ov.isAccepted());
+    }
+  }
+  const QPixmap term_grab = term->grab();
+  BRIDGE_REQUIRE(!term_grab.isNull() && term_grab.width() > 0 && term_grab.height() > 0);
+
+  const QString bin_dir = term->runtime_bin_dir();
+  BRIDGE_REQUIRE(QFileInfo::exists(bin_dir + QStringLiteral("/meshx-gui-ctl")));
+  BRIDGE_REQUIRE(QFileInfo::exists(bin_dir + QStringLiteral("/meshx-mcp")));
+  BRIDGE_REQUIRE(QFileInfo::exists(bin_dir + QStringLiteral("/codex")));
+  BRIDGE_REQUIRE(QFileInfo::exists(bin_dir + QStringLiteral("/claude")));
+  BRIDGE_REQUIRE(QFileInfo::exists(bin_dir + QStringLiteral("/meshx_bashrc")));
+  term->start_command(
+      QStringLiteral("/bin/bash"),
+      {QStringLiteral("-c"),
+       QStringLiteral(". \"%1/meshx_bashrc\"; printf 'WHICH:%s\\n' \"$(command -v codex)\"; "
+                      "meshx-gui-ctl set-script --mode python --text 'import paramak\nresult = 42' && echo CTL_DONE")
+           .arg(bin_dir)});
+  QElapsedTimer ctl_t;
+  ctl_t.start();
+  while (ctl_t.elapsed() < 3000 && !term->transcript_text().contains(QStringLiteral("CTL_DONE"))) {
+    QApplication::processEvents(QEventLoop::AllEvents, 20);
+  }
+  BRIDGE_REQUIRE(term->transcript_text().contains(QStringLiteral("WHICH:") + bin_dir + QStringLiteral("/codex")));
+  BRIDGE_REQUIRE(win.command_dock()->script_mode() == QStringLiteral("python"));
+  BRIDGE_REQUIRE(win.command_dock()->script_text().contains(QStringLiteral("result = 42")));
+  // Writing script via meshx-gui-ctl must NOT switch away from the active Terminal tab!
+  BRIDGE_REQUIRE(win.command_dock()->is_terminal_active());
 
   std::puts("GUI AgentBridge tests PASSED!");
   return 0;

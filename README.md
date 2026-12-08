@@ -42,4 +42,4 @@ For Ubuntu 26.04, source builds, CMake presets, and usage guides, see the **[Doc
 
 ## Contributing & License
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENT.md](AGENT.md). MeshX is released under the **BSD-3-Clause** License.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). MeshX is released under the **BSD-3-Clause** License.

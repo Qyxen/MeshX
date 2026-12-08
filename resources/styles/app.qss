@@ -565,3 +565,46 @@ QDialogButtonBox QPushButton {
   min-height: 22px;
   padding: 3px 10px;
 }
+
+/* Interactive PTY Terminal tab inside bottom Console dock */
+QWidget#TermToolbar {
+  background-color: @bg_elevated@;
+  border-bottom: 1px solid @border_subtle@;
+}
+QToolButton#TermLauncherBtn {
+  background-color: @bg_base@;
+  border: 1px solid @border_subtle@;
+  border-radius: 7px;
+  padding: 2px 10px;
+  color: @text_primary@;
+  font-size: 7.8pt;
+}
+QToolButton#TermLauncherBtn:hover {
+  border-color: @accent_primary@;
+  background-color: @bg_hover@;
+}
+QToolButton#TermLauncherBtn:checked {
+  background-color: @accent_subtle@;
+  border-color: @accent_primary@;
+  color: @accent_primary@;
+  font-weight: 600;
+}
+QToolButton#TermGhostBtn {
+  background: transparent;
+  border: 1px solid @border_subtle@;
+  border-radius: 7px;
+  padding: 2px 8px;
+  color: @text_primary@;
+  font-size: 7.6pt;
+}
+QToolButton#TermGhostBtn:hover {
+  border-color: @accent_primary@;
+  background-color: @bg_hover@;
+}
+QLabel#TermMcpBadge {
+  background-color: @bg_surface@;
+  border: 1px solid @border_subtle@;
+  border-radius: 8px;
+  padding: 1px 8px;
+  font-size: 7.5pt;
+}

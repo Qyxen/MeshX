@@ -250,30 +250,84 @@ void AgentBridge::handle_line(QLocalSocket* sock, const QByteArray& line) {
     } else {
       win_->enqueue_commands(cmds);
     }
-    const QString label = cmds.join(QStringLiteral("; "));
-    if (!win_->is_busy() && !win_->has_queued_commands()) {
-      const QString full =
-          win_->command_dock() ? win_->command_dock()->console_text() : QString();
+    finish_or_defer_command(sock, req_id, cmds.join(QStringLiteral("; ")), c_start, wait_done);
+    return;
+  }
+  if (method == QStringLiteral("get_script")) {
+    auto* cd = win_->command_dock();
+    if (!cd) {
+      send_error(sock, req_id, QStringLiteral("Command dock unavailable"));
+      return;
+    }
+    QJsonObject res;
+    res[QStringLiteral("text")] = cd->script_text();
+    res[QStringLiteral("mode")] = cd->script_mode();
+    send_result(sock, req_id, res);
+    return;
+  }
+  if (method == QStringLiteral("set_script")) {
+    auto* cd = win_->command_dock();
+    if (!cd) {
+      send_error(sock, req_id, QStringLiteral("Command dock unavailable"));
+      return;
+    }
+    if (!params.contains(QStringLiteral("text"))) {
+      send_error(sock, req_id, QStringLiteral("Missing 'text' field"));
+      return;
+    }
+    const bool run_now = params.value(QStringLiteral("run")).toBool(false);
+    if (run_now && win_->is_busy()) {
+      send_error(sock, req_id, QStringLiteral("GUI is busy executing another task"));
+      return;
+    }
+    const QString text = params.value(QStringLiteral("text")).toString();
+    const QString mode = params.value(QStringLiteral("mode")).toString();
+    cd->set_script_text(text, mode);
+    if (params.value(QStringLiteral("show_tab")).toBool(false)) {
+      cd->show_script_tab();
+    }
+    if (!run_now) {
       QJsonObject res;
-      res[QStringLiteral("command")] = label;
-      res[QStringLiteral("task_ok")] = true;
-      res[QStringLiteral("output")] = full.mid(c_start).trimmed();
-      res[QStringLiteral("state")] = build_state_json();
+      res[QStringLiteral("updated")] = true;
+      res[QStringLiteral("mode")] = cd->script_mode();
+      res[QStringLiteral("line_count")] = text.isEmpty() ? 0 : text.split('\n').size();
       send_result(sock, req_id, res);
       return;
     }
-    if (!wait_done) {
-      QJsonObject res;
-      res[QStringLiteral("command")] = label;
-      res[QStringLiteral("accepted")] = true;
-      res[QStringLiteral("busy")] = true;
-      send_result(sock, req_id, res);
-      return;
-    }
-    pending_.append(PendingCommand{sock, req_id, label, c_start});
+    const bool wait_done = params.value(QStringLiteral("wait")).toBool(true);
+    const qsizetype c_start = cd->console_text().size();
+    cd->trigger_run_script();
+    finish_or_defer_command(sock, req_id, QStringLiteral("<Script tab>"), c_start, wait_done);
     return;
   }
   send_error(sock, req_id, QStringLiteral("Unknown method: ") + method);
+}
+
+void AgentBridge::finish_or_defer_command(QLocalSocket* sock,
+                                          const QJsonValue& req_id,
+                                          const QString& label,
+                                          qsizetype console_start,
+                                          bool wait_done) {
+  if (!win_->is_busy() && !win_->has_queued_commands()) {
+    const QString full =
+        win_->command_dock() ? win_->command_dock()->console_text() : QString();
+    QJsonObject res;
+    res[QStringLiteral("command")] = label;
+    res[QStringLiteral("task_ok")] = true;
+    res[QStringLiteral("output")] = full.mid(console_start).trimmed();
+    res[QStringLiteral("state")] = build_state_json();
+    send_result(sock, req_id, res);
+    return;
+  }
+  if (!wait_done) {
+    QJsonObject res;
+    res[QStringLiteral("command")] = label;
+    res[QStringLiteral("accepted")] = true;
+    res[QStringLiteral("busy")] = true;
+    send_result(sock, req_id, res);
+    return;
+  }
+  pending_.append(PendingCommand{sock, req_id, label, console_start});
 }
 
 void AgentBridge::on_async_finished(bool ok, const QString& err) {

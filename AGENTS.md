@@ -1,4 +1,6 @@
-# AGENT.md — MeshX Engineering Rules
+# AGENTS.md — MeshX Engineering Rules
+
+> **Maintainer & AI Agent Playbook:** Before making non-trivial changes, read [`MAINTAINER_SKILLS.md`](MAINTAINER_SKILLS.md) alongside this file and follow its domain playbooks (`Skills A–E`) for C API / Python SDK, Qt6 Desktop GUI, `AgentBridge` / PTY `Terminal` / MCP, Python CAD (`Paramak`), and DAGMC / FEM pipelines.
 
 ## 1. Core Philosophy: Always Keep It Simple
 "Simple" means **simple coding style, never simple/dumbed-down algorithms**.
@@ -48,6 +50,7 @@ python  -> {core, api, python}
 - **Initialization order**: `MainWindow` calls `setup_menus_and_toolbar()` before `setup_docks()` and `setup_workbench_ui()`. Do not add dock/workbench-owned `QAction*` pointers during menu setup; connect menu items directly to `MainWindow` slots.
 - **Dock width constraints**: `PipelineDock` has `minimumWidth(285)` / default `295` px (`ExplorerDock` defaults to `305` px). Keep subpanel `minimumSizeHint().width() <= 280` across Ubuntu X11/Xvfb fonts (note `setMinimumWidth(0)` on `QSpinBox`/`QDoubleSpinBox` does not override `minimumSizeHint()`, so cap spinbox hints explicitly).
 - **Icons**: keep desktop launcher icons synced with `docs/_static/meshx.svg`.
+- **Qt `AUTOMOC` & Terminal/Bridge UX**: register any new `Q_OBJECT` header (`include/meshx/gui/*.hpp`) on `meshx_gui_lib` in `CMakeLists.txt`, and keep `AgentBridge` / MCP script updates non-disruptive (`show_tab=false` by default so active `Terminal` sessions retain focus). See [`MAINTAINER_SKILLS.md`](MAINTAINER_SKILLS.md) for details.
 
 ## 6. Documentation & Benchmarks
 - **Sphinx docs (`docs/`)**: pages use reStructuredText (`.rst`) plus `myst_nb` for `docs/examples/simple_tokamak.ipynb`. In `.rst` files, use `:math:`...`` (never `$...$`), double backticks ```` ``code`` ````, and no nested inline markup inside `**...**`. Build with `-W` (warnings as errors, matching `.github/workflows/docs.yml`, which deploys from `main`):
@@ -68,7 +71,7 @@ python3 tools/check_repo_hygiene.py
 cmake --preset dev && cmake --build --preset dev -j"$(nproc)"
 ctest --preset dev --output-on-failure
 
-# 3. Qt6 GUI build, all 16 test suites, and Ubuntu .deb package
+# 3. Qt6 GUI build, all 18 test suites, and Ubuntu .deb package
 cmake --preset gui && cmake --build --preset gui -j"$(nproc)"
 ctest --test-dir build/gui --output-on-failure   # CI runs under xvfb-run -a
 cpack --config build/gui/CPackConfig.cmake -B build/pkg

@@ -38,6 +38,7 @@ Contents
    examples
    gui
    cli_and_recipes
+   mcp_and_agents
    architecture
    api_python
    api_cpp

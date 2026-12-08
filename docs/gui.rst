@@ -29,11 +29,12 @@ Workspace Overview
    - **DAGMC Workbench**: 7-step stepper (``Import`` → ``Heal`` → ``Imprint & Merge`` → ``Materials, BCs & Graveyard`` → ``Faceting & Mesh Size`` → ``Verify`` → ``Export``) with ``Run From Here``, per-volume/surface mesh size chips, and OCCT/Gmsh backend selector.
    - **FEM Workbench**: Blocks/BCs setup, ``TET4``/``TET10`` meshing, ``Global Quality & Auto-Refine`` (with ``Zoom to Worst Tet``), ``Local Auto-Refine`` (entity overrides or interactive partial 3D ``Paint``, ``Lasso``, ``3D Zone``, and ``Eraser`` tools), and Exodus II / VTU / Gmsh export.
 
-6. **Bottom Console, Script & Diagnostics Dock (``F12``)**:
+6. **Bottom Console, Script, Diagnostics & Terminal Dock (``F12``)**:
 
    - **Console**: Interactive ``meshx>`` REPL with ``Tab`` completion and command history.
-   - **Script**: Write or open **Python CAD scripts** (CadQuery, Paramak, build123d) or ``.mx`` CLI workflows and run them directly into the 3D viewport with automatic Conda/venv discovery.
    - **Problems & Report**: Open-edge / ray-leak / overlap issue list with click-to-zoom, plus HTML/JSON/TXT verification reports.
+   - **Script**: Write or open **Python CAD scripts** (CadQuery, Paramak, build123d) or ``.mx`` CLI workflows and run them directly into the 3D viewport with automatic Conda/venv discovery.
+   - **Terminal**: Built-in VT100/xterm-256color PTY terminal with one-click launchers for ``Shell``, ``Codex``, ``Gemini CLI``, and ``Claude Code``, plus live ``AgentBridge`` / MCP integration (``MCP Setup``, ``meshx-gui-ctl``, and ``MESHX_GUI_SOCKET``). See :doc:`mcp_and_agents`.
 
 Preferences & Python CAD Auto-Discovery
 ---------------------------------------

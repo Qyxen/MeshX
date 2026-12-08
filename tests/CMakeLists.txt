@@ -144,13 +144,6 @@ if(Python3_FOUND)
   set_tests_properties(mcp_server_tests PROPERTIES
     ENVIRONMENT "${_py_test_env};MESHX_CLI=$<TARGET_FILE:meshx>"
   )
-
-  add_test(NAME chat_agent_tests
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/python/test_chat_agent.py
-  )
-  set_tests_properties(chat_agent_tests PROPERTIES
-    ENVIRONMENT "${_py_test_env}"
-  )
 endif()
 
 if(MESHX_WITH_GUI)

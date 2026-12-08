@@ -43,6 +43,11 @@ class AgentBridge : public QObject {
   };
 
   void handle_line(QLocalSocket* sock, const QByteArray& line);
+  void finish_or_defer_command(QLocalSocket* sock,
+                               const QJsonValue& req_id,
+                               const QString& label,
+                               qsizetype console_start,
+                               bool wait_done);
   QJsonObject build_state_json() const;
   QJsonObject build_ping_json() const;
   void send_result(QLocalSocket* sock, const QJsonValue& id, const QJsonObject& result);
