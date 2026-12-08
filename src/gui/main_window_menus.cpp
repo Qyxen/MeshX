@@ -408,7 +408,7 @@ void MainWindow::refresh_icons() {
   const std::pair<QAction*, IconId> act_icons[] = {
       {act_import_, IconId::Import}, {act_open_proj_, IconId::Open}, {act_save_proj_, IconId::Save}, {act_save_proj_as_, IconId::Save}, {act_undo_, IconId::Undo}, {act_redo_, IconId::Redo}, {act_run_, IconId::RunAll}, {act_verify_, IconId::Verify},
       {act_export_, IconId::Export}, {act_fit_, IconId::FitView}, {act_edges_, IconId::ShadedEdges}, {act_shaded_, IconId::Shaded}, {act_wire_, IconId::Wireframe}, {act_xray_, IconId::XRay}, {act_vol_edges_, IconId::VolumeEdges}, {act_grid_, IconId::Grid},
-      {act_ortho_, IconId::Ortho}, {act_theme_, IconId::ThemeToggle}, {act_cancel_, IconId::Cancel}, {act_fem_mesh_, IconId::RunAll}, {act_fem_refine_, IconId::Heal}, {act_fem_verify_, IconId::Verify}, {act_fem_export_, IconId::Export}, {act_delete_, IconId::Trash},
+      {act_ortho_, IconId::Ortho}, {act_theme_, IconId::ThemeToggle}, {act_cancel_, IconId::Cancel}, {act_fem_mesh_, IconId::FemMesh}, {act_fem_refine_, IconId::FemRefine}, {act_fem_verify_, IconId::Verify}, {act_fem_export_, IconId::Export}, {act_delete_, IconId::Trash},
   };
   for (const auto& [a, id] : act_icons) if (a) a->setIcon(make_icon(id, col, 22));
   if (btn_color_by_) btn_color_by_->setIcon(make_icon(IconId::ColorBy, col, 22));

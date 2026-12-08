@@ -95,7 +95,7 @@ FemPipelinePanel::FemPipelinePanel(QWidget* parent) : QWidget(parent) {
   lay->addWidget(cards_[0]);
 
   // 2. Heal
-  cards_[1] = new CollapsibleCard("2.", "Heal Geometry", true, panel);
+  cards_[1] = new CollapsibleCard("2.", "Heal Geometry", false, panel);
   auto* heal_form = make_form_layout();
   heal_tol_sb_ = new QDoubleSpinBox(cards_[1]);
   configure_field_spin(heal_tol_sb_);
@@ -110,7 +110,7 @@ FemPipelinePanel::FemPipelinePanel(QWidget* parent) : QWidget(parent) {
   lay->addWidget(cards_[1]);
 
   // 3. Imprint & Interfaces
-  cards_[2] = new CollapsibleCard("3.", "Imprint && Interfaces", true, panel);
+  cards_[2] = new CollapsibleCard("3.", "Imprint && Interfaces", false, panel);
   auto* imp_form = make_form_layout();
   overlap_cb_ = new QComboBox(cards_[2]);
   configure_compact_combo(overlap_cb_);
@@ -130,7 +130,7 @@ FemPipelinePanel::FemPipelinePanel(QWidget* parent) : QWidget(parent) {
   lay->addWidget(cards_[2]);
 
   // 4. Blocks, Sidesets & Nodesets
-  cards_[3] = new CollapsibleCard("4.", "Blocks, Sidesets && Nodesets", true, panel);
+  cards_[3] = new CollapsibleCard("4.", "Blocks, Sidesets && Nodesets", false, panel);
   auto* sets_hint = new QLabel("Configure blocks, sidesets & sizing fields in Explorer.", cards_[3]);
   sets_hint->setWordWrap(true);
   auto* btn_sync = new QPushButton("Sync Sets from CAD/BCs", cards_[3]);

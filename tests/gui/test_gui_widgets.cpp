@@ -83,7 +83,8 @@ void test_theme_and_icons() {
                     IconId::ViewIso, IconId::ViewFront, IconId::ViewRight,
                     IconId::ViewTop, IconId::Grid, IconId::Ortho,
                     IconId::ClipPlane, IconId::EyeOn, IconId::EyeOff,
-                    IconId::ThemeToggle, IconId::Cancel, IconId::Trash, IconId::Eraser}) {
+                    IconId::ThemeToggle, IconId::Cancel, IconId::Trash, IconId::Eraser,
+                    IconId::FemMesh, IconId::FemRefine, IconId::ColorBy}) {
     const QIcon icon = make_icon(id, lc, 24);
     GUI_REQUIRE(!icon.isNull());
   }

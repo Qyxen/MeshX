@@ -295,8 +295,8 @@ void MainWindow::sync_workbench_ui(WorkbenchMode mode) {
   if (act_wb_fem_) { act_wb_fem_->blockSignals(true); act_wb_fem_->setChecked(is_fem); act_wb_fem_->blockSignals(false); }
 
   const QColor col = icon_color_for_theme(theme_);
-  if (act_fem_mesh_) act_fem_mesh_->setIcon(make_icon(IconId::RunAll, col, 22));
-  if (act_fem_refine_) act_fem_refine_->setIcon(make_icon(IconId::Heal, col, 22));
+  if (act_fem_mesh_) act_fem_mesh_->setIcon(make_icon(IconId::FemMesh, col, 22));
+  if (act_fem_refine_) act_fem_refine_->setIcon(make_icon(IconId::FemRefine, col, 22));
   if (act_fem_verify_) act_fem_verify_->setIcon(make_icon(IconId::Verify, col, 22));
   if (act_fem_export_) act_fem_export_->setIcon(make_icon(IconId::Export, col, 22));
   if (props_panel_) props_panel_->set_workbench(mode);

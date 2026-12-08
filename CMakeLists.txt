@@ -232,6 +232,7 @@ if(MESHX_WITH_GUI)
     include/meshx/gui/main_window.hpp
     src/gui/design_tokens.cpp
     src/gui/icons.cpp
+    src/gui/icons_cad.cpp
     src/gui/theme.cpp
     src/gui/ui_components.cpp
     src/gui/project_tree_model.cpp
