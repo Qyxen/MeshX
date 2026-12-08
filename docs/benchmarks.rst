@@ -143,8 +143,8 @@ Breaking the surface volume check down by component clarifies why the **total su
      - -0.0116%
      - Matched accuracy across tools
 
-- **Why MeshX's summed error is `-0.0235%`:** MeshX enables ``Mesh.MeshSizeFromCurvature`` from ``angular_deg=15.0`` (``24`` points per full circle), producing clean, inward-inscribed 24-gon cross-sections on ``tf_coil`` and ``central_solenoid`` with zero flipped normals (``0`` flipped winding edges). Because every curved surface shrinks slightly inward, the negative errors accumulate cleanly rather than cancelling out; tightening ``angular_deg`` (e.g., to ``7.5°``) cuts this $O(1/N^2)$ chordal shrinkage by ~4×.
-- **Why ``cad_to_dagmc`` and Stellarmesh show `~0.003%` total:** Without curvature sizing, Gmsh meshed the $r = 10\text{ cm}$ inner solenoid cylinder with only 7 circumferential vertices and **104 flipped winding edges** (``109`` of ``392`` triangles pointing outward instead of inward), artificially pushing ``central_solenoid`` positive (``+29,423 cm³`` / ``+0.6121%``) and cancelling the negative shrinkage on ``vacuum_vessel`` (``-8,412 cm³``).
+- **Why MeshX's summed error is -0.0235%:** MeshX enables ``Mesh.MeshSizeFromCurvature`` from ``angular_deg=15.0`` (``24`` points per full circle), producing clean, inward-inscribed 24-gon cross-sections on ``tf_coil`` and ``central_solenoid`` with zero flipped normals (``0`` flipped winding edges). Because every curved surface shrinks slightly inward, the negative errors accumulate cleanly rather than cancelling out; tightening ``angular_deg`` (e.g., to ``7.5°``) cuts this :math:`O(1/N^2)` chordal shrinkage by ~4×.
+- **Why cad_to_dagmc and Stellarmesh show ~0.003% total:** Without curvature sizing, Gmsh meshed the :math:`r = 10\text{ cm}` inner solenoid cylinder with only 7 circumferential vertices and **104 flipped winding edges** (``109`` of ``392`` triangles pointing outward instead of inward), artificially pushing ``central_solenoid`` positive (``+29,423 cm³`` / ``+0.6121%``) and cancelling the negative shrinkage on ``vacuum_vessel`` (``-8,412 cm³``).
 
 Key Findings
 ------------
@@ -153,6 +153,7 @@ Key Findings
 2. **Lowest memory footprint:** MeshX used the least peak RAM (``465.4 MB`` on ``surface``, ``476.1 MB`` on ``volume``) compared to ``cad_to_dagmc`` (``643.0 MB``) and ``stellarmesh`` (``777.4 MB``), enabled by its C++20 core without PyMOAB or CadQuery runtime overhead during meshing and ``.h5m`` export.
 3. **Surface phase breakdown:** In ``raw_runs.json`` for the ``surface`` track, MeshX spent ``0.16–0.17 s`` in import, ``2.44–2.58 s`` in single-pass healing/imprinting/overlap check, ``2.50–2.72 s`` in Gmsh meshing, and ``0.005–0.008 s`` in ``.h5m`` export (``5.32 s`` median total). By comparison, ``cad_to_dagmc`` spent ``0.09–0.10 s`` in import and ``4.49–5.19 s`` in combined imprint/mesh/export (``5.18 s`` median), and Stellarmesh spent ``0.12–0.13 s`` in import, ``1.34–1.37 s`` in imprint, ``3.96–3.98 s`` in mesh, and ``1.16–1.18 s`` in PyMOAB ``.h5m`` export (``6.62 s`` median).
 4. **Methodology & environment notes:**
+
    - **Stellarmesh OCCT ABI workaround:** Under PyPI ``cadquery-ocp 7.9.3.1.1`` and ``gmsh 4.15.2``, Stellarmesh's default ``gmsh.model.occ.import_shapes_native_pointer`` raised ``OpenCASCADE exception GeomAdaptor_Surface::UContinuity``; ``run_stellarmesh.py`` therefore transfers shapes via temporary ``.brep`` files.
    - **Gmsh 2D algorithm selection:** Stellarmesh's default ``GmshSurfaceAlgo.AUTOMATIC`` (``MeshAdapt``) required ~28 minutes on a single warmup run due to the large curved ``Surface of Revolution`` tokamak layers before aligning all three tools on Gmsh 2D ``Delaunay`` (``5``).
 
