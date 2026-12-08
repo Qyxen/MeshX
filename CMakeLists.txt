@@ -234,6 +234,7 @@ if(MESHX_WITH_GUI)
     include/meshx/gui/viewport_scene.hpp
     include/meshx/gui/viewport_widget.hpp
     include/meshx/gui/terminal_panel.hpp
+    include/meshx/gui/vscode_bridge.hpp
     include/meshx/gui/main_window.hpp
     src/gui/design_tokens.cpp
     src/gui/icons.cpp
@@ -271,6 +272,7 @@ if(MESHX_WITH_GUI)
     src/gui/terminal_canvas.cpp
     src/gui/terminal_input.cpp
     src/gui/terminal_panel.cpp
+    src/gui/vscode_bridge.cpp
     src/gui/vt_screen.cpp
     src/gui/main_window.cpp
   )

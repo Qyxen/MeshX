@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <QApplication>
 #include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -23,6 +24,7 @@
 #include "meshx/gui/command_dock.hpp"
 #include "meshx/gui/main_window.hpp"
 #include "meshx/gui/terminal_panel.hpp"
+#include "meshx/gui/vscode_bridge.hpp"
 #include "meshx/gui/vt_screen.hpp"
 
 #define BRIDGE_REQUIRE(cond)                                                          \
@@ -268,6 +270,142 @@ int main(int argc, char** argv) {
   BRIDGE_REQUIRE(win.command_dock()->script_text().contains(QStringLiteral("result = 42")));
   // Writing script via meshx-gui-ctl must NOT switch away from the active Terminal tab!
   BRIDGE_REQUIRE(win.command_dock()->is_terminal_active());
+
+  // 8. Workbench dropdown "VS Code" option + .vscode/mcp.json sync + detached launcher
+  {
+    namespace fs = std::filesystem;
+    const QString orig_cwd = QDir::currentPath();
+    const QByteArray orig_path = qgetenv("PATH");
+    const fs::path ws_dir = tmp_dir / "vscode_ws";
+    const fs::path fake_bin = tmp_dir / "fake_bin";
+    fs::create_directories(ws_dir / ".vscode");
+    fs::create_directories(fake_bin);
+    {
+      FILE* mf = std::fopen((ws_dir / ".vscode" / "mcp.json").string().c_str(), "w");
+      BRIDGE_REQUIRE(mf != nullptr);
+      std::fputs("{\"servers\":{\"other\":{\"type\":\"stdio\",\"command\":\"echo\"}}}\n", mf);
+      std::fclose(mf);
+    }
+    const fs::path log_file = tmp_dir / "fake_code.log";
+    const fs::path fake_code = fake_bin / "code";
+    {
+      FILE* cf = std::fopen(fake_code.string().c_str(), "w");
+      BRIDGE_REQUIRE(cf != nullptr);
+      std::fprintf(cf,
+                   "#!/bin/sh\nprintf 'PWD=%%s|ARG=%%s|SOCK=%%s\\n' \"$(pwd)\" \"$1\" \"$MESHX_GUI_SOCKET\" > \"%s\"\n",
+                   log_file.string().c_str());
+      std::fclose(cf);
+      fs::permissions(fake_code, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec);
+    }
+    qputenv("PATH", QByteArray::fromStdString(fake_bin.string()) + ":" + orig_path);
+    BRIDGE_REQUIRE(QDir::setCurrent(QString::fromStdString(ws_dir.string())));
+    win.set_workbench(meshx::gui::WorkbenchMode::Fem);
+    QApplication::processEvents();
+    const int vs_idx = win.workbench_switcher()->findData(QStringLiteral("vscode"));
+    BRIDGE_REQUIRE(vs_idx >= 2);
+    BRIDGE_REQUIRE(!win.workbench_switcher()->itemIcon(vs_idx).isNull());
+    win.workbench_switcher()->setCurrentIndex(vs_idx);
+    QApplication::processEvents();
+    // Selecting VS Code keeps the active FEM workbench selected in the dropdown.
+    BRIDGE_REQUIRE(win.workbench() == meshx::gui::WorkbenchMode::Fem);
+    BRIDGE_REQUIRE(win.workbench_switcher()->currentIndex() == 1);
+
+    QElapsedTimer vt;
+    vt.start();
+    while (vt.elapsed() < 3000 && !fs::exists(log_file)) {
+      QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    QDir::setCurrent(orig_cwd);
+    qputenv("PATH", orig_path);
+    BRIDGE_REQUIRE(fs::exists(log_file));
+    QFile lf(QString::fromStdString(log_file.string()));
+    BRIDGE_REQUIRE(lf.open(QIODevice::ReadOnly));
+    const QString log_txt = QString::fromUtf8(lf.readAll());
+    BRIDGE_REQUIRE(log_txt.contains(QString::fromStdString(fs::canonical(ws_dir).string())));
+    BRIDGE_REQUIRE(log_txt.contains(QStringLiteral("SOCK=") + sp));
+
+    QFile mf_in(QString::fromStdString((ws_dir / ".vscode" / "mcp.json").string()));
+    BRIDGE_REQUIRE(mf_in.open(QIODevice::ReadOnly));
+    const QJsonObject mcp_root = QJsonDocument::fromJson(mf_in.readAll()).object();
+    const QJsonObject servers = mcp_root.value(QStringLiteral("servers")).toObject();
+    BRIDGE_REQUIRE(servers.contains(QStringLiteral("other")));
+    const QJsonObject mx = servers.value(QStringLiteral("meshx")).toObject();
+    BRIDGE_REQUIRE(mx.value(QStringLiteral("type")).toString() == QStringLiteral("stdio"));
+    BRIDGE_REQUIRE(mx.value(QStringLiteral("env")).toObject().value(QStringLiteral("MESHX_GUI_SOCKET")).toString() == sp);
+
+    // Missing VS Code executable still syncs .vscode/mcp.json and returns actionable error.
+    const fs::path missing_ws = tmp_dir / "vscode_missing_ws";
+    fs::create_directories(missing_ws);
+    meshx::gui::VsCodeLaunchConfig miss_cfg;
+    miss_cfg.workspace_dir = QString::fromStdString(missing_ws.string());
+    miss_cfg.bridge_socket = sp;
+    miss_cfg.code_binary = QStringLiteral("meshx_nonexistent_vscode_cli");
+    const auto miss_res = meshx::gui::launch_vscode_workspace(miss_cfg);
+    BRIDGE_REQUIRE(!miss_res.ok);
+    BRIDGE_REQUIRE(miss_res.code_executable.isEmpty());
+    BRIDGE_REQUIRE(miss_res.error.contains(QStringLiteral("not found")));
+    BRIDGE_REQUIRE(fs::exists(missing_ws / ".vscode" / "mcp.json"));
+
+    // User Flatpak export fallback succeeds even with empty PATH.
+    const QByteArray orig_home = qgetenv("HOME");
+    const fs::path fake_home = tmp_dir / "fake_home_flatpak";
+    const fs::path fp_bin = fake_home / ".local" / "share" / "flatpak" / "exports" / "bin";
+    fs::create_directories(fp_bin);
+    const fs::path fp_code = fp_bin / "com.visualstudio.code";
+    {
+      FILE* ff = std::fopen(fp_code.string().c_str(), "w");
+      BRIDGE_REQUIRE(ff != nullptr);
+      std::fputs("#!/bin/sh\nexit 0\n", ff);
+      std::fclose(ff);
+      fs::permissions(fp_code, fs::perms::owner_all);
+    }
+    qputenv("PATH", QByteArray(""));
+    qputenv("HOME", QByteArray::fromStdString(fake_home.string()));
+    const QString found_fallback = meshx::gui::resolve_vscode_executable();
+    qputenv("PATH", orig_path);
+    qputenv("HOME", orig_home);
+    BRIDGE_REQUIRE(!found_fallback.isEmpty());
+
+    // Launch with sync_cli_configs + extra_path (meshx-gui-ctl on PATH + ~/.codex/config.toml synced).
+    const fs::path cli_ws = tmp_dir / "vscode_cli_sync_ws";
+    const fs::path cli_home = tmp_dir / "fake_home_cli_sync";
+    const fs::path cli_log = tmp_dir / "fake_code_cli.log";
+    fs::create_directories(cli_ws);
+    fs::create_directories(cli_home);
+    {
+      FILE* cf = std::fopen(fake_code.string().c_str(), "w");
+      BRIDGE_REQUIRE(cf != nullptr);
+      std::fprintf(cf,
+                   "#!/bin/sh\nprintf 'CTL=%%s|SOCK=%%s\\n' \"$(command -v meshx-gui-ctl)\" \"$MESHX_GUI_SOCKET\" > \"%s\"\n",
+                   cli_log.string().c_str());
+      std::fclose(cf);
+      fs::permissions(fake_code, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec);
+    }
+    qputenv("HOME", QByteArray::fromStdString(cli_home.string()));
+    meshx::gui::VsCodeLaunchConfig cli_cfg;
+    cli_cfg.workspace_dir = QString::fromStdString(cli_ws.string());
+    cli_cfg.bridge_socket = sp;
+    cli_cfg.code_binary = QString::fromStdString(fake_code.string());
+    cli_cfg.extra_path = bin_dir;
+    cli_cfg.sync_cli_configs = true;
+    const auto cli_res = meshx::gui::launch_vscode_workspace(cli_cfg);
+    QElapsedTimer cli_vt;
+    cli_vt.start();
+    while (cli_vt.elapsed() < 3000 && !fs::exists(cli_log)) {
+      QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    qputenv("HOME", orig_home);
+    BRIDGE_REQUIRE(cli_res.ok && cli_res.cli_configs_synced);
+    BRIDGE_REQUIRE(fs::exists(cli_home / ".codex" / "config.toml"));
+    BRIDGE_REQUIRE(fs::exists(cli_home / ".gemini" / "settings.json"));
+    BRIDGE_REQUIRE(fs::exists(cli_home / ".claude.json"));
+    BRIDGE_REQUIRE(fs::exists(cli_log));
+    QFile clf(QString::fromStdString(cli_log.string()));
+    BRIDGE_REQUIRE(clf.open(QIODevice::ReadOnly));
+    const QString cli_txt = QString::fromUtf8(clf.readAll());
+    BRIDGE_REQUIRE(cli_txt.contains(bin_dir + QStringLiteral("/meshx-gui-ctl")));
+    BRIDGE_REQUIRE(cli_txt.contains(QStringLiteral("SOCK=") + sp));
+  }
 
   std::puts("GUI AgentBridge tests PASSED!");
   return 0;

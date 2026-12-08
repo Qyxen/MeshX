@@ -72,6 +72,7 @@ class MainWindow : public QMainWindow {
   void enqueue_commands(const QStringList& commands);
   void run_from_step(StepId start_step);
   void set_workbench(WorkbenchMode mode);
+  void open_in_vscode();
   WorkbenchMode workbench() const { return app_state_.workbench(); }
   QComboBox* workbench_switcher() const { return workbench_combo_; }
   QStackedWidget* explorer_stack() const { return explorer_stack_; }

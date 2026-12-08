@@ -374,6 +374,8 @@ void MainWindow::setup_menus_and_toolbar() {
   });
   tools_menu->addAction("Clear Local Mesh Overrides", this, [this] { execute_command("meshsize clear", false); });
   tools_menu->addAction("Clear Measurement Ruler", this, [this] { viewport_->clear_measurement(); });
+  tools_menu->addSeparator();
+  tools_menu->addAction("Open Workspace in VS Code", this, &MainWindow::open_in_vscode);
 
   QMenu* win_menu = menuBar()->addMenu("&Window");
   win_menu->addAction("Reset Layout", this, &MainWindow::reset_workspace_layout);
@@ -420,6 +422,8 @@ void MainWindow::refresh_icons() {
   if (workbench_combo_) {
     workbench_combo_->setItemIcon(0, make_icon(IconId::Facet, col, 14));
     workbench_combo_->setItemIcon(1, make_icon(IconId::FemMesh, col, 14));
+    const int vs_idx = workbench_combo_->findData(QStringLiteral("vscode"));
+    if (vs_idx >= 0) workbench_combo_->setItemIcon(vs_idx, make_icon(IconId::VsCode, col, 14));
   }
   if (fem_pipeline_) fem_pipeline_->refresh_icons(col);
   if (main_toolbar_ && main_toolbar_->layout()) main_toolbar_->layout()->setContentsMargins(2, 2, 2, 2);

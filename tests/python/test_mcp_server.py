@@ -277,7 +277,7 @@ def test_gui_bridge_client_and_mcp_tools():
 
             # CLI `python3 -m meshx.gui_bridge` + idempotent `cli_setup` MCP installer
             from meshx.gui_bridge import main as bridge_cli_main
-            from meshx.cli_setup import install_cli_mcp_configs
+            from meshx.cli_setup import install_cli_mcp_configs, sync_vscode_workspace_mcp
 
             assert bridge_cli_main(["--socket", str(sock_path), "set-script", "--mode", "python", "--text", "result = 7"]) == 0
             assert bridge_cli_main(["--socket", str(sock_path), "exec", "fit"]) == 0
@@ -298,6 +298,21 @@ def test_gui_bridge_client_and_mcp_tools():
             assert gem_cfg["theme"] == "Default" and "meshx" in gem_cfg["mcpServers"]
             cl_cfg = json.loads(Path(updated["claude"]).read_text(encoding="utf-8"))
             assert cl_cfg["mcpServers"]["meshx"]["args"] == ["/x/mcp_server.py"]
+
+            ws_tmp = Path(tmp) / "vscode_ws"
+            (ws_tmp / ".vscode").mkdir(parents=True, exist_ok=True)
+            (ws_tmp / ".vscode" / "mcp.json").write_text(
+                json.dumps({"servers": {"custom": {"type": "stdio", "command": "echo"}}}),
+                encoding="utf-8",
+            )
+            vsc_cfg_path = sync_vscode_workspace_mcp(
+                ws_tmp, mcp_script="/x/mcp_server.py", lib_path="/x/libmeshx_c.so", gui_socket=str(sock_path)
+            )
+            vsc_cfg = json.loads(Path(vsc_cfg_path).read_text(encoding="utf-8"))
+            assert "custom" in vsc_cfg["servers"]
+            assert vsc_cfg["servers"]["meshx"]["type"] == "stdio"
+            assert vsc_cfg["servers"]["meshx"]["args"] == ["/x/mcp_server.py"]
+            assert vsc_cfg["servers"]["meshx"]["env"]["MESHX_GUI_SOCKET"] == str(sock_path)
 
             print("Python GUI bridge client & MCP tools tests PASSED!")
         finally:

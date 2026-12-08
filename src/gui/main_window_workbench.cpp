@@ -22,9 +22,11 @@ void MainWindow::setup_workbench_toolbar(QToolBar* tb, QMenu* view_menu) {
   workbench_combo_ = new QComboBox(tb);
   workbench_combo_->setObjectName("WorkbenchCombo");
   workbench_combo_->setAccessibleName("WorkbenchSwitcher");
-  workbench_combo_->setToolTip("Switch between DAGMC (.h5m) and FEM (.exo) workbenches (Ctrl+1 / Ctrl+2)");
+  workbench_combo_->setToolTip("Switch between DAGMC (.h5m) and FEM (.exo) workbenches, or open VS Code (Ctrl+1 / Ctrl+2)");
   workbench_combo_->addItem("DAGMC", static_cast<int>(WorkbenchMode::Dagmc));
   workbench_combo_->addItem("FEM", static_cast<int>(WorkbenchMode::Fem));
+  workbench_combo_->insertSeparator(2);
+  workbench_combo_->addItem("VS Code", QStringLiteral("vscode"));
   workbench_combo_->setIconSize(QSize(14, 14));
   workbench_combo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
   workbench_combo_->setFixedHeight(26);
@@ -32,7 +34,18 @@ void MainWindow::setup_workbench_toolbar(QToolBar* tb, QMenu* view_menu) {
   tb->insertSeparator(act_run_);
 
   connect(workbench_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int idx) {
-    set_workbench(idx == 1 ? WorkbenchMode::Fem : WorkbenchMode::Dagmc);
+    const QVariant data = workbench_combo_->itemData(idx);
+    if (data.toString() == QLatin1String("vscode")) {
+      const int restore_idx = (app_state_.workbench() == WorkbenchMode::Fem) ? 1 : 0;
+      workbench_combo_->blockSignals(true);
+      workbench_combo_->setCurrentIndex(restore_idx);
+      workbench_combo_->blockSignals(false);
+      open_in_vscode();
+      return;
+    }
+    set_workbench(data.toInt() == static_cast<int>(WorkbenchMode::Fem)
+                      ? WorkbenchMode::Fem
+                      : WorkbenchMode::Dagmc);
   });
 
   auto make_act = [this](const QString& text, const QString& tip) {
@@ -456,45 +469,6 @@ void MainWindow::on_fem_verify() {
                               .arg(q.passed ? "PASSED" : "FAILED")
                               .arg(q.min_scaled_jacobian, 0, 'f', 3)
                               .arg(q.inverted_tets));
-}
-
-void MainWindow::on_export_exodus() {
-  if (!project_.has_facets()) { command_dock_->log_error("Generate or import a FEM mesh first."); return; }
-  const QString path = QFileDialog::getSaveFileName(
-      this, "Export Exodus II (.exo)", "model.exo", "Exodus II (*.exo *.e);;All Files (*)");
-  if (path.isEmpty()) return;
-  const Status st = project_.export_fem(path.toStdString());
-  if (st.is_err()) {
-    command_dock_->log_error("Exodus export failed: " + QString::fromStdString(st.error().message));
-    return;
-  }
-  command_dock_->log_info("Exported Exodus II: " + path);
-}
-
-void MainWindow::on_export_vtu() {
-  if (!project_.has_facets()) { command_dock_->log_error("Generate or import a FEM mesh first."); return; }
-  const QString path = QFileDialog::getSaveFileName(
-      this, "Export ParaView VTU (.vtu)", "model.vtu", "VTK UnstructuredGrid (*.vtu);;All Files (*)");
-  if (path.isEmpty()) return;
-  const Status st = project_.export_fem("", "", path.toStdString());
-  if (st.is_err()) {
-    command_dock_->log_error("VTU export failed: " + QString::fromStdString(st.error().message));
-    return;
-  }
-  command_dock_->log_info("Exported VTU: " + path);
-}
-
-void MainWindow::on_export_msh() {
-  if (!project_.has_facets()) { command_dock_->log_error("Generate or import a FEM mesh first."); return; }
-  const QString path = QFileDialog::getSaveFileName(
-      this, "Export Gmsh (.msh)", "model.msh", "Gmsh MSH v4 (*.msh);;All Files (*)");
-  if (path.isEmpty()) return;
-  const Status st = project_.export_fem("", path.toStdString());
-  if (st.is_err()) {
-    command_dock_->log_error("MSH export failed: " + QString::fromStdString(st.error().message));
-    return;
-  }
-  command_dock_->log_info("Exported Gmsh MSH: " + path);
 }
 
 }  // namespace meshx::gui

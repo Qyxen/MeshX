@@ -4,6 +4,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFile>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
@@ -438,6 +439,45 @@ void MainWindow::refresh_pipeline_cards() {
   for (std::size_t i = 0; i < step_cards_.size(); ++i) {
     if (step_cards_[i]) step_cards_[i]->set_step_state(pipeline_state_.steps[i]);
   }
+}
+
+void MainWindow::on_export_exodus() {
+  if (!project_.has_facets()) { command_dock_->log_error("Generate or import a FEM mesh first."); return; }
+  const QString path = QFileDialog::getSaveFileName(
+      this, "Export Exodus II (.exo)", "model.exo", "Exodus II (*.exo *.e);;All Files (*)");
+  if (path.isEmpty()) return;
+  const Status st = project_.export_fem(path.toStdString());
+  if (st.is_err()) {
+    command_dock_->log_error("Exodus export failed: " + QString::fromStdString(st.error().message));
+    return;
+  }
+  command_dock_->log_info("Exported Exodus II: " + path);
+}
+
+void MainWindow::on_export_vtu() {
+  if (!project_.has_facets()) { command_dock_->log_error("Generate or import a FEM mesh first."); return; }
+  const QString path = QFileDialog::getSaveFileName(
+      this, "Export ParaView VTU (.vtu)", "model.vtu", "VTK UnstructuredGrid (*.vtu);;All Files (*)");
+  if (path.isEmpty()) return;
+  const Status st = project_.export_fem("", "", path.toStdString());
+  if (st.is_err()) {
+    command_dock_->log_error("VTU export failed: " + QString::fromStdString(st.error().message));
+    return;
+  }
+  command_dock_->log_info("Exported VTU: " + path);
+}
+
+void MainWindow::on_export_msh() {
+  if (!project_.has_facets()) { command_dock_->log_error("Generate or import a FEM mesh first."); return; }
+  const QString path = QFileDialog::getSaveFileName(
+      this, "Export Gmsh (.msh)", "model.msh", "Gmsh MSH v4 (*.msh);;All Files (*)");
+  if (path.isEmpty()) return;
+  const Status st = project_.export_fem("", path.toStdString());
+  if (st.is_err()) {
+    command_dock_->log_error("MSH export failed: " + QString::fromStdString(st.error().message));
+    return;
+  }
+  command_dock_->log_info("Exported Gmsh MSH: " + path);
 }
 
 }  // namespace meshx::gui
