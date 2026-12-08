@@ -1,0 +1,117 @@
+Benchmarks
+==========
+
+This page compares **MeshX**, **cad_to_dagmc**, and **Stellarmesh** on the 5-layer fusion tokamak geometry from :doc:`examples` (``examples/simple_tokamak/model.py``).
+
+Benchmark Design
+----------------
+
+To keep the comparison apples-to-apples, the benchmark suite under ``benchmarks/tokamak_comparison/`` separates CAD construction from meshing, runs each tool in a fresh subprocess, and checks every generated ``.h5m`` with an independent PyMOAB evaluator:
+
+- **Frozen CAD geometry:** ``prepare_geometry.py`` evaluates ``examples/simple_tokamak/model.py`` once outside timed runs, strips the plasma region, and freezes the 5 solid layers (``central_solenoid``, ``tf_coil``, ``first_wall``, ``breeder_blanket``, ``vacuum_vessel``; outer radius ``810 cm``; exact OCCT total volume ``943,376,543.87 cm³``) into ``simple_tokamak.step`` in centimeter coordinates.
+- **Matched meshing controls:** All three tools run single-threaded (``threads=1``) with ``max_mesh_size=25.0 cm``, ``min_mesh_size=5.0 cm``, and Gmsh 2D ``Delaunay`` surface meshing (``mesh_algorithm=5``).
+- **Two separate tracks:**
+  - **Surface track (``surface``):** Watertight DAGMC ``.h5m`` surface model with all 4 material tags (``copper``, ``tungsten``, ``Li4SiO4``, ``steel``).
+  - **Volume track (``volume``):** Watertight DAGMC surface ``.h5m`` plus a conformal 3D tetrahedral volume mesh.
+- **Process isolation & verification:** Each configuration runs ``1`` warmup followed by ``3`` timed subprocesses. Peak resident set size (RSS) is recorded per child process via ``resource.getrusage(RUSAGE_SELF).ru_maxrss``, and outputs are verified with ``evaluate_h5m.py`` for bounding-box scale, material tags, triangle/tet counts, and closed-surface CAD volume preservation.
+
+Tokamak Comparison Results
+--------------------------
+
+Measured in the ``moose`` Conda environment using **MeshX** ``0.1.0`` (``build/release/libmeshx_c.so``), **cad_to_dagmc** ``0.14.2``, **Stellarmesh** ``2.2.0``, and **Gmsh** ``4.15.2``:
+
+.. list-table:: ``simple_tokamak`` at ``max_mesh_size = 25.0 cm``, ``min_mesh_size = 5.0 cm``, ``threads = 1``
+   :header-rows: 1
+   :widths: 18 10 13 13 11 11 10 14
+
+   * - Tool
+     - Track
+     - Median Total (s)
+     - Min..Max (s)
+     - Peak RSS (MB)
+     - Triangles
+     - Tets
+     - CAD Vol Err (%)
+   * - **cad_to_dagmc (0.14.2)**
+     - surface
+     - **5.471**
+     - 5.276..5.495
+     - 592.0
+     - 110,004
+     - 0
+     - 0.0031%
+   * - **stellarmesh (2.2.0)**
+     - surface
+     - 6.694
+     - 6.665..6.804
+     - 782.3
+     - 164,286
+     - 0
+     - 0.0026%
+   * - **meshx (0.1.0)**
+     - surface
+     - 10.132
+     - 9.886..11.526
+     - **474.4**
+     - 122,554
+     - 0
+     - 0.0235%
+   * - **meshx (0.1.0)**
+     - volume
+     - **17.997**
+     - 17.832..18.125
+     - **487.8**
+     - 122,554
+     - **489,015**
+     - 0.0235%
+   * - **cad_to_dagmc (0.14.2)**
+     - volume
+     - Failed
+     - —
+     - —
+     - —
+     - —
+     - —
+   * - **stellarmesh (2.2.0)**
+     - volume
+     - Failed
+     - —
+     - —
+     - —
+     - —
+     - —
+
+All passing outputs contained the 5 expected DAGMC volume sets, all 4 material groups (``copper``, ``tungsten``, ``Li4SiO4``, ``steel``), and matched the ``[-810, 810] × [-810, 810] × [-510, 510] cm`` geometry extent. Output file sizes on disk were ``5.17 MB`` (MeshX surface ``.h5m``) plus ``24.57 MB`` (MeshX tetrahedral ``.h5m``), ``5.71 MB`` (``cad_to_dagmc``), and ``5.97 MB`` (Stellarmesh).
+
+Key Findings
+------------
+
+1. **Conformal 3D volume meshing reliability:** On the ``volume`` track, **MeshX** was the only tool to complete the coupled surface + 3D tetrahedral pipeline (``489,015`` tetrahedra in ``18.0 s`` median). Both ``cad_to_dagmc`` and ``stellarmesh`` failed 3D meshing on the 360° periodic cylinder seam (``Invalid boundary mesh (overlapping facets) on surface 4`` in Gmsh Delaunay 3D; Stellarmesh also failed with ``HXT 3D mesh failed`` under HXT).
+2. **Lowest memory footprint:** MeshX used the least peak RAM (``474.4 MB`` on ``surface``, ``487.8 MB`` on ``volume``) compared to ``cad_to_dagmc`` (``592.0 MB``) and ``stellarmesh`` (``782.3 MB``), enabled by its C++20 core without PyMOAB or CadQuery runtime overhead during meshing and ``.h5m`` export.
+3. **Surface phase breakdown:** In ``raw_runs.json`` for the ``surface`` track, MeshX's Gmsh meshing step took ``2.40–2.83 s`` and ``.h5m`` export took ``< 0.01 s`` (``0.004–0.007 s``), while explicit B-Rep tolerance healing and priority imprinting (``heal`` + ``imprint``) accounted for ``7.16–8.51 s`` (``~73%`` of MeshX's total time). By comparison, ``cad_to_dagmc`` spent ``0.09–0.24 s`` in import and ``5.18–5.39 s`` in combined imprint/mesh/export, and Stellarmesh spent ``0.13 s`` in import, ``1.34–1.47 s`` in imprint, ``4.01–4.02 s`` in mesh, and ``1.16–1.20 s`` in PyMOAB ``.h5m`` export.
+4. **Methodology & environment notes:**
+   - **Stellarmesh OCCT ABI workaround:** Under PyPI ``cadquery-ocp 7.9.3.1.1`` and ``gmsh 4.15.2``, Stellarmesh's default ``gmsh.model.occ.import_shapes_native_pointer`` raised ``OpenCASCADE exception GeomAdaptor_Surface::UContinuity``; ``run_stellarmesh.py`` therefore transfers shapes via temporary ``.brep`` files.
+   - **Gmsh 2D algorithm selection:** Stellarmesh's default ``GmshSurfaceAlgo.AUTOMATIC`` (``MeshAdapt``) required ~28 minutes on a single warmup run due to the large curved ``Surface of Revolution`` tokamak layers before aligning all three tools on Gmsh 2D ``Delaunay`` (``5``).
+
+Reproducing Locally
+-------------------
+
+.. code-block:: bash
+
+   # 1. Create or activate an environment with Paramak, CadQuery, Gmsh, MOAB, cad_to_dagmc, stellarmesh
+   conda env create -f benchmarks/tokamak_comparison/environment.yml
+   conda activate meshx-bench
+
+   # 2. Freeze the tokamak STEP/BREP geometry once
+   python3 benchmarks/tokamak_comparison/prepare_geometry.py
+
+   # 3. Run the comparison benchmark (add --openmc if OPENMC_CROSS_SECTIONS is configured)
+   python3 benchmarks/tokamak_comparison/run_benchmark.py \
+     --tracks surface volume \
+     --mesh-sizes 25.0 \
+     --min-mesh-size 5.0 \
+     --threads 1 \
+     --warmups 1 \
+     --runs 3
+
+MeshX also includes an internal C++ DAGMC pipeline benchmark binary (``bench_pipeline`` in ``benchmarks/bench_pipeline.cpp``) covering a 5×5 pin-lattice assembly (26 volumes) across imprint, faceting, verification, and ``.h5m`` export.
