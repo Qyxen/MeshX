@@ -283,6 +283,7 @@ void MainWindow::setup_menus_and_toolbar() {
   QMenu* file_menu = menuBar()->addMenu("&File");
   file_menu->addAction(act_import_);
   file_menu->addAction(act_open_proj_);
+  file_menu->addAction("Open / Run Recipe (.yaml)...", this, &MainWindow::on_open_recipe);
   recent_menu_ = file_menu->addMenu("Open &Recent");
   rebuild_recent_menu();
   file_menu->addSeparator();
@@ -291,8 +292,12 @@ void MainWindow::setup_menus_and_toolbar() {
   file_menu->addSeparator();
   QMenu* exp_menu = file_menu->addMenu("&Export");
   exp_menu->addAction(act_export_);
+  exp_menu->addAction("Export Volume Mesh (.msh / .h5m / .vtk)...", this, &MainWindow::on_export_volume_mesh);
+  exp_menu->addAction("Export Exodus II (.exo)...", this, &MainWindow::on_export_exodus);
+  exp_menu->addAction("Export ParaView VTU (.vtu)...", this, &MainWindow::on_export_vtu);
+  exp_menu->addAction("Export Gmsh (.msh)...", this, &MainWindow::on_export_msh);
+  exp_menu->addSeparator();
   exp_menu->addAction("Save Recipe (.yaml)...", this, &MainWindow::on_save_recipe);
-  exp_menu->addAction("Open / Run Recipe (.yaml)...", this, &MainWindow::on_open_recipe);
   exp_menu->addAction("Export Python Script (.py)...", this, &MainWindow::on_export_python);
   file_menu->addSeparator();
   file_menu->addAction("Quit", QKeySequence::Quit, this, &QWidget::close);
@@ -401,14 +406,9 @@ void MainWindow::refresh_icons() {
   const QColor col = icon_color_for_theme(theme_);
   setWindowIcon(make_icon(IconId::AppLogo, col, 32));
   const std::pair<QAction*, IconId> act_icons[] = {
-      {act_import_, IconId::Import}, {act_open_proj_, IconId::Open}, {act_save_proj_, IconId::Save},
-      {act_save_proj_as_, IconId::Save}, {act_undo_, IconId::Undo}, {act_redo_, IconId::Redo}, {act_run_, IconId::RunAll}, {act_verify_, IconId::Verify},
-      {act_export_, IconId::Export}, {act_fit_, IconId::FitView}, {act_edges_, IconId::ShadedEdges},
-      {act_shaded_, IconId::Shaded}, {act_wire_, IconId::Wireframe}, {act_xray_, IconId::XRay},
-      {act_vol_edges_, IconId::VolumeEdges},
-      {act_grid_, IconId::Grid}, {act_ortho_, IconId::Ortho}, {act_theme_, IconId::ThemeToggle},
-      {act_cancel_, IconId::Cancel}, {act_fem_mesh_, IconId::RunAll}, {act_fem_refine_, IconId::Heal},
-      {act_fem_verify_, IconId::Verify}, {act_fem_export_, IconId::Export}, {act_delete_, IconId::Trash},
+      {act_import_, IconId::Import}, {act_open_proj_, IconId::Open}, {act_save_proj_, IconId::Save}, {act_save_proj_as_, IconId::Save}, {act_undo_, IconId::Undo}, {act_redo_, IconId::Redo}, {act_run_, IconId::RunAll}, {act_verify_, IconId::Verify},
+      {act_export_, IconId::Export}, {act_fit_, IconId::FitView}, {act_edges_, IconId::ShadedEdges}, {act_shaded_, IconId::Shaded}, {act_wire_, IconId::Wireframe}, {act_xray_, IconId::XRay}, {act_vol_edges_, IconId::VolumeEdges}, {act_grid_, IconId::Grid},
+      {act_ortho_, IconId::Ortho}, {act_theme_, IconId::ThemeToggle}, {act_cancel_, IconId::Cancel}, {act_fem_mesh_, IconId::RunAll}, {act_fem_refine_, IconId::Heal}, {act_fem_verify_, IconId::Verify}, {act_fem_export_, IconId::Export}, {act_delete_, IconId::Trash},
   };
   for (const auto& [a, id] : act_icons) if (a) a->setIcon(make_icon(id, col, 22));
   if (btn_color_by_) btn_color_by_->setIcon(make_icon(IconId::ColorBy, col, 22));

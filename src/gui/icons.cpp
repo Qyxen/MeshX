@@ -20,12 +20,25 @@ std::uint64_t cache_key(IconId id, const QColor& c, int size) {
 }
 
 void draw_cube_outline(QPainter& p) {
-  QPolygonF top({{12, 3.5}, {20, 8}, {12, 12.5}, {4, 8}});
-  QPolygonF left({{4, 8}, {12, 12.5}, {12, 20.5}, {4, 16}});
-  QPolygonF right({{20, 8}, {12, 12.5}, {12, 20.5}, {20, 16}});
-  p.drawPolygon(top);
-  p.drawPolygon(left);
-  p.drawPolygon(right);
+  p.drawPolygon(QPolygonF({{12, 3.5}, {20, 8}, {12, 12.5}, {4, 8}}));
+  p.drawPolygon(QPolygonF({{4, 8}, {12, 12.5}, {12, 20.5}, {4, 16}}));
+  p.drawPolygon(QPolygonF({{20, 8}, {12, 12.5}, {12, 20.5}, {20, 16}}));
+}
+
+void draw_tray_arrow(QPainter& p, const QColor& tray_col, const QColor& arrow_col, bool down) {
+  QPainterPath tray;
+  tray.moveTo(4.2, 14.2); tray.lineTo(4.2, 17.5);
+  tray.quadTo(4.2, 19.8, 6.5, 19.8); tray.lineTo(17.5, 19.8);
+  tray.quadTo(19.8, 19.8, 19.8, 17.5); tray.lineTo(19.8, 14.2);
+  p.setBrush(Qt::NoBrush);
+  p.setPen(QPen(tray_col, 1.9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+  p.drawPath(tray);
+  p.setPen(QPen(arrow_col, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+  const qreal tip_y = down ? 14.8 : 4.0;
+  const qreal base_y = down ? 3.8 : 15.0;
+  const qreal wing_y = down ? 10.6 : 8.2;
+  p.drawLine(QPointF(12.0, base_y), QPointF(12.0, down ? 14.4 : 4.4));
+  p.drawPolyline(QPolygonF({{8.0, wing_y}, {12.0, tip_y}, {16.0, wing_y}}));
 }
 
 }  // namespace
@@ -51,18 +64,9 @@ QIcon make_icon(IconId id, const QColor& color, int size) {
   p.setBrush(Qt::NoBrush);
 
   const Tokens& tok = active_tokens();
-  const QColor blue(37, 99, 235);
-  const QColor sky(56, 189, 248);
-  const QColor green(22, 163, 74);
-  const QColor mint(74, 222, 128);
-  const QColor amber(245, 158, 11);
-  const QColor gold(253, 224, 71);
-  const QColor orange(249, 115, 22);
-  const QColor violet(124, 58, 237);
-  const QColor teal(13, 148, 136);
-  const QColor red(220, 38, 38);
-  const QColor slate(203, 213, 225);
-  const QColor white(255, 255, 255);
+  const QColor blue(37, 99, 235), sky(56, 189, 248), green(22, 163, 74), mint(74, 222, 128);
+  const QColor amber(245, 158, 11), gold(253, 224, 71), orange(249, 115, 22), violet(124, 58, 237);
+  const QColor teal(13, 148, 136), red(220, 38, 38), slate(203, 213, 225), white(255, 255, 255);
   QColor fill_subtle = sky;
   fill_subtle.setAlpha(75);
 
@@ -84,20 +88,10 @@ QIcon make_icon(IconId id, const QColor& color, int size) {
       break;
     }
     case IconId::Import:
-      p.setBrush(QColor(219, 234, 254));
-      p.setPen(QPen(blue, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      p.drawRoundedRect(QRectF(3.5, 13.5, 17, 6.5), 2, 2);
-      p.setPen(QPen(green, 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      p.drawLine(QPointF(12, 3), QPointF(12, 14.5));
-      p.drawPolyline(QPolygonF({{8.2, 10.8}, {12, 14.8}, {15.8, 10.8}}));
+      draw_tray_arrow(p, color, QColor(tok.accent_primary), true);
       break;
     case IconId::Export:
-      p.setBrush(QColor(224, 242, 254));
-      p.setPen(QPen(teal, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      p.drawRoundedRect(QRectF(3.5, 13.5, 17, 6.5), 2, 2);
-      p.setPen(QPen(violet, 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      p.drawLine(QPointF(12, 14.5), QPointF(12, 3.2));
-      p.drawPolyline(QPolygonF({{8.2, 7.0}, {12, 3.0}, {15.8, 7.0}}));
+      draw_tray_arrow(p, color, teal, false);
       break;
     case IconId::Open:
       p.setBrush(amber);

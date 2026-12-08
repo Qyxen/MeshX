@@ -13,10 +13,20 @@
 namespace meshx::gui {
 namespace {
 
+template <typename SpinBase>
+struct CompactSpin : SpinBase {
+  using SpinBase::SpinBase;
+  QSize minimumSizeHint() const override {
+    QSize s = SpinBase::minimumSizeHint();
+    s.setWidth(std::min(s.width(), 68));
+    return s;
+  }
+};
+
 void mk_compact_combo(QComboBox* cb) {
   cb->setMinimumWidth(0);
   cb->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-  cb->setMinimumContentsLength(5);
+  cb->setMinimumContentsLength(4);
   cb->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 }
 
@@ -30,7 +40,7 @@ QPushButton* mk_tool_btn(QWidget* p, const QString& text, const QString& tip, bo
 }
 
 QDoubleSpinBox* mk_spin(QWidget* p, double lo, double hi, double val, int dec, const char* special = nullptr) {
-  auto* sb = new QDoubleSpinBox(p);
+  auto* sb = new CompactSpin<QDoubleSpinBox>(p);
   sb->setMinimumWidth(0);
   sb->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   sb->setRange(lo, hi);
@@ -114,8 +124,9 @@ FemLocalRegionWidget::FemLocalRegionWidget(QWidget* parent) : QWidget(parent) {
   auto* sz_row = new QHBoxLayout();
   sz_row->setSpacing(3);
   rad_sb_ = mk_spin(this, 0.001, 1e5, 1.5, 3);
-  auto* btn_pclr = new QPushButton("Clear Brush", this);
+  auto* btn_pclr = new QPushButton("Clear", this);
   btn_pclr->setMinimumWidth(0);
+  btn_pclr->setToolTip("Clear painted brush selection.");
   sz_row->addWidget(rad_sb_, 1);
   sz_row->addWidget(btn_pclr, 1);
   f->addRow("", sz_row);
@@ -151,7 +162,7 @@ FemLocalRegionWidget::FemLocalRegionWidget(QWidget* parent) : QWidget(parent) {
 
   min_sz_sb_ = mk_spin(this, 0.0, 1e5, 0.0, 5, "Auto");
   max_sz_sb_ = mk_spin(this, 0.0, 1e5, 0.25, 5, "Auto");
-  max_elems_sb_ = new QSpinBox(this);
+  max_elems_sb_ = new CompactSpin<QSpinBox>(this);
   max_elems_sb_->setMinimumWidth(0);
   max_elems_sb_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   max_elems_sb_->setRange(0, 50000000);
