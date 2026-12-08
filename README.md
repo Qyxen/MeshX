@@ -1,65 +1,45 @@
-# MeshX
+<div align="center">
+  <img src="docs/_static/meshx.svg" alt="MeshX Logo" width="72" />
+  <h1>MeshX</h1>
+  <p>
+    <strong>CAD-to-Mesh Pipeline &amp; Desktop Workspace for DAGMC Neutronics and 3D Finite-Element Analysis</strong>
+  </p>
+  <p>
+    <a href="https://approx-infinity.github.io/MeshX/">Documentation</a> ·
+    <a href="https://github.com/approx-infinity/MeshX/releases">Releases (.deb)</a> ·
+    <a href="docs/benchmarks.rst">Benchmarks</a> ·
+    <a href="docs/examples.rst">Examples</a>
+  </p>
+</div>
 
-**MeshX** converts CAD assemblies and parametric Python models into **watertight DAGMC `.h5m` models** for Monte Carlo particle transport (OpenMC, DAG-MCNP, FLUKA, Geant4) and **conformal 3D finite-element meshes** (Exodus II `.exo`, ParaView `.vtu`, Gmsh `.msh`).
+---
 
-- **Core**: C++20 (OpenCASCADE + native HDF5 `/tstt` + optional Gmsh) with zero MOAB runtime dependencies
-- **Interfaces**: Python API (`import meshx` with CadQuery, Paramak, and build123d support), CLI (`meshx`), YAML/JSON recipes, and Qt6 OpenGL 3.3 desktop GUI (`meshx-gui`)
-- **Pipeline**: import CAD / `.py` model -> heal -> imprint & merge -> assign materials & BCs -> facet / tetrahedral mesh (`TET4` / `TET10`) -> verify (half-edge, BVH ray-parity, Jacobian quality, OpenMC) -> export `.h5m` / `.exo` / `.vtu` / `.msh`
-- **Coding philosophy**: *Always keep it simple* — rigorous geometry/topology algorithms written in plain, direct, easy-to-read code.
+**MeshX** converts CAD assemblies and parametric Python models into **watertight DAGMC `.h5m` models** for Monte Carlo radiation transport ([OpenMC](https://openmc.org/), DAG-MCNP, FLUKA, Geant4) and **conformal 3D tetrahedral meshes** (Exodus II `.exo`, ParaView `.vtu`, Gmsh `.msh`).
+
+Built on a C++20 OpenCASCADE core with **zero MOAB runtime dependencies**, MeshX exposes the same pipeline uniformly through Python (`import meshx`), the `meshx` CLI, declarative YAML/JSON recipes, and the Qt6 + OpenGL 3.3 `meshx-gui` desktop application.
+
+## Highlights
+
+- **CAD & Parametric Inputs:** Native STEP, IGES, and BRep (with XCAF assembly names/materials) plus in-memory Python extraction for CadQuery, Paramak, and build123d.
+- **Single-Pass Conformal Imprinting:** Tolerance healing, overlap detection/resolution (`error`, `priority`, `split`), near-miss gap diagnostics, and split-contact interface preservation.
+- **Watertight Surface & 3D FEM Meshing:** Curvature-aware Gmsh and OpenCASCADE faceting, linear (`TET4`) and quadratic (`TET10`) tetrahedral meshing, and local Jacobian refinement.
+- **Built-In Verification:** Half-edge watertightness, BVH ray-parity leak checks, scaled-Jacobian FEM audits, and optional OpenMC transport verification.
 
 ## Quick Start
 
-### Python (`pip install`)
-
-Install `meshx` (builds and bundles `libmeshx_c.so` and the `meshx` CLI via `scikit-build-core` against your system or Conda OpenCASCADE and HDF5 libraries):
+Install the Python package (bundles `libmeshx_c.so` and the `meshx` CLI) or the native Ubuntu `.deb` package:
 
 ```bash
-# Install from a local checkout
-pip install .
+# Ubuntu 24.04 (includes meshx-gui, CLI, and Python package; see docs for 26.04)
+wget https://github.com/approx-infinity/MeshX/releases/latest/download/meshx_0.1.0-ubuntu24.04_amd64.deb
+sudo apt install ./meshx_0.1.0-ubuntu24.04_amd64.deb
 
-# Or install directly from GitHub
+# Or Python package via pip (requires OCCT and HDF5 dev libraries)
 pip install "git+https://github.com/approx-infinity/MeshX.git"
-
-# Editable install with CadQuery, Paramak, and NumPy extras
-pip install -e ".[all]"
 ```
 
-Available optional extras in [pyproject.toml](pyproject.toml): `cadquery`, `paramak`, `build123d`, `numpy`, and `all`.
+For Ubuntu 26.04, source builds, CMake presets, and usage guides, see the **[Documentation](https://approx-infinity.github.io/MeshX/)** and **[Installation Guide](docs/installation.rst)**.
 
-### Source Build & Ubuntu `.deb` Package
+## Contributing & License
 
-```bash
-# Headless build + tests
-cmake --preset dev && cmake --build --preset dev -j"$(nproc)"
-ctest --preset dev --output-on-failure
-
-# Qt6 desktop GUI + .deb package
-cmake --preset gui && cmake --build --preset gui -j"$(nproc)"
-cpack --config build/gui/CPackConfig.cmake -B build/pkg
-```
-
-Prebuilt Ubuntu 24.04 & 26.04 `.deb` packages are also published on [GitHub Releases](https://github.com/approx-infinity/MeshX/releases). See [Installation](docs/installation.rst) for all setup options.
-
-## Benchmarks
-
-On the 5-layer fusion tokamak model (`examples/simple_tokamak/model.py`, `810 cm` outer radius, `max_mesh_size=25.0 cm`, `min_mesh_size=5.0 cm`, single-threaded Gmsh 2D `Delaunay`):
-
-- **Fast & lowest peak memory:** `5.32 s` surface DAGMC `.h5m` at `465.4 MB` peak RSS (vs. `5.18 s` / `643.0 MB` for `cad_to_dagmc`, and `6.62 s` / `777.4 MB` for Stellarmesh).
-- **Conformal 3D volume meshing:** MeshX was the only tool to complete the coupled surface + 3D tetrahedral track (`488,644` tets in `12.31 s` median at `476.1 MB` peak RSS), while `cad_to_dagmc` and Stellarmesh failed on the periodic cylinder seam (`surface 4`).
-- **Mesh fidelity:** `0` flipped winding edges (`104` flipped edges on `r=10 cm` in `cad_to_dagmc` and Stellarmesh).
-
-See [Benchmarks](docs/benchmarks.rst) for the full methodology, phase breakdown, and per-volume metrics, and [benchmarks/tokamak_comparison/README.md](benchmarks/tokamak_comparison/README.md) to run it locally.
-
-## Documentation & GitHub Pages
-
-Sphinx documentation (`.rst` sources, notebook examples, and API reference) lives in [`docs/`](docs/index.rst) and deploys automatically via [`.github/workflows/docs.yml`](.github/workflows/docs.yml):
-
-- **Website**: `https://approx-infinity.github.io/MeshX/` *(deployed automatically from `main`)*
-- **Local doc build**:
-
-```bash
-pip install -r docs/requirements.txt
-PYTHONPATH=python sphinx-build -b html docs docs/_build/html
-```
-
-See [steps.md](steps.md) for the implementation roadmap and [AGENT.md](AGENT.md) for engineering conventions.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENT.md](AGENT.md). MeshX is released under the **BSD-3-Clause** License.
