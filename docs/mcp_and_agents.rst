@@ -123,7 +123,7 @@ the spawned MCP server process:
    PYTHONPATH = "/path/to/meshx/python"
 
 VS Code (``.vscode/mcp.json``)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 In ``meshx-gui``, select **VS Code** from the top workbench dropdown (or
 **Tools -> Open Workspace in VS Code**) to:
