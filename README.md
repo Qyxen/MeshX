@@ -5,11 +5,11 @@
     <strong>CAD-to-Mesh Pipeline &amp; Desktop Workspace for DAGMC Neutronics and 3D Finite-Element Analysis</strong>
   </p>
   <p>
-    <a href="https://approx-infinity.github.io/MeshX/">Documentation</a> ·
-    <a href="https://approx-infinity.github.io/MeshX/installation.html">Installation</a> ·
-    <a href="https://github.com/approx-infinity/MeshX/releases">Releases (.deb)</a> ·
-    <a href="https://approx-infinity.github.io/MeshX/benchmarks.html">Benchmarks</a> ·
-    <a href="https://approx-infinity.github.io/MeshX/examples.html">Examples</a>
+    <a href="https://qyxen.github.io/MeshX/">Documentation</a> ·
+    <a href="https://qyxen.github.io/MeshX/installation.html">Installation</a> ·
+    <a href="https://github.com/Qyxen/MeshX/releases">Releases (.deb)</a> ·
+    <a href="https://qyxen.github.io/MeshX/benchmarks.html">Benchmarks</a> ·
+    <a href="https://qyxen.github.io/MeshX/examples.html">Examples</a>
   </p>
 </div>
 
@@ -19,7 +19,7 @@
 
 **MeshX** transforms native CAD assemblies and parametric Python models into **watertight DAGMC `.h5m` geometries** for Monte Carlo radiation transport ([OpenMC](https://openmc.org/), DAG-MCNP, FLUKA, Geant4) and **conformal 3D tetrahedral meshes** for finite-element analysis (Exodus II `.exo`, ParaView `.vtu`, Gmsh `.msh`).
 
-Built on a **C++20 OpenCASCADE** core, MeshX exposes a single, reproducible pipeline across Python (`import meshx`), the `meshx` CLI, declarative `YAML` / `JSON` recipes, and the Qt6 + OpenGL 3.3 `meshx-gui` desktop workspace — see the [Documentation](https://approx-infinity.github.io/MeshX/) for interface guides.
+Built on a **C++20 OpenCASCADE** core, MeshX exposes a single, reproducible pipeline across Python (`import meshx`), the `meshx` CLI, declarative `YAML` / `JSON` recipes, and the Qt6 + OpenGL 3.3 `meshx-gui` desktop workspace — see the [Documentation](https://qyxen.github.io/MeshX/) for interface guides.
 
 ---
 

@@ -6,7 +6,7 @@ MeshX targets zero-hassle native desktop/CLI usage on Linux as well as full scri
 1. Native Ubuntu ``.deb`` Package (Recommended for End Users)
 -------------------------------------------------------------
 
-Download the prebuilt Ubuntu 24.04 or 26.04 (``amd64``) Debian package from `GitHub Releases <https://github.com/approx-infinity/MeshX/releases>`_:
+Download the prebuilt Ubuntu 24.04 or 26.04 (``amd64``) Debian package from `GitHub Releases <https://github.com/Qyxen/MeshX/releases>`_:
 
 .. list-table::
    :header-rows: 1
@@ -17,21 +17,21 @@ Download the prebuilt Ubuntu 24.04 or 26.04 (``amd64``) Debian package from `Git
      - Package Download
    * - ``0.1.0``
      - Ubuntu 24.04 (``amd64``)
-     - `meshx_0.1.0-ubuntu24.04_amd64.deb <https://github.com/approx-infinity/MeshX/releases/latest/download/meshx_0.1.0-ubuntu24.04_amd64.deb>`_
+     - `meshx_0.1.0-ubuntu24.04_amd64.deb <https://github.com/Qyxen/MeshX/releases/latest/download/meshx_0.1.0-ubuntu24.04_amd64.deb>`_
    * - ``0.1.0``
      - Ubuntu 26.04 (``amd64``)
-     - `meshx_0.1.0-ubuntu26.04_amd64.deb <https://github.com/approx-infinity/MeshX/releases/latest/download/meshx_0.1.0-ubuntu26.04_amd64.deb>`_
+     - `meshx_0.1.0-ubuntu26.04_amd64.deb <https://github.com/Qyxen/MeshX/releases/latest/download/meshx_0.1.0-ubuntu26.04_amd64.deb>`_
 
 Install from the terminal (automatically resolves runtime OpenCASCADE, HDF5, Gmsh, and Qt6 dependencies — no Conda needed):
 
 .. code-block:: bash
 
    # Ubuntu 24.04
-   wget https://github.com/approx-infinity/MeshX/releases/latest/download/meshx_0.1.0-ubuntu24.04_amd64.deb
+   wget https://github.com/Qyxen/MeshX/releases/latest/download/meshx_0.1.0-ubuntu24.04_amd64.deb
    sudo apt install ./meshx_0.1.0-ubuntu24.04_amd64.deb
 
    # Ubuntu 26.04
-   wget https://github.com/approx-infinity/MeshX/releases/latest/download/meshx_0.1.0-ubuntu26.04_amd64.deb
+   wget https://github.com/Qyxen/MeshX/releases/latest/download/meshx_0.1.0-ubuntu26.04_amd64.deb
    sudo apt install ./meshx_0.1.0-ubuntu26.04_amd64.deb
 
 Or build the ``.deb`` package from source:
@@ -114,7 +114,7 @@ development libraries):
    pip install .
 
    # Or directly from GitHub
-   pip install "git+https://github.com/approx-infinity/MeshX.git"
+   pip install "git+https://github.com/Qyxen/MeshX.git"
 
    # Editable developer install with optional CAD/NumPy extras
    pip install -e ".[all]"

@@ -16,7 +16,7 @@ watertightness verification, and Gmsh-backed linear (``TET4``) and quadratic
 are exposed uniformly through the ``meshx`` CLI, declarative YAML/JSON
 recipes, an ABI-stable Python API (``import meshx``), and the Qt6 + OpenGL 3.3
 ``meshx-gui`` application. Source code and issue tracking are hosted on
-`GitHub <https://github.com/approx-infinity/MeshX>`_.
+`GitHub <https://github.com/Qyxen/MeshX>`_.
 
 .. admonition:: Quick Install on Ubuntu 24.04 & 26.04
    :class: tip
