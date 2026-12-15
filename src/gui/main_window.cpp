@@ -36,6 +36,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   setMinimumSize(720, 520);
   setAcceptDrops(true);
 
+  QSettings settings("meshx", "meshx-gui");
+  const ThemeMode initial_theme =
+      (settings.value("theme", "light").toString() == "dark") ? ThemeMode::Dark : ThemeMode::Light;
+  apply_application_theme(initial_theme);
+
   viewport_ = new ViewportWidget(this);
   setCentralWidget(viewport_);
   toast_ = new Toast(viewport_);
@@ -104,12 +109,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     update_status_badges();
   });
 
-  QSettings settings("meshx", "meshx-gui");
-  apply_theme(settings.value("theme", "light").toString() == "dark" ? ThemeMode::Dark : ThemeMode::Light);
+  apply_theme(initial_theme);
   const WorkbenchMode saved_wb = (settings.value("workbench", "dagmc").toString() == "fem")
                                      ? WorkbenchMode::Fem : WorkbenchMode::Dagmc;
-  app_state_.set_workbench(saved_wb);
-  sync_workbench_ui(saved_wb);
+  if (app_state_.workbench() == saved_wb) {
+    sync_workbench_ui(saved_wb);
+  } else {
+    app_state_.set_workbench(saved_wb);
+  }
   if (settings.contains("geometry")) restoreGeometry(settings.value("geometry").toByteArray());
   if (settings.contains("windowState_v10")) {
     restoreState(settings.value("windowState_v10").toByteArray());

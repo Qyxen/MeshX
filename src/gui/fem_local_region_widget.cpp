@@ -269,7 +269,7 @@ FemLocalRegionWidget::FemLocalRegionWidget(QWidget* parent) : QWidget(parent) {
     if (rid == 0) cur_elems_lbl_->setText("—");
     emit active_region_changed(rid);
   });
-  refresh_icons(icon_color_for_theme(ThemeMode::Light));
+  refresh_icons(icon_color_for_theme(active_theme_mode()));
 }
 
 void FemLocalRegionWidget::refresh_icons(const QColor& color) {
