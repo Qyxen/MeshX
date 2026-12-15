@@ -193,6 +193,9 @@ class MainWindow : public QMainWindow {
   void on_open_recipe();
   void on_export_python();
   void on_preferences();
+  void on_preferences_tab(int initial_tab);
+  void on_conda_env_setup();
+  void prompt_missing_tool_if_needed(const QString& err_msg);
   void on_change_working_dir();
   void on_run_all();
   void on_fem_mesh();

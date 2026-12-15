@@ -25,6 +25,8 @@ struct VolumeSummary {
   Rgb color;
   double volume = 0.0;
   BBox bbox;
+  std::size_t triangle_count = 0;
+  std::size_t tet_count = 0;
 };
 
 struct SurfaceSummary {
@@ -216,6 +218,10 @@ class Project {
   ~Project();
   Project(Project&&) noexcept;
   Project& operator=(Project&&) noexcept;
+
+  // Preferred Python interpreter (e.g. from GUI Preferences); feeds Python CAD, Gmsh, and OpenMC discovery.
+  void set_preferred_python(std::string_view python_executable);
+  std::string preferred_python() const;
 
   // Pipeline steps
   Status import_cad(std::string_view filepath, std::string_view source_unit = "");
@@ -420,7 +426,7 @@ struct Recipe {
   std::string output_report_json;
 };
 
-bool is_gmsh_backend_available();
+bool is_gmsh_backend_available(std::string_view python_hint = "");
 bool is_openmc_validator_available(std::string_view python_hint = "");
 
 Result<Recipe> load_recipe_file(std::string_view filepath);

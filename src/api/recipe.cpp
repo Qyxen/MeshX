@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "meshx/api/project.hpp"
+#include "meshx/api/project_impl.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -262,7 +263,47 @@ Status retag_h5m_file(std::string_view in_path,
   return retag_h5m(in_path, out_path, opts);
 }
 
-bool is_gmsh_backend_available() { return is_gmsh_available(); }
+void Project::set_preferred_python(std::string_view python_executable) {
+  impl_->preferred_python_executable = std::string(python_executable);
+}
+std::string Project::preferred_python() const {
+  return impl_->preferred_python_executable;
+}
+Result<OpenmcVerifySummary> Project::verify_openmc(std::size_t particles,
+                                                   std::size_t volume_samples,
+                                                   std::string_view python_hint,
+                                                   ProgressSink progress,
+                                                   CancelToken cancel) {
+  if (!impl_->dagmc_model.has_value()) {
+    return Result<OpenmcVerifySummary>::err(ErrorCode::InvalidArgument, "Run facet() before verify_openmc()");
+  }
+  verify::OpenmcVerifyOptions opts;
+  opts.particles = particles;
+  opts.volume_samples = volume_samples;
+  if (!python_hint.empty()) opts.python_executable = std::string(python_hint);
+  else if (!impl_->preferred_python_executable.empty() &&
+           verify::is_openmc_available(impl_->preferred_python_executable)) {
+    opts.python_executable = impl_->preferred_python_executable;
+  }
+  opts.progress = std::move(progress);
+  opts.cancel = std::move(cancel);
+  auto res = verify::verify_with_openmc(*impl_->dagmc_model, opts);
+  if (res.is_err()) return Result<OpenmcVerifySummary>::err(res.error().code, res.error().message);
+  const auto& r = res.value();
+  OpenmcVerifySummary out{r.openmc_available, r.passed, r.openmc_version, r.python_used,
+                          r.particles_simulated, r.lost_particles, {}, {}, r.text_report};
+  for (const auto& v : r.volumes) out.volumes.push_back({v.material, v.volume_cm3, v.uncertainty_cm3});
+  for (const auto& iss : r.issues) {
+    out.issues.push_back({"error", iss.code, iss.entity_id, iss.location, iss.message});
+  }
+  impl_->last_openmc_issues = out.issues;
+  return Result<OpenmcVerifySummary>::ok(std::move(out));
+}
+bool is_gmsh_backend_available(std::string_view python_hint) {
+  std::string dir;
+  if (!python_hint.empty()) dir = std::filesystem::path(python_hint).parent_path().string();
+  return is_gmsh_available(dir);
+}
 bool is_openmc_validator_available(std::string_view python_hint) {
   return verify::is_openmc_available(python_hint);
 }

@@ -461,37 +461,36 @@ MESHX_TEST("Phase F1: Entity-restricted Gmsh sizing, TET10 order-2, FEM sets, an
   }
 }
 
-MESHX_TEST("Gmsh HXT PLC failure falls back from Algorithm3D=10 to Frontal 3D (Algorithm3D=4)") {
+MESHX_TEST("Gmsh HXT PLC or partial-tet failure falls back from Algorithm3D=10 to Frontal 3D") {
   const auto tmp = std::filesystem::temp_directory_path();
-  const auto mock_sh = tmp / "meshx_mock_gmsh_plc.sh";
-  const auto msh_fixture = tmp / "meshx_test_vol3d.msh";
-  if (!std::filesystem::exists(msh_fixture)) return;
+  const auto mock_sh = tmp / "meshx_mock_gmsh_plc.sh", msh_fix = tmp / "meshx_test_vol3d.msh", mark = tmp / "meshx_alg4";
+  if (!std::filesystem::exists(msh_fix)) return;
   {
     std::ofstream sh(mock_sh);
-    sh << "#!/bin/sh\n"
-          "if grep -q 'Mesh.Algorithm3D = 10;' \"$1\"; then\n"
-          "  echo 'Error : HXT 3D mesh failed'\n"
-          "  echo 'PLC Error: A segment and a facet intersect'\n"
-          "  exit 1\n"
-          "fi\n"
-          "if grep -q 'Mesh.Algorithm3D = 4;' \"$1\"; then\n"
-          "  cp '" << msh_fixture.string() << "' mesh.msh\n"
-          "  exit 0\n"
-          "fi\n"
-          "exit 1\n";
+    sh << "#!/bin/sh\nif grep -q 'Mesh.Algorithm3D = 4;' \"$1\"; then : > '" << mark.string() << "'\n"
+       << "  if grep -q 'Mesh.Algorithm = 5;' \"$1\"; then echo 'Error : Frontal requires Netgen'; exit 1; fi\n"
+       << "  cp '" << msh_fix.string() << "' mesh.msh; exit 0; fi\n"
+       << "if grep -q 'Mesh.Algorithm3D = 10;' \"$1\"; then\n"
+       << "  if grep -q 'Mesh.Algorithm = 6;' \"$1\"; then cp '" << msh_fix.string() << "' mesh.msh; exit 0; fi\n"
+       << "  echo 'PLC Error: A segment and a facet intersect'; exit 1; fi\nexit 1\n";
   }
   std::filesystem::permissions(mock_sh, std::filesystem::perms::owner_all);
-  geom::Model m;
-  MESHX_REQUIRE(m.set_shape(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape()).is_ok());
-  FacetingSpec spec;
-  spec.backend = MesherBackend::Gmsh;
-  spec.generate_volume_tets = true;
-  spec.gmsh_algorithm_2d = 6;
-  spec.gmsh_algorithm_3d = 10;
+  geom::Model m, m2; MESHX_REQUIRE(m.set_shape(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape()).is_ok());
+  BRep_Builder bb; TopoDS_Compound comp; bb.MakeCompound(comp);
+  bb.Add(comp, BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 10, 10, 10).Shape());
+  bb.Add(comp, BRepPrimAPI_MakeBox(gp_Pnt(10, 0, 0), 10, 10, 10).Shape());
+  MESHX_REQUIRE(m2.set_shape(comp).is_ok());
+  FacetingSpec spec; spec.backend = MesherBackend::Gmsh; spec.generate_volume_tets = true;
+  spec.gmsh_algorithm_2d = 5; spec.gmsh_algorithm_3d = 10;
   setenv("MESHX_GMSH_BIN", mock_sh.string().c_str(), 1);
   auto fres = facet_geom_model(m, spec);
+  spec.gmsh_algorithm_2d = 6; std::filesystem::remove(mark);
+  auto partial = facet_geom_model(m2, spec);
   unsetenv("MESHX_GMSH_BIN");
-  std::filesystem::remove(mock_sh);
-  MESHX_REQUIRE(fres.is_ok());
-  MESHX_CHECK(fres.value().quality.total_tetrahedra == 12);
+  MESHX_CHECK(partial.is_err()); MESHX_CHECK(std::filesystem::exists(mark));
+  const auto pbin = tmp / "meshx_pref_bin"; std::filesystem::create_directories(pbin);
+  std::filesystem::copy_file(mock_sh, pbin / "gmsh", std::filesystem::copy_options::overwrite_existing);
+  MESHX_CHECK(find_gmsh_executable(pbin.string()) == (pbin / "gmsh").string());
+  std::filesystem::remove_all(pbin); std::filesystem::remove(mock_sh); std::filesystem::remove(mark);
+  MESHX_REQUIRE(fres.is_ok()); MESHX_CHECK(fres.value().quality.total_tetrahedra == 12);
 }

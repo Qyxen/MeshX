@@ -16,6 +16,7 @@
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QVBoxLayout>
 
@@ -203,17 +204,19 @@ QString TerminalPanel::ensure_runtime_bin_dir() const {
                               ? QFileInfo(QFileInfo(mcp_script).dir().absoluteFilePath("..")).absoluteFilePath()
                               : QString();
 
+  const QString cfg_py = QSettings("meshx", "meshx-gui").value("pythonCadExecutable").toString().trimmed();
+  const QByteArray py_cmd = (cfg_py.isEmpty() ? QStringLiteral("python3") : sh_quote(cfg_py)).toUtf8();
   QByteArray ctl = "#!/usr/bin/env sh\n";
   if (!py_root.isEmpty()) ctl += "export PYTHONPATH=" + sh_quote(py_root).toUtf8() + ":\"${PYTHONPATH:-}\"\n";
-  ctl += "exec python3 -m meshx.gui_bridge \"$@\"\n";
+  ctl += "exec " + py_cmd + " -m meshx.gui_bridge \"$@\"\n";
   write_executable(runtime_bin_dir_ + "/meshx-gui-ctl", ctl);
 
   QByteArray mcp = "#!/usr/bin/env sh\n";
   if (!py_root.isEmpty()) mcp += "export PYTHONPATH=" + sh_quote(py_root).toUtf8() + ":\"${PYTHONPATH:-}\"\n";
   if (mcp_script != QLatin1String("meshx-mcp")) {
-    mcp += "exec python3 " + sh_quote(mcp_script).toUtf8() + " \"$@\"\n";
+    mcp += "exec " + py_cmd + " " + sh_quote(mcp_script).toUtf8() + " \"$@\"\n";
   } else {
-    mcp += "exec python3 -m meshx.mcp_server \"$@\"\n";
+    mcp += "exec " + py_cmd + " -m meshx.mcp_server \"$@\"\n";
   }
   write_executable(runtime_bin_dir_ + "/meshx-mcp", mcp);
 
@@ -385,8 +388,10 @@ void TerminalPanel::launch_agent(const QString& agent_id) {
 }
 
 bool TerminalPanel::sync_cli_mcp_configs(QString* err_out) const {
+  const QString cfg_py = QSettings("meshx", "meshx-gui").value("pythonCadExecutable").toString().trimmed();
   return meshx::gui::sync_cli_mcp_configs(
-      resolve_mcp_server_script(), resolve_meshx_lib(), QStringLiteral("python3"), err_out);
+      resolve_mcp_server_script(), resolve_meshx_lib(),
+      cfg_py.isEmpty() ? QStringLiteral("python3") : cfg_py, err_out);
 }
 
 void TerminalPanel::update_status() {

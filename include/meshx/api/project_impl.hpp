@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <set>
@@ -42,6 +43,8 @@ struct ProjectImplData {
   std::map<std::uint32_t, double> refined_region_sizes;
   std::uint32_t next_region_id = 1;
 
+  std::string preferred_python_executable;
+
   // Persistent FEM assignments carried across remeshes
   std::map<std::uint32_t, std::pair<std::uint32_t, std::string>> vol_block_overrides;
   std::vector<SidesetDef> fem_sidesets;
@@ -49,6 +52,11 @@ struct ProjectImplData {
   std::vector<FemNodesetRule> fem_nodeset_rules;
 
   explicit ProjectImplData(LengthUnit u) : working_unit(u), geom_model(u) {}
+
+  std::string preferred_bin_dir() const {
+    if (preferred_python_executable.empty()) return {};
+    return std::filesystem::path(preferred_python_executable).parent_path().string();
+  }
 
   void reset_verification() {
     last_verify.reset();

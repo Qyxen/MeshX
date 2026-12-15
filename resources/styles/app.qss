@@ -301,15 +301,24 @@ QTreeView, QTreeWidget, QTableView, QTableWidget, QListWidget {
   outline: 0;
 }
 QTreeView::item {
-  padding: 4px 6px;
-  border: none;
+  padding: 3px 6px;
+  border-top: 1px solid transparent;
+  border-bottom: 1px solid transparent;
 }
 QTreeView::item:hover {
   background-color: @bg_hover@;
 }
-QTreeView::item:selected {
+QTreeView::item:selected,
+QTreeView::item:selected:active,
+QTreeView::item:selected:!active {
   background-color: @accent_subtle@;
+  border-top: 1px solid @focus_ring@;
+  border-bottom: 1px solid @focus_ring@;
   color: @text_primary@;
+}
+QTreeView::branch:selected,
+QTreeView::branch:selected:!active {
+  background-color: @accent_subtle@;
 }
 QTreeView::indicator {
   width: 14px;

@@ -98,6 +98,7 @@ add_library(meshx_facet STATIC
   src/facet/faceted_model.cpp
   src/facet/shared_edge_facet.cpp
   src/facet/gmsh_facet.cpp
+  src/facet/gmsh_process.cpp
   src/facet/gmsh_sizing.cpp
   src/facet/gmsh_msh_io.cpp
   src/facet/facet_import.cpp
@@ -224,6 +225,7 @@ if(MESHX_WITH_GUI)
     include/meshx/gui/project_snapshot.hpp
     include/meshx/gui/project_tree_model.hpp
     include/meshx/gui/collapsible_card.hpp
+    include/meshx/gui/conda_env_dialog.hpp
     include/meshx/gui/diagnostics_panel.hpp
     include/meshx/gui/fem_explorer_panel.hpp
     include/meshx/gui/fem_local_region_widget.hpp
@@ -273,6 +275,7 @@ if(MESHX_WITH_GUI)
     src/gui/main_window_workbench.cpp
     src/gui/main_window_regions.cpp
     src/gui/python_cad_ui.cpp
+    src/gui/conda_env_dialog.cpp
     src/gui/agent_bridge.cpp
     src/gui/terminal_canvas.cpp
     src/gui/terminal_input.cpp

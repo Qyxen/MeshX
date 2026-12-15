@@ -395,12 +395,19 @@ void MainWindow::refresh_volume_tree() {
 void MainWindow::sync_selection_to_tree(const std::set<std::uint32_t>& selected) {
   if (!volume_tree_ || !volume_tree_->selectionModel()) return;
   auto* sm = volume_tree_->selectionModel();
-  sm->blockSignals(true); sm->clearSelection();
+  sm->blockSignals(true);
+  sm->clearSelection();
+  QModelIndex first;
   for (std::uint32_t vid : selected) {
     const QModelIndex p = tree_proxy_->mapFromSource(tree_model_->index_for_volume(vid));
-    if (p.isValid()) sm->select(p, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    if (!p.isValid()) continue;
+    sm->select(p, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    if (!first.isValid()) first = p;
   }
+  sm->setCurrentIndex(first, QItemSelectionModel::NoUpdate);
   sm->blockSignals(false);
+  if (first.isValid()) volume_tree_->scrollTo(first, QAbstractItemView::EnsureVisible);
+  volume_tree_->viewport()->update();
 }
 
 void MainWindow::sync_visibility_to_tree(const std::set<std::uint32_t>& hidden) {

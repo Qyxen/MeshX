@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "meshx/gui/main_window.hpp"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -14,6 +15,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
 #include <QSpinBox>
@@ -24,6 +26,7 @@
 
 #include "meshx/api/python_cad.hpp"
 #include "meshx/gui/command_exec.hpp"
+#include "meshx/gui/conda_env_dialog.hpp"
 #include "meshx/gui/ui_components.hpp"
 
 namespace meshx::gui {
@@ -75,6 +78,7 @@ void MainWindow::open_python_cad_file(const QString& path,
           command_dock_->log_error("Python CAD import failed: " + err);
           if (!command_dock_->is_terminal_active()) command_dock_->show_console_tab();
           command_dock_->echo_command(cmd, false);
+          prompt_missing_tool_if_needed(err);
           return;
         }
         watertight_state_ = -1;
@@ -171,7 +175,47 @@ void MainWindow::sync_import_unit_ui() {
   }
 }
 
-void MainWindow::on_preferences() {
+void MainWindow::on_preferences() { on_preferences_tab(0); }
+
+void MainWindow::on_conda_env_setup() {
+  CondaEnvDialog dlg(this);
+  connect(&dlg, &CondaEnvDialog::environment_ready, this, [this](const QString& py_path) {
+    if (py_path.isEmpty()) return;
+    QSettings("meshx", "meshx-gui").setValue("pythonCadExecutable", py_path);
+    project_.set_preferred_python(py_path.toStdString());
+    if (mesher_combo_) {
+      const int idx = mesher_combo_->findData("gmsh");
+      if (idx >= 0) {
+        mesher_combo_->setItemText(
+            idx, api::is_gmsh_backend_available(py_path.toStdString())
+                     ? "Gmsh (Conformal 2D)" : "Gmsh (install gmsh)");
+      }
+    }
+    command_dock_->log_info("Configured active MeshX Python environment: " + py_path);
+  });
+  dlg.exec();
+}
+
+void MainWindow::prompt_missing_tool_if_needed(const QString& err_msg) {
+  if (qApp->platformName().contains("offscreen")) return;
+  const QString low = err_msg.toLower();
+  const bool need_env =
+      low.contains("requires netgen") || low.contains("gmsh executable not found") ||
+      low.contains("openmc python environment not found") ||
+      low.contains("python interpreter") || low.contains("no module named");
+  if (!need_env) return;
+
+  QMessageBox box(QMessageBox::Warning, "MeshX — Environment Dependency Missing",
+                  err_msg + "\n\nOpen Conda Environment Setup or Preferences to configure/install it?",
+                  QMessageBox::Cancel, this);
+  QPushButton* setup_btn = box.addButton("Conda Env Setup...", QMessageBox::AcceptRole);
+  QPushButton* pref_btn = box.addButton("Preferences...", QMessageBox::ActionRole);
+  box.exec();
+  if (box.clickedButton() == setup_btn) on_conda_env_setup();
+  else if (box.clickedButton() == pref_btn) on_preferences_tab(3);
+}
+
+void MainWindow::on_preferences_tab(int initial_tab) {
   QDialog dlg(this);
   dlg.setWindowTitle("MeshX — Preferences");
   auto* lay = new QVBoxLayout(&dlg);
@@ -251,6 +295,7 @@ void MainWindow::on_preferences() {
   py_edit->setText(app_cfg.value("pythonCadExecutable").toString());
   auto* btn_browse = new QPushButton("Browse...", py_tab);
   auto* btn_detect = new QPushButton("Auto-Detect", py_tab);
+  auto* btn_create_env = new QPushButton("Create / Update Conda Env...", py_tab);
   py_row->addWidget(py_edit, 1);
   py_row->addWidget(btn_browse);
   py_row->addWidget(btn_detect);
@@ -258,31 +303,34 @@ void MainWindow::on_preferences() {
   auto* py_status = new Badge("Not checked", "muted", py_tab);
   auto* py_info = new QLabel(py_tab);
   py_info->setWordWrap(true);
+  py_info->setMinimumHeight(py_info->fontMetrics().lineSpacing() * 2 + 4);
   py_info->setProperty("role", "muted");
 
   auto refresh_probe = [py_edit, py_status, py_info]() {
     const QString hint = py_edit->text().trimmed();
+    const bool gmsh_ok = api::is_gmsh_backend_available(hint.toStdString());
     const std::string resolved = hint.isEmpty()
                                      ? api::find_best_cad_python()
                                      : hint.toStdString();
     if (resolved.empty()) {
-      py_status->set_status("No CadQuery / Paramak / ParaStell Python found", "warn");
+      py_status->set_status(gmsh_ok ? "Gmsh ready (no Python CAD)" : "No Conda/CAD env", "warn");
       py_info->setText(
-          "Install cadquery, paramak, or parastell in a Conda/venv environment, or browse to its python binary.");
+          "Create a MeshX Conda env below, or browse to a Python binary with cadquery / paramak / parastell / gmsh.");
       return;
     }
     const api::PythonCadEnv env = api::inspect_cad_python_env(resolved);
-    if (!env.usable()) {
-      py_status->set_status("Missing cadquery / paramak / parastell", "error");
-      py_info->setText(QString::fromStdString(resolved) +
-                       " cannot import cadquery, paramak, parastell, or build123d.");
-      return;
-    }
     QStringList pkgs;
+    if (gmsh_ok) pkgs << "gmsh";
     if (env.has_cadquery) pkgs << "cadquery";
     if (env.has_paramak) pkgs << "paramak";
     if (env.has_parastell) pkgs << "parastell";
     if (env.has_build123d) pkgs << "build123d";
+    if (pkgs.isEmpty()) {
+      py_status->set_status("Missing cadquery / paramak / parastell / gmsh", "error");
+      py_info->setText(QString::fromStdString(resolved) +
+                       " cannot import cadquery, paramak, parastell, or build123d.");
+      return;
+    }
     py_status->set_status("Ready (" + pkgs.join(", ") + ")", "pass");
     py_info->setText(QString("Python %1 — %2")
                          .arg(QString::fromStdString(env.version),
@@ -301,6 +349,13 @@ void MainWindow::on_preferences() {
     if (!best.empty()) py_edit->setText(QString::fromStdString(best));
     refresh_probe();
   });
+  connect(btn_create_env, &QPushButton::clicked, &dlg, [&dlg, py_edit, &refresh_probe] {
+    CondaEnvDialog c_dlg(&dlg);
+    if (c_dlg.exec() == QDialog::Accepted && !c_dlg.created_python_path().isEmpty()) {
+      py_edit->setText(c_dlg.created_python_path());
+      refresh_probe();
+    }
+  });
 
   auto* unit_cb = new QComboBox(py_tab);
   unit_cb->addItem("cm (Paramak / ParaStell / OpenMC default)", "cm");
@@ -311,11 +366,13 @@ void MainWindow::on_preferences() {
   if (uidx >= 0) unit_cb->setCurrentIndex(uidx);
 
   py_form->addRow("Python Interpreter:", py_row);
+  py_form->addRow("", btn_create_env);
   py_form->addRow("Environment Status:", py_status);
   py_form->addRow("", py_info);
   py_form->addRow("Default Script Unit:", unit_cb);
   refresh_probe();
-  tabs->addTab(py_tab, "Python CAD");
+  tabs->addTab(py_tab, "Python & Env");
+  if (initial_tab >= 0 && initial_tab < tabs->count()) tabs->setCurrentIndex(initial_tab);
 
   lay->addWidget(tabs, 1);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
@@ -327,7 +384,7 @@ void MainWindow::on_preferences() {
   connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
   lay->addWidget(buttons);
-  center_compact_dialog(dlg, this, 480, 310);
+  center_compact_dialog(dlg, this, 540, 360);
 
   if (dlg.exec() == QDialog::Accepted) {
     apply_theme(theme_cb->currentIndex() == 1 ? ThemeMode::Dark : ThemeMode::Light);
@@ -336,8 +393,18 @@ void MainWindow::on_preferences() {
     viewport_->set_orthographic(ortho_cb->isChecked());
     settings_.deflection = defl_sb->value();
     settings_.ray_samples = static_cast<std::size_t>(rays_sb->value());
-    app_cfg.setValue("pythonCadExecutable", py_edit->text().trimmed());
+    const QString py_path = py_edit->text().trimmed();
+    app_cfg.setValue("pythonCadExecutable", py_path);
     app_cfg.setValue("pythonCadSourceUnit", unit_cb->currentData().toString());
+    project_.set_preferred_python(py_path.toStdString());
+    if (mesher_combo_) {
+      const int midx = mesher_combo_->findData("gmsh");
+      if (midx >= 0) {
+        mesher_combo_->setItemText(
+            midx, api::is_gmsh_backend_available(py_path.toStdString())
+                     ? "Gmsh (Conformal 2D)" : "Gmsh (install gmsh)");
+      }
+    }
     sync_widgets_from_settings();
   }
 }

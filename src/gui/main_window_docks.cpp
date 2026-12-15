@@ -300,7 +300,7 @@ void MainWindow::setup_docks() {
   auto mark_fac_dirty = [this] { on_settings_changed(pipeline_state_, StepId::Facet); refresh_pipeline_cards(); mark_dirty(); };
   mesher_combo_ = new QComboBox(step_cards_[4]); configure_compact_combo(mesher_combo_);
   mesher_combo_->addItem("OCCT TKMesh (Fast)", "occt");
-  const bool gmsh_ok = api::is_gmsh_backend_available();
+  const bool gmsh_ok = api::is_gmsh_backend_available(project_.preferred_python());
   mesher_combo_->addItem(gmsh_ok ? "Gmsh (Conformal 2D)" : "Gmsh (install gmsh)", "gmsh");
   mesher_combo_->setToolTip(
       "Choose surface mesher backend: OpenCASCADE TKMesh (built-in) or Gmsh Frontal-Delaunay.");

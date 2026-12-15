@@ -328,28 +328,38 @@ void FemExplorerPanel::sync_selection(const std::set<std::uint32_t>& vol_ids,
   syncing_ = true;
   model_tree_->blockSignals(true);
   model_tree_->clearSelection();
+  QTreeWidgetItem* first_item = nullptr;
+  if (surf_id != 0 || !vol_ids.empty()) blocks_root_->setExpanded(true);
 
   for (int i = 0; i < blocks_root_->childCount(); ++i) {
     QTreeWidgetItem* vitem = blocks_root_->child(i);
     const std::uint32_t vid = vitem->data(0, kIdRole).toUInt();
     if (surf_id == 0 && vol_ids.count(vid) != 0) {
       vitem->setSelected(true);
+      if (!first_item) first_item = vitem;
       block_id_sb_->setValue(vitem->text(1).toInt());
       block_name_ed_->setText(vitem->text(0));
     }
     if (surf_id != 0) {
       for (int j = 0; j < vitem->childCount(); ++j) {
         QTreeWidgetItem* sitem = vitem->child(j);
-        if (sitem->data(0, kIdRole).toUInt() == surf_id) sitem->setSelected(true);
+        if (sitem->data(0, kIdRole).toUInt() == surf_id) {
+          vitem->setExpanded(true);
+          sitem->setSelected(true);
+          if (!first_item) first_item = sitem;
+        }
       }
     }
   }
+  if (first_item) model_tree_->setCurrentItem(first_item, 0, QItemSelectionModel::NoUpdate);
   if (editor_tabs_) {
     if (surf_id != 0) editor_tabs_->setCurrentIndex(1);
     else if (!vol_ids.empty() && editor_tabs_->currentIndex() == 1) editor_tabs_->setCurrentIndex(0);
   }
   model_tree_->blockSignals(false);
   syncing_ = false;
+  if (first_item) model_tree_->scrollToItem(first_item, QAbstractItemView::EnsureVisible);
+  model_tree_->viewport()->update();
 }
 
 void FemExplorerPanel::on_tree_selection_changed() {

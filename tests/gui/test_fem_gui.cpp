@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QStatusBar>
 #include <QTableWidget>
+#include <QTreeView>
 
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepTools.hxx>
@@ -157,41 +160,30 @@ void test_workbench_switching_and_fem_slice() {
     FEM_GUI_REQUIRE(win.snapshot().pending_local_vols.count(2) == 1);
     FEM_GUI_REQUIRE(win.snapshot().pending_local_surfs.count(1) == 1);
 
-    auto* max_elems_sb = win.fem_pipeline()->max_elements_spin();
-    FEM_GUI_REQUIRE(max_elems_sb != nullptr);
-    max_elems_sb->setValue(125000);
-    FEM_GUI_REQUIRE(win.fem_pipeline()->current_refine_spec().max_total_elements == 125000);
+    auto* max_elems_sb = win.fem_pipeline()->max_elements_spin(); FEM_GUI_REQUIRE(max_elems_sb != nullptr);
+    max_elems_sb->setValue(125000); FEM_GUI_REQUIRE(win.fem_pipeline()->current_refine_spec().max_total_elements == 125000);
 
     // Local Auto-Refine dedicated controls: target kind/IDs, min/max size, max elements
-    FEM_GUI_REQUIRE(win.fem_pipeline()->local_kind_combo() != nullptr);
-    FEM_GUI_REQUIRE(win.fem_pipeline()->local_ids_edit() != nullptr);
+    FEM_GUI_REQUIRE(win.fem_pipeline()->local_kind_combo() != nullptr && win.fem_pipeline()->local_ids_edit() != nullptr);
     win.fem_pipeline()->local_kind_combo()->setCurrentText("Volume");
     win.fem_pipeline()->local_ids_edit()->setText("1, 2");
-    win.fem_pipeline()->local_min_size_spin()->setValue(0.25);
-    win.fem_pipeline()->local_max_size_spin()->setValue(1.4);
+    win.fem_pipeline()->local_min_size_spin()->setValue(0.25); win.fem_pipeline()->local_max_size_spin()->setValue(1.4);
     win.fem_pipeline()->local_max_elements_spin()->setValue(6000);
     const auto loc_in = win.fem_pipeline()->local_target_input();
-    FEM_GUI_REQUIRE(loc_in.ids.size() == 2);
-    FEM_GUI_REQUIRE(loc_in.ids[0] == 1 && loc_in.ids[1] == 2);
-    FEM_GUI_REQUIRE(loc_in.max_elements == 6000);
+    FEM_GUI_REQUIRE(loc_in.ids.size() == 2 && loc_in.ids[0] == 1 && loc_in.ids[1] == 2 && loc_in.max_elements == 6000);
     emit win.fem_pipeline()->local_target_apply_requested(
         loc_in.kind, loc_in.ids, loc_in.min_size, loc_in.max_size, loc_in.max_elements);
-    QApplication::processEvents();
-    FEM_GUI_REQUIRE(win.snapshot().vol_max_elements.at(2) == 6000);
+    QApplication::processEvents(); FEM_GUI_REQUIRE(win.snapshot().vol_max_elements.at(2) == 6000);
 
     auto* order_cb = win.fem_pipeline()->findChild<QComboBox*>("femOrderCombo");
-    FEM_GUI_REQUIRE(order_cb != nullptr);
-    FEM_GUI_REQUIRE(order_cb->count() == 3);
+    FEM_GUI_REQUIRE(order_cb != nullptr && order_cb->count() == 3);
     order_cb->setCurrentIndex(1);
-    FEM_GUI_REQUIRE(win.fem_pipeline()->current_mesh_spec().element_order == 2);
-    FEM_GUI_REQUIRE(!win.fem_pipeline()->current_mesh_spec().fast_order2);
+    FEM_GUI_REQUIRE(win.fem_pipeline()->current_mesh_spec().element_order == 2 && !win.fem_pipeline()->current_mesh_spec().fast_order2);
     order_cb->setCurrentIndex(2);
-    FEM_GUI_REQUIRE(win.fem_pipeline()->current_mesh_spec().element_order == 2);
-    FEM_GUI_REQUIRE(win.fem_pipeline()->current_mesh_spec().fast_order2);
+    FEM_GUI_REQUIRE(win.fem_pipeline()->current_mesh_spec().element_order == 2 && win.fem_pipeline()->current_mesh_spec().fast_order2);
     order_cb->setCurrentIndex(0);
     auto* pipe_scroll = win.fem_pipeline()->findChild<QScrollArea*>();
-    FEM_GUI_REQUIRE(pipe_scroll != nullptr);
-    FEM_GUI_REQUIRE(pipe_scroll->widget()->minimumSizeHint().width() <= 280);
+    FEM_GUI_REQUIRE(pipe_scroll != nullptr && pipe_scroll->widget()->minimumSizeHint().width() <= 280);
 
     emit win.fem_pipeline()->gmsh_algorithm_2d_changed(6);
     emit win.fem_pipeline()->gmsh_algorithm_3d_changed(1);
@@ -427,34 +419,48 @@ void test_workbench_switching_and_fem_slice() {
   QApplication::processEvents();
   FEM_GUI_REQUIRE(win.snapshot().volumes.size() == 2);
 
-  // Verify switching back to DAGMC preserves project
-  win.set_workbench(WorkbenchMode::Dagmc);
-  QApplication::processEvents();
-  FEM_GUI_REQUIRE(win.explorer_stack()->currentIndex() == 0);
-  FEM_GUI_REQUIRE(win.snapshot().volumes.size() == 2);
-  FEM_GUI_REQUIRE(win.tree_model()->columnCount() == 3);
-  FEM_GUI_REQUIRE(win.tree_model()->headerData(0, Qt::Horizontal, Qt::DisplayRole).toString() == "Name");
-  FEM_GUI_REQUIRE(win.tree_model()->headerData(1, Qt::Horizontal, Qt::DisplayRole).toString() == "ID");
-  FEM_GUI_REQUIRE(win.tree_model()->headerData(2, Qt::Horizontal, Qt::DisplayRole).toString() == "Material / BC");
-
-  // Front plane = XZ looking from -Y (yaw=-90, pitch=0 -> +X right, +Z up)
-  render::OrbitCamera front_cam;
-  front_cam.set_standard_view(-90.0f, 0.0f);
+  // Verify switching back to DAGMC preserves project + Inspector & 3D selection Explorer highlighting
+  win.set_workbench(WorkbenchMode::Dagmc); QApplication::processEvents();
+  FEM_GUI_REQUIRE(win.explorer_stack()->currentIndex() == 0 && win.snapshot().volumes.size() == 2);
+  if (api::is_gmsh_backend_available()) {
+    win.execute_command("facet 0 15 0 1.5 gmsh tet", false); wait_idle(win);
+    FEM_GUI_REQUIRE(win.snapshot().tet_count > 10 && win.snapshot().triangle_count > 0 &&
+                    win.properties_panel()->summary_triangles_text() == QString::number(win.snapshot().triangle_count) &&
+                    win.properties_panel()->summary_tetrahedra_text() == QString::number(win.snapshot().tet_count));
+    emit win.viewport()->selection_changed({2}); QApplication::processEvents();
+    auto* vtree = win.findChild<QTreeView*>("VolumeTreeView");
+    FEM_GUI_REQUIRE(vtree && vtree->selectionModel()->selectedRows(1).size() == 1 &&
+                    vtree->selectionModel()->selectedRows(1).front().data().toString() == "2" &&
+                    win.properties_panel()->volume_triangles_text().toUInt() > 0 &&
+                    win.properties_panel()->volume_tetrahedra_text().toUInt() > 0);
+    emit win.viewport()->selection_changed({1, 2}); QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.properties_panel()->multi_triangles_text().toUInt() > 0 &&
+                    win.properties_panel()->multi_tetrahedra_text().toUInt() == win.snapshot().tet_count);
+    win.set_workbench(WorkbenchMode::Fem); QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.properties_panel()->multi_tetrahedra_text().toUInt() == win.snapshot().tet_count &&
+                    win.fem_explorer()->blocks_root()->child(1)->isSelected());
+    emit win.viewport()->selection_changed({}); QApplication::processEvents();
+    FEM_GUI_REQUIRE(win.properties_panel()->summary_triangles_text() == QString::number(win.snapshot().triangle_count) &&
+                    win.properties_panel()->summary_tetrahedra_text() == QString::number(win.snapshot().tet_count));
+    win.set_workbench(WorkbenchMode::Dagmc); QApplication::processEvents();
+  }
+  FEM_GUI_REQUIRE(win.tree_model()->columnCount() == 3 &&
+                  win.tree_model()->headerData(0, Qt::Horizontal, Qt::DisplayRole).toString() == "Name" &&
+                  win.tree_model()->headerData(1, Qt::Horizontal, Qt::DisplayRole).toString() == "ID" &&
+                  win.tree_model()->headerData(2, Qt::Horizontal, Qt::DisplayRole).toString() == "Material / BC");
+  render::OrbitCamera front_cam; front_cam.set_standard_view(-90.0f, 0.0f);
   auto vc_front = hit_test_view_cube(QPoint(600 - 56, 62), QSize(600, 400), front_cam.view_matrix());
   FEM_GUI_REQUIRE(vc_front.has_value() && vc_front->name == "FRONT" &&
-                  std::abs(vc_front->yaw_deg - (-90.0f)) < 1e-3f &&
-                  std::abs(vc_front->pitch_deg) < 1e-3f);
+                  std::abs(vc_front->yaw_deg - (-90.0f)) < 1e-3f && std::abs(vc_front->pitch_deg) < 1e-3f);
   auto vc_home = hit_test_view_cube(QPoint(600 - 103, 23), QSize(600, 400), front_cam.view_matrix());
-  FEM_GUI_REQUIRE(vc_home.has_value() && vc_home->name == "Iso" &&
-                  std::abs(vc_home->yaw_deg - (-45.0f)) < 1e-3f);
-
-  // Viewport background presets + custom hex color command
+  FEM_GUI_REQUIRE(vc_home.has_value() && vc_home->name == "Iso" && std::abs(vc_home->yaw_deg - (-45.0f)) < 1e-3f);
+  bool status_tets = false;
+  for (auto* lbl : win.statusBar()->findChildren<QLabel*>()) if (lbl->text().contains("tets")) status_tets = true;
+  FEM_GUI_REQUIRE(!api::is_gmsh_backend_available() || status_tets);
   win.execute_command("bgcolor ocean", false); FEM_GUI_REQUIRE(win.viewport()->bg_preset() == ViewportBgPreset::DeepOcean);
   win.execute_command("bgcolor #2d3748", false);
   FEM_GUI_REQUIRE(win.viewport()->bg_preset() == ViewportBgPreset::Custom && win.viewport()->custom_bg_color() == QColor("#2d3748"));
   win.execute_command("bgcolor auto", false); FEM_GUI_REQUIRE(win.viewport()->bg_preset() == ViewportBgPreset::Auto);
-
-  // Delete all remaining volumes and verify empty viewport cleanup
   win.execute_command("delete 1 2", false); QApplication::processEvents();
   FEM_GUI_REQUIRE(win.snapshot().volumes.empty() && !win.snapshot().has_facets);
   fs::remove_all(tmp);
@@ -463,15 +469,13 @@ void test_workbench_switching_and_fem_slice() {
 }  // namespace
 
 void test_fem_diagnostics_quick_fixes() {
-  DiagnosticsPanel panel;
-  QString last_cmd;
+  DiagnosticsPanel panel; QString last_cmd;
   QObject::connect(&panel, &DiagnosticsPanel::fix_action_requested, [&](const QString& cmd) { last_cmd = cmd; });
   panel.set_issues({{"warning", "poor_tet_quality", 4, {1, 2, 3}, "Block 4 poor"},
                     {"warning", "cad_mesh_volume_error", 8, {4, 5, 6}, "Block 8 vol err"},
                     {"info", "thin_shell_aspect_ratio", 5, {7, 8, 9}, "Thin shell 5"},
                     {"error", "missing_volume_tets", 2, {0, 0, 0}, "Missing tets"}});
-  auto* tbl = panel.findChild<QTableWidget*>();
-  FEM_GUI_REQUIRE(tbl && tbl->rowCount() == 4);
+  auto* tbl = panel.findChild<QTableWidget*>(); FEM_GUI_REQUIRE(tbl && tbl->rowCount() == 4);
   auto btn = [&](int r) { return qobject_cast<QPushButton*>(tbl->cellWidget(r, 5)); };
   FEM_GUI_REQUIRE(btn(0)->text() == "Auto-Refine Block" && btn(0)->isEnabled());
   FEM_GUI_REQUIRE(btn(1)->text() == "Refine Block" && btn(1)->isEnabled());
@@ -483,16 +487,13 @@ void test_fem_diagnostics_quick_fixes() {
   FEM_GUI_REQUIRE(known_command_names().contains("fem_local_refine") && known_command_names().contains("fem_refine"));
   QStringList batch_cmds;
   QObject::connect(&panel, &DiagnosticsPanel::fix_all_requested, [&](const QStringList& cmds) { batch_cmds = cmds; });
-  for (auto* b : panel.findChildren<QPushButton*>()) {
-    if (b->text() == "Fix All (3)") { b->click(); break; }
-  }
+  for (auto* b : panel.findChildren<QPushButton*>()) if (b->text() == "Fix All (3)") { b->click(); break; }
   FEM_GUI_REQUIRE(batch_cmds == QStringList({"fem_mesh", "fem_local_refine 4 8"}));
 }
 
 int main(int argc, char** argv) {
   QApplication app(argc, argv);
-  test_workbench_switching_and_fem_slice();
-  test_fem_diagnostics_quick_fixes();
+  test_workbench_switching_and_fem_slice(); test_fem_diagnostics_quick_fixes();
   std::cout << "test_fem_gui: all checks passed\n";
   return 0;
 }

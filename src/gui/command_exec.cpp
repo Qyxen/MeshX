@@ -403,12 +403,12 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
             on_step_finished(pipeline_state_, StepId::Facet, false, secs, err.toStdString());
             command_dock_->log_error("Facet failed: " + err);
             if (!from_console) command_dock_->echo_command(trimmed, false);
-            return;
+            prompt_missing_tool_if_needed(err); return;
           }
-          on_step_finished(pipeline_state_, StepId::Facet, true, secs,
-                           std::to_string(snapshot_.triangle_count) + (is_prev ? " tris (preview)" : " triangles"), false, is_prev);
-          mark_dirty(); refresh_viewport(is_prev);
-          command_dock_->log_info(QString("Faceting complete (%1 triangles).").arg(snapshot_.triangle_count));
+          const QString sum = (!is_prev && snapshot_.tet_count > 0) ? QString("%1 tris, %2 tets").arg(snapshot_.triangle_count).arg(snapshot_.tet_count)
+                                                                    : QString("%1 %2").arg(snapshot_.triangle_count).arg(is_prev ? "tris (preview)" : "triangles");
+          on_step_finished(pipeline_state_, StepId::Facet, true, secs, sum.toStdString(), false, is_prev);
+          mark_dirty(); refresh_viewport(is_prev); command_dock_->log_info(QString("Faceting complete (%1).").arg(sum));
           if (!from_console) command_dock_->echo_command(trimmed, true);
         }, true, true);
     return;

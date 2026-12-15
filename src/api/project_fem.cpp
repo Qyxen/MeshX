@@ -21,6 +21,7 @@ namespace detail {
 FacetingSpec build_fem_faceting_spec(const ProjectImplData& impl, const FemMeshSpec& spec) {
   FacetingSpec fspec;
   fspec.backend = (spec.mesher == "occt") ? MesherBackend::Occt : MesherBackend::Gmsh;
+  fspec.preferred_gmsh_dir = impl.preferred_bin_dir();
   fspec.element_order = (spec.element_order == 2) ? 2 : 1;
   fspec.fast_order2 = spec.fast_order2;
   fspec.gmsh_algorithm_2d = spec.gmsh_algorithm_2d;

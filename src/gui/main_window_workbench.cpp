@@ -345,7 +345,11 @@ void MainWindow::on_fem_mesh() {
   run_async_task("Meshing 3D FEM...", [this, spec](ProgressSink p, CancelToken c) {
     return project_.generate_fem_mesh(spec, std::move(p), std::move(c));
   }, [this](bool ok, const QString& err) {
-    if (!ok) { command_dock_->log_error("FEM mesh failed: " + err); return; }
+    if (!ok) {
+      command_dock_->log_error("FEM mesh failed: " + err);
+      prompt_missing_tool_if_needed(err);
+      return;
+    }
     mark_dirty();
     refresh_snapshot();
     refresh_volume_tree();

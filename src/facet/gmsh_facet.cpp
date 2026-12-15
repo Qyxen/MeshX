@@ -3,15 +3,11 @@
 #include "meshx/core/logger.hpp"
 
 #include <BRepTools.hxx>
-#include <fcntl.h>
-#include <sys/types.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <csignal>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -34,12 +30,6 @@ struct TempDirGuard {
     }
   }
 };
-
-bool is_executable_file(const std::filesystem::path& p) {
-  std::error_code ec;
-  return !p.empty() && std::filesystem::is_regular_file(p, ec) &&
-         ::access(p.c_str(), X_OK) == 0;
-}
 
 double bbox_max_corner_diff(const BBox& a, const BBox& b) {
   const Vec3 dlo = a.lo - b.lo;
@@ -75,56 +65,6 @@ int resolve_gmsh_threads(const FacetingSpec& spec) {
   return static_cast<int>(std::clamp(hw > 0 ? std::min(hw, 4U) : 2U, 1U, 4U));
 }
 
-Status run_gmsh_process(const std::string& gmsh_bin,
-                        const std::filesystem::path& work_dir,
-                        const std::filesystem::path& geo_path,
-                        int num_threads,
-                        const CancelToken& cancel,
-                        std::string& out_log) {
-  int pipefd[2]{-1, -1};
-  if (::pipe(pipefd) != 0) return Status::err(ErrorCode::FacetingError, "Failed to create pipe for gmsh");
-  const pid_t pid = ::fork();
-  if (pid < 0) {
-    ::close(pipefd[0]); ::close(pipefd[1]);
-    return Status::err(ErrorCode::FacetingError, "Failed to fork gmsh process");
-  }
-  if (pid == 0) {
-    ::close(pipefd[0]); ::dup2(pipefd[1], STDOUT_FILENO); ::dup2(pipefd[1], STDERR_FILENO); ::close(pipefd[1]);
-    if (::chdir(work_dir.c_str()) != 0) _exit(127);
-    std::string geo_name = geo_path.filename().string(), nt_str = std::to_string(std::max(1, num_threads));
-    char* const argv[] = {const_cast<char*>(gmsh_bin.c_str()), const_cast<char*>(geo_name.c_str()),
-                          const_cast<char*>("-nt"), const_cast<char*>(nt_str.c_str()),
-                          const_cast<char*>("-v"), const_cast<char*>("1"),
-                          const_cast<char*>("-nopopup"), const_cast<char*>("-"), nullptr};
-    ::execvp(gmsh_bin.c_str(), argv);
-    _exit(127);
-  }
-  ::close(pipefd[1]);
-  ::fcntl(pipefd[0], F_SETFL, O_NONBLOCK);
-  int status = 0;
-  char buf[2048];
-  auto drain_pipe = [&] {
-    for (ssize_t n = 0; (n = ::read(pipefd[0], buf, sizeof(buf))) > 0;) {
-      out_log.append(buf, static_cast<std::size_t>(n));
-    }
-  };
-  while (true) {
-    drain_pipe();
-    if (cancel.is_cancelled()) {
-      ::kill(pid, SIGTERM); ::waitpid(pid, &status, 0); drain_pipe(); ::close(pipefd[0]);
-      return Status::err(ErrorCode::Cancelled, "Gmsh meshing cancelled");
-    }
-    if (::waitpid(pid, &status, WNOHANG) != 0) break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
-  }
-  drain_pipe();
-  ::close(pipefd[0]);
-  if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-    return Status::err(ErrorCode::FacetingError, "Gmsh exited with error: " + out_log);
-  }
-  return Status::ok();
-}
-
 void emit_mt_fallback_warn(const ProgressSink& progress, std::string_view reason) {
   const std::string msg =
       std::string(reason) +
@@ -143,34 +83,12 @@ std::size_t count_model_open_edges(const FacetModel& model) {
 
 }  // namespace
 
-std::string find_gmsh_executable() {
-  if (const char* env_bin = std::getenv("MESHX_GMSH_BIN")) {
-    if (is_executable_file(env_bin)) return env_bin;
-  }
-  for (const char* candidate : {"/usr/bin/gmsh", "/usr/local/bin/gmsh"}) {
-    if (is_executable_file(candidate)) return candidate;
-  }
-  if (const char* path_env = std::getenv("PATH")) {
-    std::stringstream ss(path_env);
-    std::string dir;
-    while (std::getline(ss, dir, ':')) {
-      const std::filesystem::path p = std::filesystem::path(dir) / "gmsh";
-      if (is_executable_file(p)) return p.string();
-    }
-  }
-  return {};
-}
-
-bool is_gmsh_available() { return !find_gmsh_executable().empty(); }
-
 namespace detail {
 void emit_gmsh_sizing_fields(std::ostringstream& out,
                              const geom::Model& model,
                              const FacetingSpec& spec,
                              const GmshSizingPlan& plan,
                              bool safe_fallback);
-void emit_mt_fallback_warn(const ProgressSink& progress, std::string_view reason);
-std::size_t count_model_open_edges(const FacetModel& model);
 }  // namespace detail
 
 std::string build_gmsh_geo_script(const std::string& brep_filename,
@@ -385,10 +303,10 @@ Result<FacetModel> build_facet_model_from_gmsh_msh(const geom::Model& model,
 }
 
 Result<FacetModel> facet_gmsh_subprocess(const geom::Model& model, const FacetingSpec& spec) {
-  const std::string gmsh_bin = find_gmsh_executable();
+  const std::string gmsh_bin = find_gmsh_executable(spec.preferred_gmsh_dir);
   if (gmsh_bin.empty()) {
     return Result<FacetModel>::err(ErrorCode::FacetingError,
-        "Gmsh executable not found on PATH or /usr/bin/gmsh. Install 'gmsh' or use the 'occt' mesher.");
+        "Gmsh executable not found. Configure a Conda env with 'gmsh' in Preferences -> Python & Env, or install 'gmsh'.");
   }
   const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
   TempDirGuard tmp{std::filesystem::temp_directory_path() /
@@ -415,24 +333,31 @@ Result<FacetModel> facet_gmsh_subprocess(const geom::Model& model, const Facetin
     geo_out << build_gmsh_geo_script("model.brep", "mesh.msh", model, active_spec,
                                      safe_fallback, single_thread_2d);
     geo_out.close();
-    Status st = run_gmsh_process(gmsh_bin, tmp.dir, geo_path, threads, spec.cancel, out_log);
+    Status st = detail::run_gmsh_process(gmsh_bin, tmp.dir, geo_path, threads, spec.cancel, out_log);
     if (st.is_err()) return Result<FacetModel>::err(st.error().code, st.error().message);
     auto msh_res = parse_gmsh_msh4(msh_path.string());
     if (msh_res.is_err()) {
       return Result<FacetModel>::err(msh_res.error().code, msh_res.error().message);
     }
     auto built = build_facet_model_from_gmsh_msh(model, std::move(msh_res.value()));
-    if (built.is_ok() && active_spec.generate_volume_tets && !model.volumes().empty() &&
-        total_tetrahedra(built.value()) == 0) {
-      return Result<FacetModel>::err(
-          ErrorCode::FacetingError,
-          "Gmsh generated 0 tetrahedra despite volume_tets=true");
+    if (built.is_ok() && active_spec.generate_volume_tets && !model.volumes().empty()) {
+      std::size_t empty_vols = 0;
+      for (const auto& v : built.value().volumes) {
+        if (v.tets.empty() && v.tet10.empty()) ++empty_vols;
+      }
+      if (empty_vols > 0 || total_tetrahedra(built.value()) == 0) {
+        return Result<FacetModel>::err(
+            ErrorCode::FacetingError,
+            "Gmsh generated 0 tetrahedra in " + std::to_string(empty_vols) +
+                " volume(s) despite volume_tets=true");
+      }
     }
     return built;
   };
   auto is_plc_failure = [](const std::string& log) {
     return log.find("PLC Error") != std::string::npos ||
-           log.find("Invalid boundary mesh") != std::string::npos;
+           log.find("Invalid boundary mesh") != std::string::npos ||
+           log.find("No elements in volume") != std::string::npos;
   };
   const bool keep_tmp = std::getenv("MESHX_KEEP_GMSH_TMP") != nullptr;
   const int nthreads = resolve_gmsh_threads(spec);
@@ -459,13 +384,21 @@ Result<FacetModel> facet_gmsh_subprocess(const geom::Model& model, const Facetin
   if (res.error().code == ErrorCode::Cancelled) return res;
 
   std::string last_log = gmsh_log;
+  bool plc_seen = is_plc_failure(last_log) ||
+                  res.error().message.find("0 tetrahedra") != std::string::npos;
   auto last_err = res.error();
   auto run_retry = [&](const FacetingSpec& s, bool safe, bool st2d, int thr,
                        Result<FacetModel>& out) -> bool {
     std::string log;
     out = run_and_parse(s, safe, st2d, thr, log);
-    if (!log.empty()) last_log = std::move(log);
-    if (out.is_err()) last_err = out.error();
+    if (!log.empty()) {
+      plc_seen = plc_seen || is_plc_failure(log);
+      last_log = std::move(log);
+    }
+    if (out.is_err()) {
+      last_err = out.error();
+      plc_seen = plc_seen || last_err.message.find("0 tetrahedra") != std::string::npos;
+    }
     return out.is_ok() || out.error().code == ErrorCode::Cancelled;
   };
 
@@ -476,12 +409,16 @@ Result<FacetModel> facet_gmsh_subprocess(const geom::Model& model, const Facetin
   }
 
   FacetingSpec retry_spec = spec;
-  if (is_plc_failure(last_log) && spec.generate_volume_tets && spec.gmsh_algorithm_3d == 10) {
-    Logger{}.warn("Gmsh HXT 3D meshing hit a PLC error; retrying with Frontal 3D (Algorithm3D=4).");
+  if (plc_seen && spec.generate_volume_tets && spec.gmsh_algorithm_3d == 10) {
+    Logger{}.warn(
+        "Gmsh HXT 3D meshing failed or left empty volume(s); retrying with Frontal 3D (Algorithm3D=4).");
     retry_spec.gmsh_algorithm_3d = 4;
     if (run_retry(retry_spec, false, true, nthreads, fb_res)) return fb_res;
+    if (last_log.find("requires Netgen") != std::string::npos) {
+      retry_spec.gmsh_algorithm_3d = spec.gmsh_algorithm_3d;
+    }
   }
-  if (is_plc_failure(last_log) && retry_spec.gmsh_algorithm_2d != 6) {
+  if (plc_seen && retry_spec.gmsh_algorithm_2d != 6) {
     retry_spec.gmsh_algorithm_2d = 6;
     if (run_retry(retry_spec, false, true, nthreads, fb_res)) return fb_res;
   }

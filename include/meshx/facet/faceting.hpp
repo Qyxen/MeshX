@@ -68,6 +68,7 @@ bool refinement_region_overlaps_bbox(const RefinementRegion& region, const BBox&
 
 struct FacetingSpec {
   MesherBackend backend = MesherBackend::Occt;
+  std::string preferred_gmsh_dir;  // Optional bin dir from configured Python env
   int gmsh_algorithm_2d = 5;     // Mesh.Algorithm: 1=MeshAdapt, 2=Automatic, 5=Delaunay, 6=Frontal-Delaunay, 7=BAMG
   int gmsh_algorithm_3d = 10;    // Mesh.Algorithm3D: 1=Delaunay, 4=Frontal, 7=MMG3D, 9=R-tree, 10=HXT
   int gmsh_threads = 4;          // Gmsh 3D meshing thread count (1..64)
