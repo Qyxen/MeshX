@@ -288,6 +288,7 @@ int main(int argc, char** argv) {
     namespace fs = std::filesystem;
     const QString orig_cwd = QDir::currentPath();
     const QByteArray orig_path = qgetenv("PATH");
+    const QByteArray orig_home = qgetenv("HOME");
     const fs::path ws_dir = tmp_dir / "vscode_ws";
     const fs::path fake_bin = tmp_dir / "fake_bin";
     fs::create_directories(ws_dir / ".vscode");
@@ -299,17 +300,19 @@ int main(int argc, char** argv) {
       std::fclose(mf);
     }
     const fs::path log_file = tmp_dir / "fake_code.log";
+    const fs::path log_tmp = tmp_dir / "fake_code.log.tmp";
     const fs::path fake_code = fake_bin / "code";
     {
       FILE* cf = std::fopen(fake_code.string().c_str(), "w");
       BRIDGE_REQUIRE(cf != nullptr);
       std::fprintf(cf,
-                   "#!/bin/sh\nprintf 'PWD=%%s|ARG=%%s|SOCK=%%s\\n' \"$(pwd)\" \"$1\" \"$MESHX_GUI_SOCKET\" > \"%s\"\n",
-                   log_file.string().c_str());
+                   "#!/bin/sh\nprintf 'PWD=%%s|ARG=%%s|SOCK=%%s\\n' \"$(pwd -P)\" \"$1\" \"$MESHX_GUI_SOCKET\" > \"%s\" && mv \"%s\" \"%s\"\n",
+                   log_tmp.string().c_str(), log_tmp.string().c_str(), log_file.string().c_str());
       std::fclose(cf);
       fs::permissions(fake_code, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec);
     }
     qputenv("PATH", QByteArray::fromStdString(fake_bin.string()) + ":" + orig_path);
+    qputenv("HOME", QByteArray::fromStdString(ws_dir.string()));
     BRIDGE_REQUIRE(QDir::setCurrent(QString::fromStdString(ws_dir.string())));
     win.set_workbench(meshx::gui::WorkbenchMode::Fem);
     QApplication::processEvents();
@@ -331,6 +334,7 @@ int main(int argc, char** argv) {
     }
     QDir::setCurrent(orig_cwd);
     qputenv("PATH", orig_path);
+    qputenv("HOME", orig_home);
     BRIDGE_REQUIRE(fs::exists(log_file));
     QFile lf(QString::fromStdString(log_file.string()));
     BRIDGE_REQUIRE(lf.open(QIODevice::ReadOnly));
@@ -361,7 +365,6 @@ int main(int argc, char** argv) {
     BRIDGE_REQUIRE(fs::exists(missing_ws / ".vscode" / "mcp.json"));
 
     // User Flatpak export fallback succeeds even with empty PATH.
-    const QByteArray orig_home = qgetenv("HOME");
     const fs::path fake_home = tmp_dir / "fake_home_flatpak";
     const fs::path fp_bin = fake_home / ".local" / "share" / "flatpak" / "exports" / "bin";
     fs::create_directories(fp_bin);
@@ -384,14 +387,15 @@ int main(int argc, char** argv) {
     const fs::path cli_ws = tmp_dir / "vscode_cli_sync_ws";
     const fs::path cli_home = tmp_dir / "fake_home_cli_sync";
     const fs::path cli_log = tmp_dir / "fake_code_cli.log";
+    const fs::path cli_tmp = tmp_dir / "fake_code_cli.log.tmp";
     fs::create_directories(cli_ws);
     fs::create_directories(cli_home);
     {
       FILE* cf = std::fopen(fake_code.string().c_str(), "w");
       BRIDGE_REQUIRE(cf != nullptr);
       std::fprintf(cf,
-                   "#!/bin/sh\nprintf 'CTL=%%s|SOCK=%%s\\n' \"$(command -v meshx-gui-ctl)\" \"$MESHX_GUI_SOCKET\" > \"%s\"\n",
-                   cli_log.string().c_str());
+                   "#!/bin/sh\nprintf 'CTL=%%s|SOCK=%%s\\n' \"$(command -v meshx-gui-ctl)\" \"$MESHX_GUI_SOCKET\" > \"%s\" && mv \"%s\" \"%s\"\n",
+                   cli_tmp.string().c_str(), cli_tmp.string().c_str(), cli_log.string().c_str());
       std::fclose(cf);
       fs::permissions(fake_code, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec);
     }
