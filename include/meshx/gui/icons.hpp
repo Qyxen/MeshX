@@ -26,6 +26,7 @@ enum class IconId {
   Verify,
   PickVolume,
   PickSurface,
+  PickEdge,
   Measure,
   MouseCursor,
   PaintBrush,

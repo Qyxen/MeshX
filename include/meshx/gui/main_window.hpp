@@ -149,6 +149,7 @@ class MainWindow : public QMainWindow {
   void sync_visibility_to_tree(const std::set<std::uint32_t>& hidden);
   void update_properties_panel(const std::set<std::uint32_t>& selected);
   void update_surface_properties(std::uint32_t surface_id);
+  void update_edge_properties(std::uint32_t edge_id);
   void update_status_badges();
   void apply_tree_filter();
   void sync_widgets_from_settings();
@@ -260,6 +261,7 @@ class MainWindow : public QMainWindow {
   QToolButton* btn_pick_mouse_ = nullptr;
   QToolButton* btn_pick_vol_ = nullptr;
   QToolButton* btn_pick_surf_ = nullptr;
+  QToolButton* btn_pick_edge_ = nullptr;
   QToolButton* btn_pick_meas_ = nullptr;
   QToolButton* btn_color_by_ = nullptr;
   QToolButton* btn_clip_ = nullptr;

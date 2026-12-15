@@ -231,6 +231,7 @@ void MainWindow::setup_menus_and_toolbar() {
   });
   btn_pick_vol_ = make_pick_btn("Volume", "Pick volumes in 3D (V)", 0);
   btn_pick_surf_ = make_pick_btn("Surface", "Pick surfaces in 3D (S)", 1);
+  btn_pick_edge_ = make_pick_btn("Edge", "Pick edges / curves in 3D (C)", 7);
   btn_pick_meas_ = make_pick_btn("Measure", "Measure Distance (M)", 2);
   btn_pick_meas_->setPopupMode(QToolButton::MenuButtonPopup);
   auto* meas_menu = new QMenu(btn_pick_meas_);
@@ -416,14 +417,13 @@ void MainWindow::refresh_icons() {
   if (btn_pick_mouse_) btn_pick_mouse_->setIcon(make_icon(IconId::MouseCursor, col, 26));
   if (btn_pick_vol_) btn_pick_vol_->setIcon(make_icon(IconId::PickVolume, col, 26));
   if (btn_pick_surf_) btn_pick_surf_->setIcon(make_icon(IconId::PickSurface, col, 26));
+  if (btn_pick_edge_) btn_pick_edge_->setIcon(make_icon(IconId::PickEdge, col, 26));
   if (btn_pick_meas_) btn_pick_meas_->setIcon(make_icon(IconId::Measure, col, 26));
   if (cancel_btn_) cancel_btn_->setIcon(make_icon(IconId::Cancel, col, 16));
   if (cwd_btn_) cwd_btn_->setIcon(make_icon(IconId::Open, col, 14));
   if (workbench_combo_) {
     workbench_combo_->setItemIcon(0, make_icon(IconId::Facet, col, 14));
     workbench_combo_->setItemIcon(1, make_icon(IconId::FemMesh, col, 14));
-    const int vs_idx = workbench_combo_->findData(QStringLiteral("vscode"));
-    if (vs_idx >= 0) workbench_combo_->setItemIcon(vs_idx, make_icon(IconId::VsCode, col, 14));
   }
   if (fem_pipeline_) fem_pipeline_->refresh_icons(col);
   if (main_toolbar_ && main_toolbar_->layout()) main_toolbar_->layout()->setContentsMargins(2, 2, 2, 2);

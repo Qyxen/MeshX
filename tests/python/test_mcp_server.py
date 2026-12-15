@@ -273,6 +273,42 @@ def test_gui_bridge_client_and_mcp_tools():
             assert any("export_step" in w or "file-export" in w for w in val_exp["warnings"])
             assert "tokamak_from_plasma" in val_exp["hint"]
 
+            from meshx.pycad_introspect import (
+                get_domain_cookbook,
+                render_parastell_stellarator_script,
+                validate_python_cad_script,
+            )
+
+            ps_book = get_domain_cookbook("parastell")
+            assert "parastell.Stellarator" in ps_book
+            ps_code = render_parastell_stellarator_script(
+                vmec_file="wout_test.nc", coils_file="coils_test.txt"
+            )
+            assert "construct_invessel_build(" in ps_code
+            assert "construct_magnets_from_filaments(" in ps_code
+            assert "result = stellarator" in ps_code
+
+            val_ps = validate_python_cad_script(
+                "import parastell\ns = parastell.Stellarator('w.nc')\ns.export_cad_to_dagmc('bad')\n",
+                python_executable=sys.executable,
+            )
+            assert val_ps["valid"] is False
+            assert any("file-export" in w for w in val_ps["warnings"])
+
+            mcp_book = _call(mcp, 34, "meshx_get_cookbook", {"topic": "parastell"})
+            assert mcp_book["topic"] == "parastell"
+            assert "parastell.Stellarator" in mcp_book["cookbook"]
+
+            built_ps = _call(
+                mcp,
+                35,
+                "meshx_build_parastell_stellarator_script",
+                {"vmec_file": "wout_w7x.nc", "toroidal_extent": 72.0, "repeat": 4},
+            )
+            assert "parastell.Stellarator('wout_w7x.nc')" in built_ps["script_code"]
+            assert "repeat=4" in built_ps["script_code"]
+            assert "result = stellarator" in built_ps["script_code"]
+
             assert "execute_command" in seen_methods and "set_script" in seen_methods
 
             # CLI `python3 -m meshx.gui_bridge` + idempotent `cli_setup` MCP installer

@@ -80,13 +80,15 @@ add_library(meshx_geom STATIC
   src/geom/cad_import.cpp
   src/geom/healer.cpp
   src/geom/imprint.cpp
+  src/geom/imprint_queries.cpp
+  src/geom/shape_bvh.cpp
 )
 add_library(meshx::geom ALIAS meshx_geom)
 target_include_directories(meshx_geom SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
 target_link_libraries(meshx_geom
   PUBLIC meshx::core
   PRIVATE
-    TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKGeomAlgo TKTopAlgo TKBO TKBool TKShHealing
+    TKernel TKMath TKBRep TKG2d TKG3d TKGeomBase TKGeomAlgo TKTopAlgo TKBO TKBool TKShHealing TKMesh
     TKCDF TKLCAF TKCAF TKXCAF ${MESHX_OCCT_DE_LIBS}
     meshx_warnings
 )
@@ -162,6 +164,7 @@ target_link_libraries(meshx_verify
 add_library(meshx_api STATIC
   src/api/inspect.cpp
   src/api/project.cpp
+  src/api/project_curves.cpp
   src/api/project_edit.cpp
   src/api/project_fem.cpp
   src/api/project_fem_refine.cpp
@@ -245,6 +248,7 @@ if(MESHX_WITH_GUI)
     src/gui/diagnostics_panel.cpp
     src/gui/materials_panel.cpp
     src/gui/properties_panel.cpp
+    src/gui/properties_panel_edge.cpp
     src/gui/command_dock.cpp
     src/gui/command_exec.cpp
     src/gui/command_exec_fem.cpp
@@ -253,6 +257,7 @@ if(MESHX_WITH_GUI)
     src/gui/viewport_viewcube.cpp
     src/gui/viewport_scene.cpp
     src/gui/viewport_scene_fem.cpp
+    src/gui/viewport_edge.cpp
     src/gui/viewport_region.cpp
     src/gui/viewport_region_gl.cpp
     src/gui/viewport_input.cpp

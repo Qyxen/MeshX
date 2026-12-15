@@ -22,11 +22,9 @@ void MainWindow::setup_workbench_toolbar(QToolBar* tb, QMenu* view_menu) {
   workbench_combo_ = new QComboBox(tb);
   workbench_combo_->setObjectName("WorkbenchCombo");
   workbench_combo_->setAccessibleName("WorkbenchSwitcher");
-  workbench_combo_->setToolTip("Switch between DAGMC (.h5m) and FEM (.exo) workbenches, or open VS Code (Ctrl+1 / Ctrl+2)");
+  workbench_combo_->setToolTip("Switch between DAGMC (.h5m) and FEM (.exo) workbenches (Ctrl+1 / Ctrl+2)");
   workbench_combo_->addItem("DAGMC", static_cast<int>(WorkbenchMode::Dagmc));
   workbench_combo_->addItem("FEM", static_cast<int>(WorkbenchMode::Fem));
-  workbench_combo_->insertSeparator(2);
-  workbench_combo_->addItem("VS Code", QStringLiteral("vscode"));
   workbench_combo_->setIconSize(QSize(14, 14));
   workbench_combo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
   workbench_combo_->setFixedHeight(26);
@@ -35,14 +33,6 @@ void MainWindow::setup_workbench_toolbar(QToolBar* tb, QMenu* view_menu) {
 
   connect(workbench_combo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int idx) {
     const QVariant data = workbench_combo_->itemData(idx);
-    if (data.toString() == QLatin1String("vscode")) {
-      const int restore_idx = (app_state_.workbench() == WorkbenchMode::Fem) ? 1 : 0;
-      workbench_combo_->blockSignals(true);
-      workbench_combo_->setCurrentIndex(restore_idx);
-      workbench_combo_->blockSignals(false);
-      open_in_vscode();
-      return;
-    }
     set_workbench(data.toInt() == static_cast<int>(WorkbenchMode::Fem)
                       ? WorkbenchMode::Fem
                       : WorkbenchMode::Dagmc);

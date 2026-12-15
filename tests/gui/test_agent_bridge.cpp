@@ -271,7 +271,19 @@ int main(int argc, char** argv) {
   // Writing script via meshx-gui-ctl must NOT switch away from the active Terminal tab!
   BRIDGE_REQUIRE(win.command_dock()->is_terminal_active());
 
-  // 8. Workbench dropdown "VS Code" option + .vscode/mcp.json sync + detached launcher
+  // Verify ParaStell Python script auto-detection in CommandDockWidget (mode="auto")
+  {
+    meshx::gui::CommandDockWidget dock_probe;
+    QString emitted_py;
+    QObject::connect(&dock_probe, &meshx::gui::CommandDockWidget::python_script_requested,
+                     [&emitted_py](const QString& code) { emitted_py = code; });
+    dock_probe.set_script_text(QStringLiteral("import parastell\nprint('ps_auto')"),
+                               QStringLiteral("auto"));
+    dock_probe.trigger_run_script();
+    BRIDGE_REQUIRE(emitted_py.contains(QStringLiteral("import parastell")));
+  }
+
+  // 8. Tools menu "Open Workspace in VS Code" action + .vscode/mcp.json sync + detached launcher
   {
     namespace fs = std::filesystem;
     const QString orig_cwd = QDir::currentPath();
@@ -301,12 +313,14 @@ int main(int argc, char** argv) {
     BRIDGE_REQUIRE(QDir::setCurrent(QString::fromStdString(ws_dir.string())));
     win.set_workbench(meshx::gui::WorkbenchMode::Fem);
     QApplication::processEvents();
-    const int vs_idx = win.workbench_switcher()->findData(QStringLiteral("vscode"));
-    BRIDGE_REQUIRE(vs_idx >= 2);
-    BRIDGE_REQUIRE(!win.workbench_switcher()->itemIcon(vs_idx).isNull());
-    win.workbench_switcher()->setCurrentIndex(vs_idx);
+    BRIDGE_REQUIRE(win.workbench_switcher()->findData(QStringLiteral("vscode")) == -1);
+    QAction* vs_act = nullptr;
+    for (QAction* a : win.findChildren<QAction*>()) {
+      if (a->text() == QLatin1String("Open Workspace in VS Code")) { vs_act = a; break; }
+    }
+    BRIDGE_REQUIRE(vs_act != nullptr);
+    vs_act->trigger();
     QApplication::processEvents();
-    // Selecting VS Code keeps the active FEM workbench selected in the dropdown.
     BRIDGE_REQUIRE(win.workbench() == meshx::gui::WorkbenchMode::Fem);
     BRIDGE_REQUIRE(win.workbench_switcher()->currentIndex() == 1);
 

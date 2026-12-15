@@ -424,6 +424,16 @@ void MainWindow::update_surface_properties(std::uint32_t surface_id) {
   }
 }
 
+void MainWindow::update_edge_properties(std::uint32_t edge_id) {
+  if (!props_panel_) return;
+  if (edge_id == 0) { props_panel_->set_selection({}, 0); return; }
+  const api::CurveSummary* hit_c = nullptr;
+  for (const auto& c : snapshot_.curves) {
+    if (c.id == edge_id) { hit_c = &c; break; }
+  }
+  props_panel_->set_edge_selection(edge_id, hit_c, snapshot_.curve_mesh_sizes);
+}
+
 void MainWindow::apply_tree_filter() { if (tree_proxy_) tree_proxy_->invalidate(); }
 
 void MainWindow::refresh_pipeline_cards() {
