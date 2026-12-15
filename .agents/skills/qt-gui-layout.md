@@ -11,10 +11,12 @@
 - **Theme hygiene:** Zero literal `"#RRGGBB"` hex colors in `src/gui/` or `include/meshx/gui/` outside `src/gui/design_tokens.cpp`. Use `@token@` placeholders in `resources/styles/app.qss`. Never use `QInputDialog`.
 - **Qt `AUTOMOC`:** Register every new `include/meshx/gui/*.hpp` with `Q_OBJECT` on `meshx_gui_lib` in `CMakeLists.txt`.
 
-## PTY Terminal & AgentBridge
-- **`TerminalCanvasWidget::event()`:** Accept `QEvent::ShortcutOverride` (except `F12`) so single-key shortcuts (`F`, `W`, `X`, `T`, `Esc`, `Delete`) do not hijack CLI agents/shells.
+## PTY Terminal, MCP Sync & AgentBridge
+- **`AgentBridge` (`src/gui/agent_bridge.cpp`):** Exposes the running window over a UNIX-domain JSON-RPC socket (`MESHX_GUI_SOCKET`, or auto-registered in `sessions.json`). Keep JSON commands/fields synchronized with `python/meshx/gui_bridge.py`, `python/meshx/mcp_tools.py`, and `tests/gui/test_agent_bridge.cpp` (see `api-python-mcp.md`).
+- **MCP & CLI wiring (`src/gui/vscode_bridge.cpp`, `src/gui/terminal_panel.cpp`):** `sync_cli_mcp_configs()` invokes `python3 -m meshx.cli_setup`, `sync_vscode_workspace_mcp()` writes `.vscode/mcp.json`, and `TerminalPanel` injects `MESHX_GUI_SOCKET`, `MESHX_LIB`, `PYTHONPATH`, and `meshx-gui-ctl` / MCP wrappers on `PATH` when the Terminal tab starts (not at `MainWindow` construction).
+- **`TerminalCanvasWidget::event()` (`EXP-009`):** Accept `QEvent::ShortcutOverride` (except `F12`) so single-key shortcuts (`F`, `W`, `X`, `T`, `Esc`, `Delete`) do not hijack CLI agents/shells.
 - **Linux PTY `EIO` (`EXP-004`):** Always flush buffered read bytes into `vt_screen` before calling `stop_process()` when the PTY slave closes.
-- **Non-disruptive `set_script`:** Default `show_tab=false`; check `command_dock_->is_terminal_active()` before switching away from Terminal.
+- **Non-disruptive `set_script` (`EXP-009`):** Default `show_tab=false`; check `command_dock_->is_terminal_active()` before switching away from Terminal.
 - **Destructor safety:** Disconnect child workers/process signals before teardown.
 
 ## Headless Testing (`EXP-003`, `EXP-005`)
