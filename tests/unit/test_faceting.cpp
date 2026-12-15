@@ -460,3 +460,38 @@ MESHX_TEST("Phase F1: Entity-restricted Gmsh sizing, TET10 order-2, FEM sets, an
     MESHX_CHECK(gref.value().min_scaled_jacobian > 0.1);
   }
 }
+
+MESHX_TEST("Gmsh HXT PLC failure falls back from Algorithm3D=10 to Frontal 3D (Algorithm3D=4)") {
+  const auto tmp = std::filesystem::temp_directory_path();
+  const auto mock_sh = tmp / "meshx_mock_gmsh_plc.sh";
+  const auto msh_fixture = tmp / "meshx_test_vol3d.msh";
+  if (!std::filesystem::exists(msh_fixture)) return;
+  {
+    std::ofstream sh(mock_sh);
+    sh << "#!/bin/sh\n"
+          "if grep -q 'Mesh.Algorithm3D = 10;' \"$1\"; then\n"
+          "  echo 'Error : HXT 3D mesh failed'\n"
+          "  echo 'PLC Error: A segment and a facet intersect'\n"
+          "  exit 1\n"
+          "fi\n"
+          "if grep -q 'Mesh.Algorithm3D = 4;' \"$1\"; then\n"
+          "  cp '" << msh_fixture.string() << "' mesh.msh\n"
+          "  exit 0\n"
+          "fi\n"
+          "exit 1\n";
+  }
+  std::filesystem::permissions(mock_sh, std::filesystem::perms::owner_all);
+  geom::Model m;
+  MESHX_REQUIRE(m.set_shape(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape()).is_ok());
+  FacetingSpec spec;
+  spec.backend = MesherBackend::Gmsh;
+  spec.generate_volume_tets = true;
+  spec.gmsh_algorithm_2d = 6;
+  spec.gmsh_algorithm_3d = 10;
+  setenv("MESHX_GMSH_BIN", mock_sh.string().c_str(), 1);
+  auto fres = facet_geom_model(m, spec);
+  unsetenv("MESHX_GMSH_BIN");
+  std::filesystem::remove(mock_sh);
+  MESHX_REQUIRE(fres.is_ok());
+  MESHX_CHECK(fres.value().quality.total_tetrahedra == 12);
+}

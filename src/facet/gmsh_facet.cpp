@@ -169,22 +169,8 @@ void emit_gmsh_sizing_fields(std::ostringstream& out,
                              const FacetingSpec& spec,
                              const GmshSizingPlan& plan,
                              bool safe_fallback);
-void emit_mt_fallback_warn(const ProgressSink& progress, std::string_view reason) {
-  const std::string msg =
-      std::string(reason) +
-      "; switching to single-threaded 2D meshing (MaxNumThreads2D=1).";
-  Logger{}.warn(msg);
-  report_progress(progress, 0.5, msg);
-}
-
-std::size_t count_model_open_edges(const FacetModel& model) {
-  std::size_t total = 0;
-  for (std::uint32_t vi = 0; vi < model.volumes.size(); ++vi) {
-    total += count_volume_open_edges(model, vi);
-  }
-  return total;
-}
-
+void emit_mt_fallback_warn(const ProgressSink& progress, std::string_view reason);
+std::size_t count_model_open_edges(const FacetModel& model);
 }  // namespace detail
 
 std::string build_gmsh_geo_script(const std::string& brep_filename,
@@ -435,7 +421,14 @@ Result<FacetModel> facet_gmsh_subprocess(const geom::Model& model, const Facetin
     if (msh_res.is_err()) {
       return Result<FacetModel>::err(msh_res.error().code, msh_res.error().message);
     }
-    return build_facet_model_from_gmsh_msh(model, std::move(msh_res.value()));
+    auto built = build_facet_model_from_gmsh_msh(model, std::move(msh_res.value()));
+    if (built.is_ok() && active_spec.generate_volume_tets && !model.volumes().empty() &&
+        total_tetrahedra(built.value()) == 0) {
+      return Result<FacetModel>::err(
+          ErrorCode::FacetingError,
+          "Gmsh generated 0 tetrahedra despite volume_tets=true");
+    }
+    return built;
   };
   auto is_plc_failure = [](const std::string& log) {
     return log.find("PLC Error") != std::string::npos ||
@@ -463,29 +456,38 @@ Result<FacetModel> facet_gmsh_subprocess(const geom::Model& model, const Facetin
     }
     return res;
   }
-  if (res.error().code == ErrorCode::Cancelled) {
-    return res;
-  }
+  if (res.error().code == ErrorCode::Cancelled) return res;
 
-  const bool plc = is_plc_failure(gmsh_log);
-  std::string fb_log;
-  if (plc && spec.gmsh_algorithm_2d == 6) {
-    if (nthreads > 1) {
-      emit_mt_fallback_warn(spec.progress, "Multi-threaded Gmsh meshing failed for this geometry");
-      auto st_res = run_and_parse(spec, false, true, nthreads, fb_log);
-      if (st_res.is_ok()) return st_res;
-    }
-    tmp.keep = keep_tmp;
-    return Result<FacetModel>::err(res.error().code, res.error().message);
-  }
-  FacetingSpec retry_spec = spec;
-  if (plc) retry_spec.gmsh_algorithm_2d = 6;
+  std::string last_log = gmsh_log;
+  auto last_err = res.error();
+  auto run_retry = [&](const FacetingSpec& s, bool safe, bool st2d, int thr,
+                       Result<FacetModel>& out) -> bool {
+    std::string log;
+    out = run_and_parse(s, safe, st2d, thr, log);
+    if (!log.empty()) last_log = std::move(log);
+    if (out.is_err()) last_err = out.error();
+    return out.is_ok() || out.error().code == ErrorCode::Cancelled;
+  };
+
+  Result<FacetModel> fb_res = Result<FacetModel>::err(last_err.code, last_err.message);
   if (nthreads > 1) {
     emit_mt_fallback_warn(spec.progress, "Multi-threaded Gmsh meshing failed for this geometry");
+    if (run_retry(spec, false, true, nthreads, fb_res)) return fb_res;
   }
-  auto fb_res = run_and_parse(retry_spec, !plc, true, plc ? nthreads : 1, fb_log);
-  if (fb_res.is_err()) tmp.keep = keep_tmp;
-  return fb_res;
+
+  FacetingSpec retry_spec = spec;
+  if (is_plc_failure(last_log) && spec.generate_volume_tets && spec.gmsh_algorithm_3d == 10) {
+    Logger{}.warn("Gmsh HXT 3D meshing hit a PLC error; retrying with Frontal 3D (Algorithm3D=4).");
+    retry_spec.gmsh_algorithm_3d = 4;
+    if (run_retry(retry_spec, false, true, nthreads, fb_res)) return fb_res;
+  }
+  if (is_plc_failure(last_log) && retry_spec.gmsh_algorithm_2d != 6) {
+    retry_spec.gmsh_algorithm_2d = 6;
+    if (run_retry(retry_spec, false, true, nthreads, fb_res)) return fb_res;
+  }
+  if (run_retry(retry_spec, true, true, 1, fb_res)) return fb_res;
+  tmp.keep = keep_tmp;
+  return Result<FacetModel>::err(last_err.code, last_err.message);
 }
 
 }  // namespace meshx
