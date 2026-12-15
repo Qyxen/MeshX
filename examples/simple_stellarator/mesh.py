@@ -47,7 +47,7 @@ proj.facet(
     mesher="gmsh",
     volume_tets=True,
     gmsh_algorithm_2d=6,
-    gmsh_algorithm_3d=10,
+    gmsh_algorithm_3d=4,
 )
 
 report = proj.verify(ray_samples=5000)

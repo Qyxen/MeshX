@@ -16,3 +16,8 @@ Keep these three layers synchronized whenever adding or changing API operations:
 
 ## Mandatory Build/Test Gotcha (`EXP-008`)
 - Python tests (`python_api_tests`, `mcp_server_tests`) dynamically load `libmeshx_c.so` via `MESHX_LIB`. Always rebuild `meshx_c` (and `meshx` CLI for `mcp_server_tests`) before running Python/MCP tests.
+
+## MCP Server, Runtime Agent Instructions & GUI Bridge
+- **Server & schemas:** `python/meshx/mcp_server.py` (`meshx-mcp` / `python3 -m meshx.mcp_server`) exposes JSON-RPC 2.0 stdio tools from `python/meshx/mcp_tools.py` (`SessionStore` + `meshx_gui_*` live-GUI tools) plus `_INSTRUCTIONS_TEXT` / `meshx_get_cookbook` (`python/meshx/pycad_introspect.py`) that teach runtime agents Paramak, ParaStell, and `set-script` conventions.
+- **GUI bridge (`gui_bridge.py` / `AgentBridge`):** Live `meshx-gui` instances listen on `MESHX_GUI_SOCKET` (or register in `<tmp>/meshx-gui-<uid>/sessions.json` for `meshx_gui_discover` / `meshx-gui-ctl`). Updating commands in `AgentBridge` requires keeping `python/meshx/gui_bridge.py`, `mcp_tools.py`, and `tests/gui/test_agent_bridge.cpp` in sync.
+- **Client config sync:** `python/meshx/cli_setup.py` registers the `meshx` MCP entry (`MESHX_LIB`, `PYTHONPATH`, `MESHX_GUI_SOCKET`) for Codex CLI, Gemini CLI, and Claude Code; `src/gui/vscode_bridge.cpp` writes `.vscode/mcp.json` and calls `cli_setup.py`. Always test with isolated `HOME`/`XDG_CONFIG_HOME` (`EXP-005`).
