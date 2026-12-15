@@ -33,7 +33,7 @@ bool is_supported_cad_extension(const QString& path) {
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   setWindowTitle("MeshX[*]");
   resize(1600, 900);
-  setMinimumSize(1100, 700);
+  setMinimumSize(720, 520);
   setAcceptDrops(true);
 
   viewport_ = new ViewportWidget(this);
