@@ -2,11 +2,14 @@
 #include "meshx/gui/icons.hpp"
 
 #include <QHash>
+#include <QIconEngine>
 #include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 #include "meshx/gui/icons_internal.hpp"
@@ -390,6 +393,70 @@ QPixmap render_icon_pixmap(IconId id, const QColor& color, int size, qreal dpr, 
   return pm;
 }
 
+QPixmap cached_icon_pixmap(IconId id, const QColor& color, int size, qreal dpr, bool disabled) {
+  static QHash<std::uint64_t, QPixmap> pm_cache;
+  const int dpr_x100 = std::clamp(static_cast<int>(std::lround(dpr * 100.0)), 100, 400);
+  const std::uint64_t key =
+      (static_cast<std::uint64_t>(id) << 54) ^
+      (static_cast<std::uint64_t>(size & 0xFF) << 46) ^
+      (static_cast<std::uint64_t>(dpr_x100 & 0x3FF) << 36) ^
+      (static_cast<std::uint64_t>(disabled ? 1 : 0) << 35) ^
+      static_cast<std::uint64_t>(color.rgba());
+  if (auto it = pm_cache.find(key); it != pm_cache.end()) {
+    return it.value();
+  }
+  QPixmap pm = render_icon_pixmap(id, color, size, static_cast<qreal>(dpr_x100) / 100.0, disabled);
+  pm_cache.insert(key, pm);
+  return pm;
+}
+
+class VectorIconEngine final : public QIconEngine {
+ public:
+  VectorIconEngine(IconId id, const QColor& color, int size)
+      : id_(id), color_(color), size_(size) {}
+
+  QSize actualSize(const QSize& size, QIcon::Mode, QIcon::State) override {
+    if (!size.isValid()) return {size_, size_};
+    const int d = std::max(1, std::min(size_, std::min(size.width(), size.height())));
+    return {d, d};
+  }
+
+  QList<QSize> availableSizes(QIcon::Mode, QIcon::State) override {
+    return {{size_, size_}};
+  }
+
+  QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override {
+    return scaledPixmap(size, mode, state, 1.0);
+  }
+
+  QPixmap scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::State state,
+                       qreal scale) override {
+    const QSize actual = actualSize(size, mode, state);
+    const bool disabled = (mode == QIcon::Disabled);
+    return cached_icon_pixmap(id_, color_, actual.width(), scale, disabled);
+  }
+
+  void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode,
+             QIcon::State state) override {
+    if (!painter || rect.isEmpty()) return;
+    const qreal dpr = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
+    const QPixmap pm = scaledPixmap(rect.size(), mode, state, dpr);
+    const QSize logical = pm.deviceIndependentSize().toSize();
+    const int x = rect.x() + (rect.width() - logical.width()) / 2;
+    const int y = rect.y() + (rect.height() - logical.height()) / 2;
+    painter->drawPixmap(x, y, pm);
+  }
+
+  QIconEngine* clone() const override {
+    return new VectorIconEngine(id_, color_, size_);
+  }
+
+ private:
+  IconId id_;
+  QColor color_;
+  int size_;
+};
+
 }  // namespace
 
 QIcon make_icon(IconId id, const QColor& color, int size) {
@@ -398,12 +465,7 @@ QIcon make_icon(IconId id, const QColor& color, int size) {
   if (auto it = cache.find(key); it != cache.end()) {
     return it.value();
   }
-
-  QIcon out;
-  out.addPixmap(render_icon_pixmap(id, color, size, 1.0, false), QIcon::Normal);
-  out.addPixmap(render_icon_pixmap(id, color, size, 2.0, false), QIcon::Normal);
-  out.addPixmap(render_icon_pixmap(id, color, size, 1.0, true), QIcon::Disabled);
-  out.addPixmap(render_icon_pixmap(id, color, size, 2.0, true), QIcon::Disabled);
+  QIcon out(new VectorIconEngine(id, color, size));
   cache.insert(key, out);
   return out;
 }

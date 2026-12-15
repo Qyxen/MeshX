@@ -44,6 +44,11 @@ QPalette build_palette(ThemeMode mode) {
 }
 
 QString build_stylesheet(ThemeMode mode) {
+  static QString cached_light;
+  static QString cached_dark;
+  QString& cached = (mode == ThemeMode::Dark) ? cached_dark : cached_light;
+  if (!cached.isEmpty()) return cached;
+
   ensure_gui_resources();
   const Tokens& t = tokens_for(mode);
   QFile f(":/styles/app.qss");
@@ -87,7 +92,8 @@ QString build_stylesheet(ThemeMode mode) {
                    : QLatin1String(":/icons/check_accent_light.png"));
   qss.replace(QLatin1String("@menu_check_white_icon@"),
               QLatin1String(":/icons/check_white.png"));
-  return qss;
+  cached = std::move(qss);
+  return cached;
 }
 
 void apply_application_theme(ThemeMode mode) {
@@ -104,8 +110,16 @@ void apply_application_theme(ThemeMode mode) {
     QApplication::setFont(base_font);
     fusion_set = true;
   }
+  static bool theme_applied = false;
+  static ThemeMode applied_mode = ThemeMode::Light;
+  const QString qss = build_stylesheet(mode);
+  if (theme_applied && applied_mode == mode && qApp->styleSheet() == qss) {
+    return;
+  }
   qApp->setPalette(build_palette(mode));
-  qApp->setStyleSheet(build_stylesheet(mode));
+  qApp->setStyleSheet(qss);
+  applied_mode = mode;
+  theme_applied = true;
 }
 
 }  // namespace meshx::gui

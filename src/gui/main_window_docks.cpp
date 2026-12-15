@@ -412,9 +412,9 @@ void MainWindow::setup_docks() {
   auto* btn_ver = new QPushButton("Run Verify (F7)", step_cards_[5]);
   connect(btn_ver, &QPushButton::clicked, this, &MainWindow::on_verify);
   auto* btn_openmc = new QPushButton("Run OpenMC Check (Dummy Mat)", step_cards_[5]);
-  btn_openmc->setToolTip(api::is_openmc_validator_available()
-      ? "Run OpenMC DAGMC OBB + stochastic volume + lost-particle validation (auto-assigns dummy materials to unassigned volumes)."
-      : "OpenMC Python env not auto-detected. Install OpenMC in Conda or set MESHX_OPENMC_PYTHON.");
+  btn_openmc->setToolTip(
+      "Run OpenMC DAGMC OBB + stochastic volume + lost-particle validation "
+      "(auto-assigns dummy materials to unassigned volumes; requires Conda OpenMC or MESHX_OPENMC_PYTHON).");
   connect(btn_openmc, &QPushButton::clicked, this, &MainWindow::on_verify_openmc);
   step_cards_[5]->body_layout()->addLayout(ver_form);
   step_cards_[5]->body_layout()->addWidget(btn_ver);
