@@ -482,18 +482,18 @@ MESHX_TEST("Gmsh HXT PLC or partial-tet failure falls back from Algorithm3D=10 t
   BRep_Builder bb; TopoDS_Compound comp, mcomp; bb.MakeCompound(comp); bb.MakeCompound(mcomp);
   bb.Add(comp, BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 10, 10, 10).Shape()); bb.Add(comp, BRepPrimAPI_MakeBox(gp_Pnt(10, 0, 0), 10, 10, 10).Shape());
   bb.Add(mcomp, BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 1000, 1000, 0.2).Shape()); bb.Add(mcomp, BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 10), 100, 100, 100).Shape());
-  MESHX_REQUIRE(m2.set_shape(comp).is_ok() && mix.set_shape(mcomp).is_ok());
+  MESHX_REQUIRE((m2.set_shape(comp).is_ok() && mix.set_shape(mcomp).is_ok()));
   FacetingSpec spec; spec.backend = MesherBackend::Gmsh; spec.generate_volume_tets = true; spec.gmsh_algorithm_2d = 5; spec.gmsh_algorithm_3d = 10; spec.gmsh_threads = 2;
   bool mid_prog = false; spec.progress = [&](double p, std::string_view) { if (p > 0.55 && p < 0.99) mid_prog = true; };
   const std::string alg4_geo = [&] { auto s = spec; s.gmsh_algorithm_3d = 4; return build_gmsh_geo_script("a.brep", "a.msh", mix, s); }();
   const std::string sf_geo = build_gmsh_geo_script("a.brep", "a.msh", mix, spec, true, true);
-  MESHX_CHECK(alg4_geo.find("Mesh.Smoothing = 1;") != std::string::npos && alg4_geo.find("= Distance;") == std::string::npos && sf_geo.find("Mesh.Optimize = 1;") == std::string::npos);
+  MESHX_CHECK((alg4_geo.find("Mesh.Smoothing = 1;") != std::string::npos && alg4_geo.find("= Distance;") == std::string::npos && sf_geo.find("Mesh.Optimize = 1;") == std::string::npos));
   setenv("MESHX_GMSH_BIN", mock_sh.string().c_str(), 1);
   auto fres = facet_geom_model(m, spec); auto d3 = [&] { auto s = spec; s.gmsh_algorithm_3d = 4; return facet_geom_model(m, s); }();
   spec.gmsh_algorithm_2d = 6; std::filesystem::remove(mark); std::filesystem::remove(tgt); auto partial = facet_geom_model(m2, spec);
   setenv("MESHX_GMSH_BIN", slp_sh.string().c_str(), 1); spec.gmsh_timeout_sec = 1; auto to_rec = facet_geom_model(m, spec); unsetenv("MESHX_GMSH_BIN");
   const auto pbin = tmp / "meshx_pref_bin"; std::filesystem::create_directories(pbin); std::filesystem::copy_file(mock_sh, pbin / "gmsh", std::filesystem::copy_options::overwrite_existing);
-  MESHX_CHECK(mid_prog && d3.is_ok() && partial.is_err() && to_rec.is_ok() && std::filesystem::exists(mark) && std::filesystem::exists(tgt));
-  MESHX_CHECK(find_gmsh_executable(pbin.string()) == (pbin / "gmsh").string() && fres.is_ok() && fres.value().quality.total_tetrahedra == 12);
+  MESHX_CHECK((mid_prog && d3.is_ok() && partial.is_err() && to_rec.is_ok() && std::filesystem::exists(mark) && std::filesystem::exists(tgt)));
+  MESHX_CHECK((find_gmsh_executable(pbin.string()) == (pbin / "gmsh").string() && fres.is_ok() && fres.value().quality.total_tetrahedra == 12));
   std::filesystem::remove_all(pbin); for (const auto& f : {mock_sh, slp_sh, mark, tgt}) std::filesystem::remove(f);
 }

@@ -449,9 +449,9 @@ MESHX_TEST("Project delete_volumes on CAD and conformal mesh with checkpoint und
   const std::size_t tets_both = p.tetrahedra_count();
   MESHX_REQUIRE(tets_both > 10);
   const auto pvols = p.volumes();
-  MESHX_REQUIRE(pvols.size() == 2 && pvols[0].triangle_count > 0 && pvols[1].triangle_count > 0 &&
-                pvols[0].tet_count > 0 && pvols[1].tet_count > 0 &&
-                pvols[0].tet_count + pvols[1].tet_count == tets_both);
+  MESHX_REQUIRE((pvols.size() == 2 && pvols[0].triangle_count > 0 && pvols[1].triangle_count > 0 &&
+                 pvols[0].tet_count > 0 && pvols[1].tet_count > 0 &&
+                 pvols[0].tet_count + pvols[1].tet_count == tets_both));
 
   const auto cp = p.capture_checkpoint();
   MESHX_CHECK(p.delete_volumes({1}) == 1);
