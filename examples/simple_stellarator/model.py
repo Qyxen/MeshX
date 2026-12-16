@@ -39,7 +39,7 @@ stellarator.construct_invessel_build(
     poloidal_angles,
     wall_s=1.08,
     radial_build=radial_build,
-    num_ribs=25,
+    num_ribs=41,
     num_rib_pts=33,
 )
 

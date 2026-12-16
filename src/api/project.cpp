@@ -323,6 +323,7 @@ Status Project::facet(double deflection, double angular_deg, ProgressSink progre
   spec.gmsh_algorithm_2d = gmsh_algorithm_2d;
   spec.gmsh_algorithm_3d = gmsh_algorithm_3d;
   spec.gmsh_threads = gmsh_threads;
+  spec.gmsh_timeout_sec = impl_->gmsh_timeout_sec;
   spec.generate_volume_tets = volume_tets;
   spec.deflection = deflection; spec.angular_deg = angular_deg;
   spec.min_mesh_size = min_mesh_size; spec.max_mesh_size = max_mesh_size;

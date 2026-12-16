@@ -48,6 +48,7 @@ void MainWindow::open_project_dir(const QString& dir_path) {
   settings_.gmsh_algo_2d = sidecar.value("gmsh_algo_2d", settings_.gmsh_algo_2d).toInt();
   settings_.gmsh_algo_3d = sidecar.value("gmsh_algo_3d", settings_.gmsh_algo_3d).toInt();
   settings_.gmsh_threads = sidecar.value("gmsh_threads", settings_.gmsh_threads).toInt();
+  settings_.gmsh_timeout_sec = sidecar.value("gmsh_timeout_sec", settings_.gmsh_timeout_sec).toInt();
   settings_.volume_tets = sidecar.value("volume_tets", settings_.volume_tets).toBool();
   settings_.ray_samples =
       static_cast<std::size_t>(sidecar.value("ray_samples", QVariant::fromValue(settings_.ray_samples)).toULongLong());
@@ -96,6 +97,7 @@ void MainWindow::save_project_dir(const QString& dir_path) {
   sidecar.setValue("gmsh_algo_2d", settings_.gmsh_algo_2d);
   sidecar.setValue("gmsh_algo_3d", settings_.gmsh_algo_3d);
   sidecar.setValue("gmsh_threads", settings_.gmsh_threads);
+  sidecar.setValue("gmsh_timeout_sec", settings_.gmsh_timeout_sec);
   sidecar.setValue("volume_tets", settings_.volume_tets);
   sidecar.setValue("ray_samples", QVariant::fromValue<qulonglong>(settings_.ray_samples));
   sidecar.setValue("graveyard", settings_.graveyard);
@@ -241,87 +243,50 @@ void MainWindow::on_save_recipe() {
   r.deflection = settings_.deflection;
   r.angular_deg = settings_.angular_deg;
   r.mesher = settings_.mesher;
-  r.gmsh_algorithm_2d = settings_.gmsh_algo_2d;
-  r.gmsh_algorithm_3d = settings_.gmsh_algo_3d;
-  r.gmsh_threads = settings_.gmsh_threads;
-  r.volume_tets = settings_.volume_tets;
-  r.ray_samples = settings_.ray_samples;
-  r.output_h5m = "model.h5m";
+  r.gmsh_algorithm_2d = settings_.gmsh_algo_2d; r.gmsh_algorithm_3d = settings_.gmsh_algo_3d;
+  r.gmsh_threads = settings_.gmsh_threads; r.gmsh_timeout_sec = settings_.gmsh_timeout_sec;
+  r.volume_tets = settings_.volume_tets; r.ray_samples = settings_.ray_samples; r.output_h5m = "model.h5m";
   const Status st = api::save_recipe_file(r, path.toStdString());
-  if (st.is_err()) {
-    command_dock_->log_error("Cannot write recipe file: " + QString::fromStdString(st.error().message));
-    return;
-  }
+  if (st.is_err()) { command_dock_->log_error("Cannot write recipe file: " + QString::fromStdString(st.error().message)); return; }
   command_dock_->log_info("Saved recipe: " + path);
 }
 
 void MainWindow::on_open_recipe() {
-  const QString path = open_file_dialog(
-      this, "Open / Run Pipeline Recipe", "YAML Recipe (*.yaml *.yml);;All Files (*)");
+  const QString path = open_file_dialog(this, "Open / Run Pipeline Recipe", "YAML Recipe (*.yaml *.yml);;All Files (*)");
   if (path.isEmpty()) return;
   auto res = api::load_recipe_file(path.toStdString());
-  if (res.is_err()) {
-    command_dock_->log_error("Cannot load recipe: " + QString::fromStdString(res.error().message));
-    return;
-  }
+  if (res.is_err()) { command_dock_->log_error("Cannot load recipe: " + QString::fromStdString(res.error().message)); return; }
   const api::Recipe& r = res.value();
-  settings_.heal_tol = r.heal_tol;
-  settings_.imprint_fuzzy = r.imprint_fuzzy;
-  settings_.overlaps = r.overlaps;
-  settings_.graveyard = r.add_graveyard;
-  settings_.gy_margin = r.graveyard_margin;
-  settings_.gy_thickness = r.graveyard_thickness;
-  settings_.deflection = r.deflection;
-  settings_.angular_deg = r.angular_deg;
-  settings_.mesher = r.mesher;
-  settings_.gmsh_algo_2d = r.gmsh_algorithm_2d;
-  settings_.gmsh_algo_3d = r.gmsh_algorithm_3d;
-  settings_.gmsh_threads = r.gmsh_threads;
-  settings_.volume_tets = r.volume_tets;
-  settings_.ray_samples = r.ray_samples;
+  settings_.heal_tol = r.heal_tol; settings_.imprint_fuzzy = r.imprint_fuzzy; settings_.overlaps = r.overlaps;
+  settings_.graveyard = r.add_graveyard; settings_.gy_margin = r.graveyard_margin; settings_.gy_thickness = r.graveyard_thickness;
+  settings_.deflection = r.deflection; settings_.angular_deg = r.angular_deg; settings_.mesher = r.mesher;
+  settings_.gmsh_algo_2d = r.gmsh_algorithm_2d; settings_.gmsh_algo_3d = r.gmsh_algorithm_3d;
+  settings_.gmsh_threads = r.gmsh_threads; settings_.gmsh_timeout_sec = r.gmsh_timeout_sec;
+  settings_.volume_tets = r.volume_tets; settings_.ray_samples = r.ray_samples;
   sync_widgets_from_settings();
   command_dock_->log_info("Loaded recipe settings from: " + path);
-  if (!r.input_file.empty() && QFile::exists(QString::fromStdString(r.input_file))) {
-    open_cad_file(QString::fromStdString(r.input_file));
-  }
+  if (!r.input_file.empty() && QFile::exists(QString::fromStdString(r.input_file))) open_cad_file(QString::fromStdString(r.input_file));
 }
 
 void MainWindow::on_export_python() {
-  const QString path =
-      save_file_dialog(this, "Export Python Script", "convert_dagmc.py", "Python Script (*.py)");
+  const QString path = save_file_dialog(this, "Export Python Script", "convert_dagmc.py", "Python Script (*.py)");
   if (path.isEmpty()) return;
   QFile f(path);
-  if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    command_dock_->log_error("Cannot write Python script: " + path);
-    return;
-  }
+  if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) { command_dock_->log_error("Cannot write Python script: " + path); return; }
   QTextStream out(&f);
-  out << "#!/usr/bin/env python3\nimport meshx\n\n";
-  out << "proj = meshx.Project(units=\"cm\")\n";
-  out << "proj.import_cad(\""
-      << (last_import_path_.isEmpty() ? "model.step" : last_import_path_) << "\")\n";
+  out << "#!/usr/bin/env python3\nimport meshx\n\nproj = meshx.Project(units=\"cm\")\n";
+  out << "proj.import_cad(\"" << (last_import_path_.isEmpty() ? "model.step" : last_import_path_) << "\")\n";
   out << "proj.heal(tolerance=" << settings_.heal_tol << ")\n";
-  out << "proj.imprint(fuzzy=" << settings_.imprint_fuzzy
-      << ", overlaps=\"" << QString::fromStdString(settings_.overlaps) << "\")\n";
+  out << "proj.imprint(fuzzy=" << settings_.imprint_fuzzy << ", overlaps=\"" << QString::fromStdString(settings_.overlaps) << "\")\n";
   for (const auto& v : snapshot_.volumes) {
-    if (!v.material.empty()) {
-      out << "proj.assign_material([" << v.id << "], \""
-          << QString::fromStdString(v.material) << "\")\n";
-    }
+    if (!v.material.empty()) out << "proj.assign_material([" << v.id << "], \"" << QString::fromStdString(v.material) << "\")\n";
   }
-  if (settings_.graveyard) {
-    out << "proj.enable_graveyard(margin_fraction=" << settings_.gy_margin
-        << ", thickness=" << settings_.gy_thickness << ")\n";
-  }
-  out << "proj.facet(deflection=" << settings_.deflection
-      << ", angular_deg=" << settings_.angular_deg
-      << ", mesher=\"" << QString::fromStdString(settings_.mesher)
-      << "\", volume_tets=" << (settings_.volume_tets ? "True" : "False")
-      << ", gmsh_algorithm_2d=" << settings_.gmsh_algo_2d
-      << ", gmsh_algorithm_3d=" << settings_.gmsh_algo_3d << ")\n";
-  out << "report = proj.verify(ray_samples=" << settings_.ray_samples << ")\n";
-  out << "print(report.text_report)\n";
-  out << "proj.export_dagmc(\"model.h5m\")\n";
+  if (settings_.graveyard) out << "proj.enable_graveyard(margin_fraction=" << settings_.gy_margin << ", thickness=" << settings_.gy_thickness << ")\n";
+  out << "proj.facet(deflection=" << settings_.deflection << ", angular_deg=" << settings_.angular_deg
+      << ", mesher=\"" << QString::fromStdString(settings_.mesher) << "\", volume_tets=" << (settings_.volume_tets ? "True" : "False")
+      << ", gmsh_algorithm_2d=" << settings_.gmsh_algo_2d << ", gmsh_algorithm_3d=" << settings_.gmsh_algo_3d
+      << ", timeout_sec=" << settings_.gmsh_timeout_sec << ")\n";
+  out << "report = proj.verify(ray_samples=" << settings_.ray_samples << ")\nprint(report.text_report)\nproj.export_dagmc(\"model.h5m\")\n";
   command_dock_->log_info("Exported Python script: " + path);
 }
 
@@ -349,20 +314,16 @@ void MainWindow::sync_widgets_from_settings() {
   const bool is_gmsh = (settings_.mesher == "gmsh");
   sync_algo(gmsh_algo2d_combo_, settings_.gmsh_algo_2d, is_gmsh);
   sync_algo(gmsh_algo3d_combo_, settings_.gmsh_algo_3d, is_gmsh && settings_.volume_tets);
-  if (gmsh_threads_sb_) {
-    gmsh_threads_sb_->blockSignals(true);
-    gmsh_threads_sb_->setValue(std::clamp(settings_.gmsh_threads, 1, 64));
-    gmsh_threads_sb_->blockSignals(false);
-  }
+  if (gmsh_threads_sb_) { gmsh_threads_sb_->blockSignals(true); gmsh_threads_sb_->setValue(std::clamp(settings_.gmsh_threads, 1, 64)); gmsh_threads_sb_->blockSignals(false); }
+  if (gmsh_timeout_sb_) { gmsh_timeout_sb_->blockSignals(true); gmsh_timeout_sb_->setValue(std::clamp(settings_.gmsh_timeout_sec, 0, 3600)); gmsh_timeout_sb_->blockSignals(false); }
+  project_.set_gmsh_timeout_sec(settings_.gmsh_timeout_sec);
   if (fem_pipeline_) {
-    fem_pipeline_->set_gmsh_threads(settings_.gmsh_threads);
-    fem_pipeline_->set_gmsh_algorithm_2d(settings_.gmsh_algo_2d);
-    fem_pipeline_->set_gmsh_algorithm_3d(settings_.gmsh_algo_3d);
+    fem_pipeline_->set_gmsh_threads(settings_.gmsh_threads); fem_pipeline_->set_gmsh_timeout_sec(settings_.gmsh_timeout_sec);
+    fem_pipeline_->set_gmsh_algorithm_2d(settings_.gmsh_algo_2d); fem_pipeline_->set_gmsh_algorithm_3d(settings_.gmsh_algo_3d);
   }
   if (fac_form_) {
-    fac_form_->setRowVisible(gmsh_algo2d_combo_, is_gmsh);
-    fac_form_->setRowVisible(gmsh_algo3d_combo_, is_gmsh);
-    fac_form_->setRowVisible(gmsh_threads_sb_, is_gmsh);
+    fac_form_->setRowVisible(gmsh_algo2d_combo_, is_gmsh); fac_form_->setRowVisible(gmsh_algo3d_combo_, is_gmsh);
+    fac_form_->setRowVisible(gmsh_threads_sb_, is_gmsh); fac_form_->setRowVisible(gmsh_timeout_sb_, is_gmsh);
   }
   if (volume_tets_cb_) {
     volume_tets_cb_->blockSignals(true); volume_tets_cb_->setChecked(settings_.volume_tets); volume_tets_cb_->blockSignals(false);

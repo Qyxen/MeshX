@@ -191,6 +191,10 @@ int meshx_is_gmsh_available(void) {
   return meshx::api::is_gmsh_backend_available() ? 1 : 0;
 }
 
+void meshx_set_gmsh_timeout(meshx_project* p, int timeout_sec) {
+  if (p) p->proj.set_gmsh_timeout_sec(timeout_sec);
+}
+
 size_t meshx_tet_count(const meshx_project* p) {
   return p ? p->proj.tetrahedra_count() : 0;
 }

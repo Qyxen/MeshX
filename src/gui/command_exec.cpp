@@ -358,15 +358,18 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     if (threads < 1 || threads > 64) { finish_sync(false, "Usage: gmshthreads <1..64>"); return; }
     settings_.gmsh_threads = threads;
     sync_widgets_from_settings(); on_settings_changed(pipeline_state_, StepId::Facet);
-    refresh_pipeline_cards(); mark_dirty();
-    finish_sync(true, QString("Gmsh threads set to %1.").arg(threads));
-    return;
+    refresh_pipeline_cards(); mark_dirty(); finish_sync(true, QString("Gmsh threads set to %1.").arg(threads)); return;
+  }
+  if (cmd == "gmshtimeout") {
+    const int sec = (toks.size() >= 2) ? toks[1].toInt() : -1;
+    if (sec < 0 || sec > 3600) { finish_sync(false, "Usage: gmshtimeout <0..3600>"); return; }
+    settings_.gmsh_timeout_sec = sec; sync_widgets_from_settings(); on_settings_changed(pipeline_state_, StepId::Facet);
+    refresh_pipeline_cards(); mark_dirty(); finish_sync(true, sec == 0 ? "Gmsh timeout disabled." : QString("Gmsh stall timeout: %1s.").arg(sec)); return;
   }
   if (cmd == "volumemesh") {
     const QString v = (toks.size() >= 2) ? toks[1].toLower() : "";
     if (v != "on" && v != "off") { finish_sync(false, "Usage: volumemesh <on|off>"); return; }
-    settings_.volume_tets = (v == "on");
-    if (settings_.volume_tets) settings_.mesher = "gmsh";
+    settings_.volume_tets = (v == "on"); if (settings_.volume_tets) settings_.mesher = "gmsh";
     sync_widgets_from_settings(); on_settings_changed(pipeline_state_, StepId::Facet);
     refresh_pipeline_cards(); mark_dirty(); finish_sync(true, "3D volume tet mesh: " + v + "."); return;
   }
@@ -389,12 +392,13 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
     const double mn = is_prev ? 0.0 : settings_.min_size, mx = is_prev ? 0.0 : settings_.max_size;
     const std::string backend = is_prev ? "occt" : settings_.mesher;
     const bool do_tets = is_prev ? false : settings_.volume_tets;
-    const int a2d = settings_.gmsh_algo_2d, a3d = settings_.gmsh_algo_3d, threads = settings_.gmsh_threads;
+    const int a2d = settings_.gmsh_algo_2d, a3d = settings_.gmsh_algo_3d, threads = settings_.gmsh_threads, to_sec = settings_.gmsh_timeout_sec;
     on_step_started(pipeline_state_, StepId::Facet); refresh_pipeline_cards();
     auto timer = std::make_shared<QElapsedTimer>(); timer->start();
     run_async_task(
         is_prev ? "Generating 3D preview mesh..." : QString("Faceting (%1)...").arg(QString::fromStdString(backend)),
-        [this, defl, ang, mn, mx, backend, do_tets, a2d, a3d, threads](ProgressSink sink, CancelToken cancel) -> Status {
+        [this, defl, ang, mn, mx, backend, do_tets, a2d, a3d, threads, to_sec](ProgressSink sink, CancelToken cancel) -> Status {
+          project_.set_gmsh_timeout_sec(to_sec);
           return project_.facet(defl, ang, sink, cancel, mn, mx, backend, do_tets, a2d, a3d, threads);
         },
         [this, trimmed, from_console, is_prev, timer](bool ok, const QString& err) {
@@ -444,9 +448,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
           watertight_state_ = summary_holder->watertight ? 1 : 0;
           on_step_finished(pipeline_state_, StepId::Verify, true, secs,
                            summary_holder->watertight ? "Watertight: YES" : "Issues found", !summary_holder->watertight);
-          if (!summary_holder->watertight || summary_holder->total_faceted_overlaps > 0) {
-            viewport_->set_color_by(ColorByMode::Status);
-          }
+          if (!summary_holder->watertight || summary_holder->total_faceted_overlaps > 0) viewport_->set_color_by(ColorByMode::Status);
           update_status_badges(); refresh_volume_tree(); refresh_viewport(false);
           command_dock_->set_verify_summary(*summary_holder, snapshot_.volumes);
           command_dock_->log_info(QString::fromStdString(summary_holder->text_report));
@@ -459,9 +461,7 @@ void MainWindow::execute_command(const QString& raw, bool from_console) {
   if (cmd == "verify_openmc") {
     const std::size_t parts = (toks.size() >= 2) ? static_cast<std::size_t>(toks[1].toULongLong()) : 10000ULL;
     const std::size_t vsamp = (toks.size() >= 3) ? static_cast<std::size_t>(toks[2].toULongLong()) : 50000ULL;
-    const QString py_hint = (toks.size() >= 4) ? toks[3] : QString();
-    run_openmc_verify_cmd(parts, vsamp, py_hint, trimmed, from_console);
-    return;
+    run_openmc_verify_cmd(parts, vsamp, (toks.size() >= 4) ? toks[3] : QString(), trimmed, from_console); return;
   }
   if (cmd == "export" || cmd == "exportmesh") {
     if (toks.size() < 2) { finish_sync(false, "Usage: export <path.h5m> [--vtk v] [--msh m] [--tet-h5m t]"); return; }

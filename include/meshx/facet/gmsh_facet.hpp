@@ -52,7 +52,14 @@ Status run_gmsh_process(const std::string& gmsh_bin,
                         const std::filesystem::path& geo_path,
                         int num_threads,
                         const CancelToken& cancel,
-                        std::string& out_log);
+                        std::string& out_log,
+                        const ProgressSink& progress = {},
+                        double progress_lo = 0.05,
+                        double progress_hi = 0.90,
+                        std::string_view stage_label = "Gmsh meshing",
+                        bool volume_tets = false,
+                        int timeout_sec = 0);
+int resolve_gmsh_timeout_sec(int spec_timeout_sec);
 }  // namespace detail
 
 struct GmshSizingPlan {

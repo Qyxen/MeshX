@@ -52,6 +52,7 @@ class FemPipelinePanel : public QWidget {
   const std::array<CollapsibleCard*, 7>& step_cards() const { return cards_; }
   void refresh_icons(const QColor& color);
   void set_gmsh_threads(int threads);
+  void set_gmsh_timeout_sec(int timeout_sec);
   void set_gmsh_algorithm_2d(int algorithm);
   void set_gmsh_algorithm_3d(int algorithm);
   double heal_tolerance() const;
@@ -88,6 +89,7 @@ class FemPipelinePanel : public QWidget {
   void export_msh_requested();
   void zoom_worst_requested(Vec3 point);
   void gmsh_threads_changed(int threads);
+  void gmsh_timeout_sec_changed(int timeout_sec);
   void gmsh_algorithm_2d_changed(int algorithm);
   void gmsh_algorithm_3d_changed(int algorithm);
 
@@ -105,6 +107,7 @@ class FemPipelinePanel : public QWidget {
   QComboBox* gmsh_algorithm_2d_cb_ = nullptr;
   QComboBox* gmsh_algorithm_3d_cb_ = nullptr;
   QSpinBox* gmsh_threads_sb_ = nullptr;
+  QSpinBox* gmsh_timeout_sb_ = nullptr;
   QDoubleSpinBox* min_size_sb_ = nullptr;
   QDoubleSpinBox* max_size_sb_ = nullptr;
   QCheckBox* curvature_cb_ = nullptr;

@@ -226,6 +226,8 @@ def _lib() -> ctypes.CDLL:
     lib.meshx_facet_mesh_algo.restype = c_int
     lib.meshx_is_gmsh_available.argtypes = []
     lib.meshx_is_gmsh_available.restype = c_int
+    lib.meshx_set_gmsh_timeout.argtypes = [c_vp, c_int]
+    lib.meshx_set_gmsh_timeout.restype = None
     lib.meshx_tet_count.argtypes = [c_vp]
     lib.meshx_tet_count.restype = c_size
     lib.meshx_verify.argtypes = [
@@ -755,6 +757,10 @@ class Project:
             )
         )
 
+    def set_gmsh_timeout(self, timeout_sec: int = 0) -> "Project":
+        self._lib.meshx_set_gmsh_timeout(self._ptr, max(0, int(timeout_sec)))
+        return self
+
     def facet(
         self,
         deflection: float = 0.0,
@@ -765,7 +771,10 @@ class Project:
         volume_tets: bool = False,
         gmsh_algorithm_2d: int = 5,
         gmsh_algorithm_3d: int = 10,
+        timeout_sec: int | None = None,
     ) -> "Project":
+        if timeout_sec is not None:
+            self._lib.meshx_set_gmsh_timeout(self._ptr, max(0, int(timeout_sec)))
         self._check(
             self._lib.meshx_facet_mesh_algo(
                 self._ptr, deflection, angular_deg, min_mesh_size, max_mesh_size,
@@ -930,7 +939,10 @@ class Project:
         mesher: str = "gmsh",
         curvature_sizing: bool = True,
         size_gradation: float = 1.0,
+        timeout_sec: int | None = None,
     ) -> "Project":
+        if timeout_sec is not None:
+            self._lib.meshx_set_gmsh_timeout(self._ptr, max(0, int(timeout_sec)))
         self._check(
             self._lib.meshx_generate_fem_mesh(
                 self._ptr, max_size, min_size, int(order),

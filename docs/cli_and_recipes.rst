@@ -13,9 +13,9 @@ Inspect CAD/mesh files without converting:
 
 .. code-block:: bash
 
-   meshx inspect <cad-file>
+   meshx inspect <cad-file> [--json]
 
-Reports format, working/source units, volume/surface/curve/vertex counts, bounding box, and per-volume names, volumes, and colors.
+Reports format, working/source units, volume/surface/curve/vertex counts, bounding box, and per-volume names, volumes, and colors (human-readable summary or structured ``--json``).
 
 ``meshx convert``
 ^^^^^^^^^^^^^^^^^
@@ -30,6 +30,7 @@ Single-command conversion from CAD/mesh/Python script to verified DAGMC ``.h5m``
      [--mesher occt|gmsh] \
      [--gmsh-algo2d N] [--gmsh-algo3d N] \
      [--threads N] \
+     [--gmsh-timeout N] \
      [--volume-tets] \
      [--overlaps error|ignore|priority|split] \
      [--graveyard] \
@@ -50,9 +51,10 @@ Single-command CAD-to-Exodus II (``.exo``) finite-element conversion with option
      [--min-size s] [--max-size s] \
      [--min-jacobian 0.1] \
      [--auto-refine] [--refine-iters N] \
+     [--overlaps error|ignore|priority|split] \
      [--material glob=mat] \
      [--msh out.msh] [--vtu out.vtu] \
-     [--threads N] [--report out.json]
+     [--threads N] [--gmsh-timeout N] [--report out.json]
 
 ``meshx run``
 ^^^^^^^^^^^^^
@@ -63,7 +65,7 @@ Execute a declarative YAML or JSON recipe:
 
    meshx run <recipe.yaml>
 
-For both ``convert`` and ``fem-convert``, ``--threads N`` sets the Gmsh meshing thread count (default 2, range 1–64).
+For both ``convert`` and ``fem-convert``, ``--threads N`` sets the Gmsh meshing thread count (default 2, range 1–64) and ``--gmsh-timeout N`` sets an optional stall timeout in seconds (``0`` disables, default; kills Gmsh only if no new progress/output arrives for *N* seconds).
 
 ``meshx verify``
 ^^^^^^^^^^^^^^^^
@@ -142,6 +144,9 @@ Recipe Reference
    * - ``gmsh_threads``
      - ``2``
      - Gmsh meshing thread count (1–64); higher counts can use more memory
+   * - ``gmsh_timeout_sec``
+     - ``0``
+     - Opt-in Gmsh stall timeout in seconds (``0`` = disabled)
    * - ``volume_mesh``
      - ``false``
      - Also generate conformal 3D tetrahedra (forces Gmsh)

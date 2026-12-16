@@ -338,20 +338,21 @@ void MainWindow::setup_docks() {
   });
   fac_form_->addRow("Gmsh 3D Algo:", gmsh_algo3d_combo_);
   gmsh_threads_sb_ = new QSpinBox(step_cards_[4]); configure_field_spin(gmsh_threads_sb_);
-  gmsh_threads_sb_->setRange(1, 64);
-  gmsh_threads_sb_->setValue(settings_.gmsh_threads);
+  gmsh_threads_sb_->setRange(1, 64); gmsh_threads_sb_->setValue(settings_.gmsh_threads);
   gmsh_threads_sb_->setToolTip("Number of Gmsh meshing threads (1–64). More threads can use more memory.");
-  connect(gmsh_threads_sb_, qOverload<int>(&QSpinBox::valueChanged), this, [this, mark_fac_dirty](int v) {
-    settings_.gmsh_threads = v;
-    mark_fac_dirty();
-  });
+  connect(gmsh_threads_sb_, qOverload<int>(&QSpinBox::valueChanged), this, [this, mark_fac_dirty](int v) { settings_.gmsh_threads = v; mark_fac_dirty(); });
   fac_form_->addRow("Gmsh threads:", gmsh_threads_sb_);
+  gmsh_timeout_sb_ = new QSpinBox(step_cards_[4]); configure_field_spin(gmsh_timeout_sb_);
+  gmsh_timeout_sb_->setRange(0, 3600); gmsh_timeout_sb_->setSingleStep(15); gmsh_timeout_sb_->setSpecialValueText("Off"); gmsh_timeout_sb_->setValue(settings_.gmsh_timeout_sec);
+  gmsh_timeout_sb_->setToolTip("Kill Gmsh if stalled with no output for N seconds (Off = disabled).");
+  connect(gmsh_timeout_sb_, qOverload<int>(&QSpinBox::valueChanged), this, [this, mark_fac_dirty](int v) {
+    settings_.gmsh_timeout_sec = v; project_.set_gmsh_timeout_sec(v); if (fem_pipeline_) fem_pipeline_->set_gmsh_timeout_sec(v); mark_fac_dirty();
+  });
+  fac_form_->addRow("Timeout (s):", gmsh_timeout_sb_);
   volume_tets_cb_ = new QCheckBox("Generate 3D Volume Mesh (Tet)", step_cards_[4]);
-  volume_tets_cb_->setToolTip(
-      "Run Gmsh Mesh 3 to produce conformal 3D tetrahedra sharing exact surface nodes with DAGMC .h5m.");
+  volume_tets_cb_->setToolTip("Run Gmsh Mesh 3 to produce conformal 3D tetrahedra sharing exact surface nodes with DAGMC .h5m.");
   connect(volume_tets_cb_, &QCheckBox::toggled, this, [this, mark_fac_dirty](bool on) {
-    settings_.volume_tets = on;
-    if (on && settings_.mesher != "gmsh") settings_.mesher = "gmsh";
+    settings_.volume_tets = on; if (on && settings_.mesher != "gmsh") settings_.mesher = "gmsh";
     sync_widgets_from_settings(); mark_fac_dirty();
   });
   step_cards_[4]->body_layout()->addWidget(volume_tets_cb_);
@@ -377,17 +378,16 @@ void MainWindow::setup_docks() {
   fac_form_->setRowVisible(gmsh_algo2d_combo_, settings_.mesher == "gmsh");
   fac_form_->setRowVisible(gmsh_algo3d_combo_, settings_.mesher == "gmsh");
   fac_form_->setRowVisible(gmsh_threads_sb_, settings_.mesher == "gmsh");
+  fac_form_->setRowVisible(gmsh_timeout_sb_, settings_.mesher == "gmsh");
   step_cards_[4]->body_layout()->addLayout(fac_form_);
 
   local_override_lbl_ = new QLabel("0 active override(s) — edit in Inspector", step_cards_[4]);
-  local_override_lbl_->setProperty("role", "muted");
-  local_override_lbl_->setWordWrap(true);
+  local_override_lbl_->setProperty("role", "muted"); local_override_lbl_->setWordWrap(true);
   override_chips_box_ = new QWidget(step_cards_[4]);
   override_chips_lay_ = new QVBoxLayout(override_chips_box_);
   override_chips_lay_->setContentsMargins(0, 0, 0, 0); override_chips_lay_->setSpacing(2);
   auto* fac_btns = new QHBoxLayout();
-  auto* btn_fac = new QPushButton("Run Facet", step_cards_[4]);
-  auto* btn_fac_from = new QPushButton("Run From Here", step_cards_[4]);
+  auto* btn_fac = new QPushButton("Run Facet", step_cards_[4]), *btn_fac_from = new QPushButton("Run From Here", step_cards_[4]);
   connect(btn_fac, &QPushButton::clicked, this, &MainWindow::on_facet);
   connect(btn_fac_from, &QPushButton::clicked, this, [this] { run_from_step(StepId::Facet); });
   fac_btns->addWidget(btn_fac); fac_btns->addWidget(btn_fac_from);
@@ -402,19 +402,15 @@ void MainWindow::setup_docks() {
   ray_samples_ = new QSpinBox(step_cards_[5]); configure_field_spin(ray_samples_);
   ray_samples_->setRange(0, 100000); ray_samples_->setValue(static_cast<int>(settings_.ray_samples));
   connect(ray_samples_, &QSpinBox::valueChanged, this, [this](int v) {
-    settings_.ray_samples = static_cast<std::size_t>(v);
-    on_settings_changed(pipeline_state_, StepId::Verify); refresh_pipeline_cards(); mark_dirty();
+    settings_.ray_samples = static_cast<std::size_t>(v); on_settings_changed(pipeline_state_, StepId::Verify); refresh_pipeline_cards(); mark_dirty();
   });
   ver_form->addRow("Ray samples:", ray_samples_);
   openmc_particles_ = new QSpinBox(step_cards_[5]); configure_field_spin(openmc_particles_);
   openmc_particles_->setRange(100, 1000000); openmc_particles_->setSingleStep(5000); openmc_particles_->setValue(10000);
   ver_form->addRow("OpenMC particles:", openmc_particles_);
-  auto* btn_ver = new QPushButton("Run Verify (F7)", step_cards_[5]);
+  auto* btn_ver = new QPushButton("Run Verify (F7)", step_cards_[5]), *btn_openmc = new QPushButton("Run OpenMC Check (Dummy Mat)", step_cards_[5]);
   connect(btn_ver, &QPushButton::clicked, this, &MainWindow::on_verify);
-  auto* btn_openmc = new QPushButton("Run OpenMC Check (Dummy Mat)", step_cards_[5]);
-  btn_openmc->setToolTip(
-      "Run OpenMC DAGMC OBB + stochastic volume + lost-particle validation "
-      "(auto-assigns dummy materials to unassigned volumes; requires Conda OpenMC or MESHX_OPENMC_PYTHON).");
+  btn_openmc->setToolTip("Run OpenMC DAGMC OBB + stochastic volume + lost-particle validation (auto-assigns dummy materials to unassigned volumes; requires Conda OpenMC or MESHX_OPENMC_PYTHON).");
   connect(btn_openmc, &QPushButton::clicked, this, &MainWindow::on_verify_openmc);
   step_cards_[5]->body_layout()->addLayout(ver_form);
   step_cards_[5]->body_layout()->addWidget(btn_ver);

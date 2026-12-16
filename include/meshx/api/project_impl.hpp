@@ -44,6 +44,7 @@ struct ProjectImplData {
   std::uint32_t next_region_id = 1;
 
   std::string preferred_python_executable;
+  int gmsh_timeout_sec = 0;
 
   // Persistent FEM assignments carried across remeshes
   std::map<std::uint32_t, std::pair<std::uint32_t, std::string>> vol_block_overrides;

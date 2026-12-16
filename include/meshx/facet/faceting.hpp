@@ -72,6 +72,7 @@ struct FacetingSpec {
   int gmsh_algorithm_2d = 5;     // Mesh.Algorithm: 1=MeshAdapt, 2=Automatic, 5=Delaunay, 6=Frontal-Delaunay, 7=BAMG
   int gmsh_algorithm_3d = 10;    // Mesh.Algorithm3D: 1=Delaunay, 4=Frontal, 7=MMG3D, 9=R-tree, 10=HXT
   int gmsh_threads = 4;          // Gmsh 3D meshing thread count (1..64)
+  int gmsh_timeout_sec = 0;      // Gmsh stall timeout in seconds (0 = disabled; env MESHX_GMSH_TIMEOUT_SEC overrides)
   bool generate_volume_tets = false;  // Gmsh Mesh 3 (conformal surface + volume tets)
   int element_order = 1;         // 1 = linear (TRI3/TET4), 2 = quadratic (TRI6/TET10)
   bool fast_order2 = false;      // True = straight-edged TET10/TRI6 (skip slow NURBS curving)

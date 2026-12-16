@@ -337,6 +337,7 @@ class MainWindow : public QMainWindow {
   QComboBox* gmsh_algo2d_combo_ = nullptr;
   QComboBox* gmsh_algo3d_combo_ = nullptr;
   QSpinBox* gmsh_threads_sb_ = nullptr;
+  QSpinBox* gmsh_timeout_sb_ = nullptr;
   QCheckBox* volume_tets_cb_ = nullptr;
   QSpinBox* ray_samples_ = nullptr;
   QSpinBox* openmc_particles_ = nullptr;

@@ -7,7 +7,7 @@ surface models for Monte Carlo radiation transport (`OpenMC <https://openmc.org/
 DAG-MCNP, FLUKA, Geant4) and conformal 3D finite-element meshes (``.exo``,
 ``.msh``, ``.vtu``). It supports native STEP, IGES, and BRep imports with full
 XCAF assembly metadata as well as parametric Python geometry scripts authored
-with CadQuery, Paramak, and build123d.
+with CadQuery, Paramak, ParaStell, and build123d.
 
 Built on a C++20 OpenCASCADE core with zero MOAB runtime dependencies, MeshX
 provides shared-edge conformal faceting, half-edge and BVH ray-parity

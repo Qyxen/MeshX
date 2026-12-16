@@ -243,6 +243,12 @@ void MainWindow::setup_fem_docks(QScrollArea* dagmc_pipe_scroll) {
     sync_widgets_from_settings();
     mark_dirty();
   });
+  connect(fem_pipeline_, &FemPipelinePanel::gmsh_timeout_sec_changed, this, [this](int sec) {
+    settings_.gmsh_timeout_sec = sec;
+    project_.set_gmsh_timeout_sec(sec);
+    sync_widgets_from_settings();
+    mark_dirty();
+  });
   connect(fem_pipeline_, &FemPipelinePanel::gmsh_algorithm_2d_changed, this, [this](int algorithm) {
     settings_.gmsh_algo_2d = algorithm;
     sync_widgets_from_settings();
@@ -341,7 +347,9 @@ void MainWindow::refresh_fem_views() {
 
 void MainWindow::on_fem_mesh() {
   if (!project_.has_geometry()) { command_dock_->log_error("Import CAD geometry first."); return; }
-  const api::FemMeshSpec spec = fem_pipeline_ ? fem_pipeline_->current_mesh_spec() : api::FemMeshSpec{};
+  api::FemMeshSpec spec = fem_pipeline_ ? fem_pipeline_->current_mesh_spec() : api::FemMeshSpec{};
+  spec.gmsh_timeout_sec = settings_.gmsh_timeout_sec;
+  project_.set_gmsh_timeout_sec(settings_.gmsh_timeout_sec);
   run_async_task("Meshing 3D FEM...", [this, spec](ProgressSink p, CancelToken c) {
     return project_.generate_fem_mesh(spec, std::move(p), std::move(c));
   }, [this](bool ok, const QString& err) {
