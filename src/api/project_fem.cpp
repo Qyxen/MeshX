@@ -21,11 +21,13 @@ namespace detail {
 FacetingSpec build_fem_faceting_spec(const ProjectImplData& impl, const FemMeshSpec& spec) {
   FacetingSpec fspec;
   fspec.backend = (spec.mesher == "occt") ? MesherBackend::Occt : MesherBackend::Gmsh;
+  fspec.preferred_gmsh_dir = impl.preferred_bin_dir();
   fspec.element_order = (spec.element_order == 2) ? 2 : 1;
   fspec.fast_order2 = spec.fast_order2;
   fspec.gmsh_algorithm_2d = spec.gmsh_algorithm_2d;
   fspec.gmsh_algorithm_3d = spec.gmsh_algorithm_3d;
   fspec.gmsh_threads = spec.gmsh_threads;
+  fspec.gmsh_timeout_sec = (spec.gmsh_timeout_sec > 0) ? spec.gmsh_timeout_sec : impl.gmsh_timeout_sec;
   fspec.generate_volume_tets = (fspec.backend == MesherBackend::Gmsh);
   fspec.curvature_sizing = spec.curvature_sizing;
   fspec.size_gradation = spec.size_gradation;

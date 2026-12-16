@@ -78,6 +78,7 @@ int meshx_facet_mesh_algo_threads(meshx_project* p,
                         int gmsh_algorithm_3d,
                         int gmsh_threads);
 int meshx_is_gmsh_available(void);
+void meshx_set_gmsh_timeout(meshx_project* p, int timeout_sec);
 size_t meshx_tet_count(const meshx_project* p);
 
 typedef struct meshx_verify_result {

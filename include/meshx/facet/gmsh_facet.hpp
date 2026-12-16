@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -41,9 +42,25 @@ struct GmshMshData {
   std::unordered_map<int, std::string> phys_names_3d;
 };
 
-// Locate external Gmsh executable (MESHX_GMSH_BIN, standard paths, PATH).
-std::string find_gmsh_executable();
-bool is_gmsh_available();
+// Locate external Gmsh executable (MESHX_GMSH_BIN, preferred env, PATH, Conda envs, system paths).
+std::string find_gmsh_executable(std::string_view preferred_dir = {});
+bool is_gmsh_available(std::string_view preferred_dir = {});
+
+namespace detail {
+Status run_gmsh_process(const std::string& gmsh_bin,
+                        const std::filesystem::path& work_dir,
+                        const std::filesystem::path& geo_path,
+                        int num_threads,
+                        const CancelToken& cancel,
+                        std::string& out_log,
+                        const ProgressSink& progress = {},
+                        double progress_lo = 0.05,
+                        double progress_hi = 0.90,
+                        std::string_view stage_label = "Gmsh meshing",
+                        bool volume_tets = false,
+                        int timeout_sec = 0);
+int resolve_gmsh_timeout_sec(int spec_timeout_sec);
+}  // namespace detail
 
 struct GmshSizingPlan {
   double global_min = 0.0;

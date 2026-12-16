@@ -80,6 +80,8 @@ int main(int argc, char** argv) {
   QSurfaceFormat::setDefaultFormat(fmt);
 
   const auto tmp_dir = std::filesystem::temp_directory_path() / "meshx_agent_bridge_test";
+  std::error_code rm_ec;
+  std::filesystem::remove_all(tmp_dir, rm_ec);
   std::filesystem::create_directories(tmp_dir);
   const auto sock_file = tmp_dir / "bridge_test.sock";
   const auto stl_path = tmp_dir / "tet.stl";
@@ -391,20 +393,21 @@ int main(int argc, char** argv) {
     const fs::path cli_tmp = tmp_dir / "fake_code_cli.log.tmp";
     fs::create_directories(cli_ws);
     fs::create_directories(cli_home);
+    const fs::path fake_code_cli = fake_bin / "code_cli";
     {
-      FILE* cf = std::fopen(fake_code.string().c_str(), "w");
+      FILE* cf = std::fopen(fake_code_cli.string().c_str(), "w");
       BRIDGE_REQUIRE(cf != nullptr);
       std::fprintf(cf,
                    "#!/bin/sh\nprintf 'CTL=%%s|SOCK=%%s\\n' \"$(command -v meshx-gui-ctl)\" \"$MESHX_GUI_SOCKET\" > \"%s\" && mv \"%s\" \"%s\"\n",
                    cli_tmp.string().c_str(), cli_tmp.string().c_str(), cli_log.string().c_str());
       std::fclose(cf);
-      fs::permissions(fake_code, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec);
+      fs::permissions(fake_code_cli, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec);
     }
     qputenv("HOME", QByteArray::fromStdString(cli_home.string()));
     meshx::gui::VsCodeLaunchConfig cli_cfg;
     cli_cfg.workspace_dir = QString::fromStdString(cli_ws.string());
     cli_cfg.bridge_socket = sp;
-    cli_cfg.code_binary = QString::fromStdString(fake_code.string());
+    cli_cfg.code_binary = QString::fromStdString(fake_code_cli.string());
     cli_cfg.extra_path = bin_dir;
     cli_cfg.sync_cli_configs = true;
     const auto cli_res = meshx::gui::launch_vscode_workspace(cli_cfg);

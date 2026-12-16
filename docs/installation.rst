@@ -125,11 +125,12 @@ Optional extras in ``pyproject.toml``:
 - ``pip install ".[paramak]"`` — Paramak ``Reactor``, ``tokamak_from_plasma``, and radial-build components
 - ``pip install ".[build123d]"`` — build123d ``Shape``, ``Part``, and ``Compound`` import
 - ``pip install ".[numpy]"`` — zero-copy ``Project.triangles()`` NumPy arrays
+- External **ParaStell** (`svalinn/parastell <https://github.com/svalinn/parastell>`_) — in-memory ``from_parastell`` / ``from_parastell_yaml`` stellarator extraction (also installable via **Tools → Python & Conda Environment Setup...** in ``meshx-gui``)
 
 4. Conda Developer / OpenMC Verification Environment
 ----------------------------------------------------
 
-To run external DAGMC and OpenMC transport verification locally:
+To run external DAGMC, ParaStell, and OpenMC transport verification locally, you can either use **Tools → Python & Conda Environment Setup...** inside ``meshx-gui`` (which installs required packages automatically and lets you toggle optional scientific packages, then links the target Python in **Edit → Preferences** so desktop launches need no manual ``conda activate``) or create the environment from the command line:
 
 .. code-block:: bash
 
@@ -144,3 +145,4 @@ Environment variable overrides recognized at runtime:
 - ``MESHX_CAD_PYTHON`` / ``MESHX_PYTHON`` — Python executable used by the GUI/CLI to execute ``.py`` CAD scripts
 - ``MESHX_OPENMC_PYTHON`` — Python executable with ``openmc`` installed for ``verify_openmc``
 - ``MESHX_GMSH_BIN`` — explicit path to the ``gmsh`` binary
+- ``MESHX_GMSH_TIMEOUT_SEC`` — override opt-in Gmsh stall timeout in seconds (``0`` = disabled)

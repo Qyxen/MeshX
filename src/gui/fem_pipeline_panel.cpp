@@ -161,11 +161,21 @@ FemPipelinePanel::FemPipelinePanel(QWidget* parent) : QWidget(parent) {
   gmsh_threads_sb_->setToolTip("Number of Gmsh 3D meshing threads. More threads can use more memory.");
   connect(gmsh_threads_sb_, qOverload<int>(&QSpinBox::valueChanged),
           this, &FemPipelinePanel::gmsh_threads_changed);
+  gmsh_timeout_sb_ = new QSpinBox(cards_[4]);
+  configure_field_spin(gmsh_timeout_sb_);
+  gmsh_timeout_sb_->setRange(0, 3600);
+  gmsh_timeout_sb_->setSingleStep(15);
+  gmsh_timeout_sb_->setSpecialValueText("Off");
+  gmsh_timeout_sb_->setValue(0);
+  gmsh_timeout_sb_->setToolTip("Kill Gmsh if stalled with no output for N seconds (Off = disabled).");
+  connect(gmsh_timeout_sb_, qOverload<int>(&QSpinBox::valueChanged),
+          this, &FemPipelinePanel::gmsh_timeout_sec_changed);
   connect(mesher_cb_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int) {
     const bool is_gmsh = mesher_cb_->currentData().toString() == "gmsh";
     gmsh_algorithm_2d_cb_->setEnabled(is_gmsh);
     gmsh_algorithm_3d_cb_->setEnabled(is_gmsh);
     gmsh_threads_sb_->setEnabled(is_gmsh);
+    gmsh_timeout_sb_->setEnabled(is_gmsh);
   });
   min_size_sb_ = make_size_spin(cards_[4], 0.0);
   max_size_sb_ = make_size_spin(cards_[4], 0.0);
@@ -184,6 +194,7 @@ FemPipelinePanel::FemPipelinePanel(QWidget* parent) : QWidget(parent) {
   mform->addRow("Gmsh 2D Algo:", gmsh_algorithm_2d_cb_);
   mform->addRow("Gmsh 3D Algo:", gmsh_algorithm_3d_cb_);
   mform->addRow("Gmsh threads:", gmsh_threads_sb_);
+  mform->addRow("Timeout (s):", gmsh_timeout_sb_);
   mform->addRow("Min Size (0=auto):", min_size_sb_);
   mform->addRow("Max Size (0=auto):", max_size_sb_);
   mform->addRow("Boundary Extend:", gradation_sb_);
@@ -330,6 +341,7 @@ api::FemMeshSpec FemPipelinePanel::current_mesh_spec() const {
   s.fast_order2 = (ord_mode == 3);
   s.mesher = mesher_cb_->currentData().toString().toStdString();
   s.gmsh_threads = gmsh_threads_sb_->value();
+  s.gmsh_timeout_sec = gmsh_timeout_sb_ ? gmsh_timeout_sb_->value() : 0;
   s.gmsh_algorithm_2d = gmsh_algorithm_2d_cb_->currentData().toInt();
   s.gmsh_algorithm_3d = gmsh_algorithm_3d_cb_->currentData().toInt();
   s.min_mesh_size = min_size_sb_->value();
@@ -366,6 +378,10 @@ double FemPipelinePanel::heal_tolerance() const { return heal_tol_sb_->value(); 
 
 void FemPipelinePanel::set_gmsh_threads(int threads) {
   gmsh_threads_sb_->blockSignals(true); gmsh_threads_sb_->setValue(std::clamp(threads, 1, 64)); gmsh_threads_sb_->blockSignals(false);
+}
+void FemPipelinePanel::set_gmsh_timeout_sec(int timeout_sec) {
+  if (!gmsh_timeout_sb_) return;
+  gmsh_timeout_sb_->blockSignals(true); gmsh_timeout_sb_->setValue(std::clamp(timeout_sec, 0, 3600)); gmsh_timeout_sb_->blockSignals(false);
 }
 
 void FemPipelinePanel::set_gmsh_algorithm_2d(int algorithm) {

@@ -27,6 +27,7 @@ struct PipelineSettings {
   int gmsh_algo_2d = 6;
   int gmsh_algo_3d = 1;
   int gmsh_threads = 4;
+  int gmsh_timeout_sec = 0;  // 0 = disabled by default (stall seconds with no Gmsh output)
   bool volume_tets = false;
   std::size_t ray_samples = 1000;
   bool graveyard = false;

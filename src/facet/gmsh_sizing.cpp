@@ -121,15 +121,33 @@ GmshSizingPlan plan_gmsh_sizing(const geom::Model& model, const FacetingSpec& sp
       min_feature = std::min(min_feature, curve.length);
     }
   }
+  std::unordered_map<std::uint32_t, double> vol_areas;
+  for (const auto& s : model.surfaces()) {
+    if (s.fwd_vol.valid()) vol_areas[s.fwd_vol.value] += s.area;
+    if (s.rev_vol.valid()) vol_areas[s.rev_vol.value] += s.area;
+  }
+  std::size_t valid_vols = 0, ultra_thin_vols = 0;
+  double min_thick = std::numeric_limits<double>::infinity();
+  for (const auto& v : model.volumes()) {
+    const double area = vol_areas[v.id.value], vdiag = v.bbox.diagonal();
+    const double thick = (area > 0.0) ? (2.0 * v.volume / area) : 0.0;
+    if (thick <= 0.0 || vdiag <= 0.0) continue;
+    ++valid_vols; min_thick = std::min(min_thick, thick);
+    if (vdiag / thick > 100.0) { plan.has_ultra_thin = true; ++ultra_thin_vols; }
+  }
   plan.global_max = spec.max_mesh_size;
   if (plan.global_max <= 0.0) {
     const double defl = (spec.deflection > 0.0) ? spec.deflection : diag * 0.002;
     plan.global_max = std::clamp(std::sqrt(std::max(1e-9, defl) * diag) * 2.0,
                                  diag * 0.025, diag * 0.25);
+    if (model.volumes().size() > 1 && plan.has_ultra_thin && std::isfinite(min_thick)) {
+      plan.global_max = std::min(plan.global_max, std::max(min_thick * 6.0, diag * 0.028));
+    }
   }
   plan.global_min = (spec.min_mesh_size > 0.0) ? spec.min_mesh_size : (plan.global_max * 0.15);
   if (spec.min_mesh_size <= 0.0 && std::isfinite(min_feature)) {
-    plan.global_min = std::min(plan.global_min, std::max(min_feature * 0.25, diag * 1e-4));
+    const double floor_min = (model.volumes().size() > 4) ? (plan.global_max * 0.10) : (diag * 1e-4);
+    plan.global_min = std::min(plan.global_min, std::max(min_feature * 0.25, floor_min));
   }
   auto tighten_min = [&](const FacetingOverride& ov) {
     if (ov.min_mesh_size > 0.0) plan.global_min = std::min(plan.global_min, ov.min_mesh_size);
@@ -147,28 +165,18 @@ GmshSizingPlan plan_gmsh_sizing(const geom::Model& model, const FacetingSpec& sp
   }
   if (plan.global_min > plan.global_max) plan.global_min = plan.global_max;
 
-  std::unordered_map<std::uint32_t, double> vol_areas;
-  for (const auto& s : model.surfaces()) {
-    if (s.fwd_vol.valid()) vol_areas[s.fwd_vol.value] += s.area;
-    if (s.rev_vol.valid()) vol_areas[s.rev_vol.value] += s.area;
-  }
-  std::size_t valid_vols = 0;
-  std::size_t ultra_thin_vols = 0;
   for (const auto& v : model.volumes()) {
     const double area = vol_areas[v.id.value], vdiag = v.bbox.diagonal();
     const double thick = (area > 0.0) ? (2.0 * v.volume / area) : 0.0;
     if (thick <= 0.0 || vdiag <= 0.0) continue;
-    ++valid_vols;
     const double aspect = vdiag / thick;
-    if (aspect > 100.0) {
-      plan.has_ultra_thin = true;
-      ++ultra_thin_vols;
-    }
     if (aspect > 20.0 && spec.per_volume.count(v.id) == 0 &&
         (spec.generate_volume_tets || spec.max_mesh_size <= 0.0)) {
       double sv = std::clamp(0.38 * std::sqrt(vdiag * thick),
                              std::max(plan.global_min, vdiag * 0.004), plan.global_max);
       if (aspect > 25.0 && aspect < 55.0) sv = std::min(sv, std::max(thick * 0.65, vdiag * 0.015));
+      else if (aspect > 80.0 && model.volumes().size() > 1)
+        sv = std::min(sv, std::max(plan.global_min, std::max(thick * 2.2, vdiag * 0.006)));
       if (sv < plan.global_max * 0.65) plan.thin_volume_max[v.id.value] = sv;
     }
   }

@@ -27,14 +27,15 @@ C++20 Facade (``include/meshx/api/project.hpp``)
 Core API Types
 --------------
 
-- ``meshx::api::VolumeSummary`` — ``id``, ``name``, ``material``, ``color``, ``volume``, ``bbox``
+- ``meshx::api::VolumeSummary`` — ``id``, ``name``, ``material``, ``color``, ``volume``, ``bbox``, ``triangle_count``, ``tet_count``
 - ``meshx::api::SurfaceSummary`` — ``id``, ``fwd_vol``, ``rev_vol``, ``area``, ``bc``
 - ``meshx::api::VerifySummary`` — ``passed``, ``watertight``, ``total_volumes``, ``total_surfaces``, ``total_triangles``, ``total_open_edges``, ``total_ray_leaks``, ``total_faceted_overlaps``, ``text_report``, ``issues``
 - ``meshx::api::FemQualitySummary`` — ``passed``, ``conformal_boundary``, ``elem_order``, ``total_blocks``, ``total_tets``, ``total_tet10``, ``inverted_tets``, ``poor_tets``, ``boundary_mismatches``, ``min_scaled_jacobian``, ``avg_scaled_jacobian``, ``max_aspect_ratio``, ``min_dihedral_deg``, ``max_dihedral_deg``, ``max_rel_volume_error``, ``blocks``, ``issues``
 - ``meshx::api::FemMeshSpec`` / ``FemAutoRefineSpec`` — FEM element order (``1`` / ``2``, ``fast_order2``), curvature sizing, auto-refinement limits, and ``conformal`` / ``split_contact`` interface modes
 - ``meshx::api::OpenmcVerifySummary`` — ``openmc_available``, ``passed``, ``openmc_version``, ``python_used``, ``particles_simulated``, ``lost_particles``, ``volumes``, ``issues``
 - ``meshx::api::MeshBuffer`` — ``nodes``, ``triangles``, ``tri_volume_ids``, ``tri_surface_ids``, ``open_edges``, ``issue_markers``, ``tets``, ``tet_block_ids``, ``tet_scaled_jacobians``
-- ``meshx::api::Recipe`` — declarative pipeline configuration with ``load_recipe_file``, ``save_recipe_file``, and ``run_recipe``
+- ``meshx::api::Recipe`` — declarative pipeline configuration with ``load_recipe_file``, ``save_recipe_file``, and ``run_recipe`` (supports ``gmsh_threads`` and opt-in stall ``gmsh_timeout_sec``)
+- ``meshx::api::Project::set_gmsh_timeout_sec(int)`` — configure an optional stall timeout (``0`` disables, default) triggered only after *N* idle seconds with no Gmsh output
 
 Inspection Helper (``include/meshx/api/inspect.hpp``)
 -----------------------------------------------------
@@ -59,6 +60,7 @@ ABI-stable C interface consumed by Python ``ctypes`` and external FFI bindings:
 
    size_t meshx_assign_material_glob(meshx_project* p, const char* pattern, const char* material, int overwrite);
    void meshx_enable_graveyard(meshx_project* p, double margin_fraction, double margin_abs, double thickness);
+   void meshx_set_gmsh_timeout(meshx_project* p, int timeout_sec);
    int meshx_facet_mesh_algo(meshx_project* p, double deflection, double angular_deg,
                              double min_size, double max_size, const char* mesher,
                              int volume_tets, int gmsh_algorithm_2d, int gmsh_algorithm_3d);

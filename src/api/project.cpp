@@ -155,7 +155,10 @@ Status Project::import_brep_bytes(std::string_view brep_data, std::string_view s
 Status Project::import_python_script(std::string_view script_path, std::string_view python_executable,
                                      std::string_view target_name, std::string_view source_unit,
                                      ProgressSink progress, CancelToken cancel, std::string* out_log) {
-  PythonCadImportOptions opts{std::string(script_path), std::string(python_executable),
+  const std::string py = python_executable.empty()
+                             ? impl_->preferred_python_executable
+                             : std::string(python_executable);
+  PythonCadImportOptions opts{std::string(script_path), py,
                               std::string(target_name), std::string(source_unit),
                               std::move(progress), std::move(cancel)};
   return import_python_cad_script(*this, opts, out_log);
@@ -316,9 +319,11 @@ Status Project::facet(double deflection, double angular_deg, ProgressSink progre
                       int gmsh_threads) {
   FacetingSpec spec;
   spec.backend = (mesher == "gmsh") ? MesherBackend::Gmsh : MesherBackend::Occt;
+  spec.preferred_gmsh_dir = impl_->preferred_bin_dir();
   spec.gmsh_algorithm_2d = gmsh_algorithm_2d;
   spec.gmsh_algorithm_3d = gmsh_algorithm_3d;
   spec.gmsh_threads = gmsh_threads;
+  spec.gmsh_timeout_sec = impl_->gmsh_timeout_sec;
   spec.generate_volume_tets = volume_tets;
   spec.deflection = deflection; spec.angular_deg = angular_deg;
   spec.min_mesh_size = min_mesh_size; spec.max_mesh_size = max_mesh_size;
@@ -362,32 +367,6 @@ Result<VerifySummary> Project::verify(std::size_t ray_samples,
   impl_->last_verify = verify::verify_dagmc_model(*impl_->dagmc_model, vopts);
   return Result<VerifySummary>::ok(to_verify_summary(*impl_->last_verify));
 }
-Result<OpenmcVerifySummary> Project::verify_openmc(std::size_t particles,
-                                                   std::size_t volume_samples,
-                                                   std::string_view python_hint,
-                                                   ProgressSink progress,
-                                                   CancelToken cancel) {
-  if (!impl_->dagmc_model.has_value()) {
-    return Result<OpenmcVerifySummary>::err(ErrorCode::InvalidArgument, "Run facet() before verify_openmc()");
-  }
-  verify::OpenmcVerifyOptions opts;
-  opts.particles = particles;
-  opts.volume_samples = volume_samples;
-  opts.python_executable = std::string(python_hint);
-  opts.progress = std::move(progress);
-  opts.cancel = std::move(cancel);
-  auto res = verify::verify_with_openmc(*impl_->dagmc_model, opts);
-  if (res.is_err()) return Result<OpenmcVerifySummary>::err(res.error().code, res.error().message);
-  const auto& r = res.value();
-  OpenmcVerifySummary out{r.openmc_available, r.passed, r.openmc_version, r.python_used,
-                          r.particles_simulated, r.lost_particles, {}, {}, r.text_report};
-  for (const auto& v : r.volumes) out.volumes.push_back({v.material, v.volume_cm3, v.uncertainty_cm3});
-  for (const auto& iss : r.issues) {
-    out.issues.push_back({"error", iss.code, iss.entity_id, iss.location, iss.message});
-  }
-  impl_->last_openmc_issues = out.issues;
-  return Result<OpenmcVerifySummary>::ok(std::move(out));
-}
 Status Project::export_dagmc(std::string_view h5m_path,
                              std::string_view vtk_path,
                              std::string_view report_json_path,
@@ -430,9 +409,29 @@ Status Project::load(std::string_view project_dir) {
 
 std::vector<VolumeSummary> Project::volumes() const {
   std::vector<VolumeSummary> out;
+  auto mesh_tris = [](const FacetModel& mesh, const FacetVolume& mv) {
+    std::size_t tris = 0;
+    for (std::uint32_t si : mv.surf_indices) {
+      if (si < mesh.surfaces.size()) {
+        const auto& s = mesh.surfaces[si];
+        tris += s.tri6.empty() ? s.tris.size() : s.tri6.size();
+      }
+    }
+    return tris;
+  };
   if (!impl_->geom_model.empty()) {
+    std::map<std::uint32_t, std::pair<std::size_t, std::size_t>> counts;
+    if (impl_->dagmc_model.has_value()) {
+      for (const auto& mv : impl_->dagmc_model->mesh.volumes) {
+        counts[mv.global_id] = {mesh_tris(impl_->dagmc_model->mesh, mv),
+                                mv.tet10.empty() ? mv.tets.size() : mv.tet10.size()};
+      }
+    }
     for (const auto& v : impl_->geom_model.volumes()) {
-      out.push_back(VolumeSummary{v.id.value, v.name, v.material, v.color, v.volume, v.bbox});
+      const auto it = counts.find(v.id.value);
+      const std::size_t tris = (it != counts.end()) ? it->second.first : 0;
+      const std::size_t tets = (it != counts.end()) ? it->second.second : 0;
+      out.push_back(VolumeSummary{v.id.value, v.name, v.material, v.color, v.volume, v.bbox, tris, tets});
     }
     return out;
   }
@@ -448,8 +447,10 @@ std::vector<VolumeSummary> Project::volumes() const {
         }
       }
       const std::string name = v.name.empty() ? ("vol_" + std::to_string(v.global_id)) : v.name;
+      const std::size_t tets = v.tet10.empty() ? v.tets.size() : v.tet10.size();
       out.push_back(VolumeSummary{v.global_id, name, v.material, Rgb{},
-                                  std::abs(volume_signed_volume(mesh, vi)), box});
+                                  std::abs(volume_signed_volume(mesh, vi)), box,
+                                  mesh_tris(mesh, v), tets});
     }
   }
   return out;

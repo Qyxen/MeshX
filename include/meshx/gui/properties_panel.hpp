@@ -51,6 +51,24 @@ class PropertiesPanel : public QWidget {
   QString summary_units_text() const {
     return sum_units_lbl_ ? sum_units_lbl_->text() : QString();
   }
+  QString summary_triangles_text() const {
+    return sum_tris_lbl_ ? sum_tris_lbl_->text() : QString();
+  }
+  QString summary_tetrahedra_text() const {
+    return sum_tets_lbl_ ? sum_tets_lbl_->text() : QString();
+  }
+  QString volume_triangles_text() const {
+    return v1_tris_lbl_ ? v1_tris_lbl_->text() : QString();
+  }
+  QString volume_tetrahedra_text() const {
+    return v1_tets_lbl_ ? v1_tets_lbl_->text() : QString();
+  }
+  QString multi_triangles_text() const {
+    return vm_tris_lbl_ ? vm_tris_lbl_->text() : QString();
+  }
+  QString multi_tetrahedra_text() const {
+    return vm_tets_lbl_ ? vm_tets_lbl_->text() : QString();
+  }
   QString surface_bc_text() const {
     if (mode_ == WorkbenchMode::Fem) {
       return sf_fem_bc_lbl_ ? sf_fem_bc_lbl_->text() : QString();
@@ -84,12 +102,12 @@ class PropertiesPanel : public QWidget {
 
   // Page 0: Project / FEM Summary
   QLabel* sum_units_lbl_ = nullptr;
-  QLabel* sum_row3_key_ = nullptr;
   QLabel* sum_row4_key_ = nullptr;
   QLabel* sum_row5_key_ = nullptr;
   QLabel* sum_vols_lbl_ = nullptr;
   QLabel* sum_surfs_lbl_ = nullptr;
   QLabel* sum_tris_lbl_ = nullptr;
+  QLabel* sum_tets_lbl_ = nullptr;
   QLabel* sum_unassigned_lbl_ = nullptr;
   QLabel* sum_overrides_lbl_ = nullptr;
 
@@ -103,6 +121,8 @@ class PropertiesPanel : public QWidget {
   QLabel* v1_vol_lbl_ = nullptr;
   QLabel* v1_bbox_lbl_ = nullptr;
   QLabel* v1_surfs_lbl_ = nullptr;
+  QLabel* v1_tris_lbl_ = nullptr;
+  QLabel* v1_tets_lbl_ = nullptr;
   QDoubleSpinBox* v1_min_sb_ = nullptr;
   QDoubleSpinBox* v1_max_sb_ = nullptr;
 
@@ -111,6 +131,8 @@ class PropertiesPanel : public QWidget {
   QLabel* vm_count_lbl_ = nullptr;
   QLabel* vm_vol_lbl_ = nullptr;
   QLabel* vm_surfs_lbl_ = nullptr;
+  QLabel* vm_tris_lbl_ = nullptr;
+  QLabel* vm_tets_lbl_ = nullptr;
   QComboBox* vm_mat_combo_ = nullptr;
   QDoubleSpinBox* vm_min_sb_ = nullptr;
   QDoubleSpinBox* vm_max_sb_ = nullptr;

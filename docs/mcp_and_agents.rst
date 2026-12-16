@@ -125,8 +125,7 @@ the spawned MCP server process:
 VS Code (``.vscode/mcp.json``)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-In ``meshx-gui``, select **VS Code** from the top workbench dropdown (or
-**Tools -> Open Workspace in VS Code**) to:
+In ``meshx-gui``, select **Tools -> Open Workspace in VS Code** to:
 
 - Sync ``<cwd>/.vscode/mcp.json`` (for VS Code Copilot MCP) and update
   ``~/.codex/config.toml``, ``~/.gemini/settings.json``, and ``~/.claude.json``
@@ -195,9 +194,7 @@ Paramak & Python CAD Agent Workflow
 MeshX's MCP ``initialize`` instructions and Python tooling guide agents toward
 reliable, dry-run-validated scripts:
 
-- Use ``meshx_inspect_python_api`` to inspect installed symbols and
-  ``meshx_build_paramak_tokamak_script`` to generate a verified Paramak
-  ``paramak.tokamak_from_plasma`` radial build.
+- Use ``meshx_inspect_python_api`` and ``meshx_get_cookbook`` to inspect installed symbols and verified cookbooks (for ``parastell``, ``paramak``, ``cadquery``, ``dagmc``, and ``fem``), or ``meshx_build_paramak_tokamak_script`` / ``meshx_build_parastell_stellarator_script`` to generate verified parametric radial builds.
 - Assign the final shape, assembly, or reactor to ``result = ...`` (or
   ``show_object(result)``) and avoid calling ``.export_step()`` unless file
   export was explicitly requested.
@@ -259,9 +256,9 @@ Script Helpers & Python CAD Introspection
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 - ``meshx_read_script_file``, ``meshx_write_script_file`` — Safe read/write for ``.py``, ``.mx``, ``.txt``, ``.jou``, ``.yaml``, ``.yml``, and ``.json`` files
-- ``meshx_inspect_python_api`` — Inspect installed ``paramak``, ``cadquery``, or ``build123d`` symbols and signatures
+- ``meshx_inspect_python_api``, ``meshx_get_cookbook`` — Inspect installed ``paramak``, ``parastell``, ``cadquery``, or ``build123d`` symbols/signatures and retrieve verified MeshX scripting cookbooks
 - ``meshx_validate_python_script`` — Isolated dry-run syntax, export, and geometry validation
-- ``meshx_build_paramak_tokamak_script`` — Generate a verified ``paramak.tokamak_from_plasma`` radial-build script
+- ``meshx_build_paramak_tokamak_script``, ``meshx_build_parastell_stellarator_script`` — Generate verified ``paramak.tokamak_from_plasma`` or ``parastell.Stellarator`` radial-build scripts
 
 Resources & Prompts
 ^^^^^^^^^^^^^^^^^^^

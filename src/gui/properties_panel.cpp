@@ -95,15 +95,16 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   sum_vols_lbl_ = make_val_lbl("0", p0);
   sum_surfs_lbl_ = make_val_lbl("0", p0);
   sum_tris_lbl_ = make_val_lbl("0", p0);
+  sum_tets_lbl_ = make_val_lbl("0", p0);
   sum_unassigned_lbl_ = make_val_lbl("0", p0);
   sum_overrides_lbl_ = make_val_lbl("0", p0);
-  sum_row3_key_ = make_key_lbl("Triangles:", p0);
   sum_row4_key_ = make_key_lbl("Unassigned Mats:", p0);
   sum_row5_key_ = make_key_lbl("Mesh Overrides:", p0);
   f0->addRow(make_key_lbl("Units:", p0), sum_units_lbl_);
   f0->addRow(make_key_lbl("Volumes:", p0), sum_vols_lbl_);
   f0->addRow(make_key_lbl("Surfaces:", p0), sum_surfs_lbl_);
-  f0->addRow(sum_row3_key_, sum_tris_lbl_);
+  f0->addRow(make_key_lbl("Triangles:", p0), sum_tris_lbl_);
+  f0->addRow(make_key_lbl("Tetrahedra:", p0), sum_tets_lbl_);
   f0->addRow(sum_row4_key_, sum_unassigned_lbl_);
   f0->addRow(sum_row5_key_, sum_overrides_lbl_);
   stack_->addWidget(p0);
@@ -140,6 +141,8 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   v1_vol_lbl_ = make_val_lbl("—", p1);
   v1_bbox_lbl_ = make_val_lbl("—", p1);
   v1_surfs_lbl_ = make_val_lbl("—", p1);
+  v1_tris_lbl_ = make_val_lbl("0", p1);
+  v1_tets_lbl_ = make_val_lbl("0", p1);
 
   auto* mesh1_row = new QHBoxLayout();
   mesh1_row->setSpacing(3);
@@ -175,6 +178,8 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   f1->addRow(make_key_lbl("Volume (cm³):", p1), v1_vol_lbl_);
   f1->addRow(make_key_lbl("Size (XYZ):", p1), v1_bbox_lbl_);
   f1->addRow(make_key_lbl("Surfaces:", p1), v1_surfs_lbl_);
+  f1->addRow(make_key_lbl("Triangles:", p1), v1_tris_lbl_);
+  f1->addRow(make_key_lbl("Tetrahedra:", p1), v1_tets_lbl_);
   f1->addRow(v1_mesh_key_, mesh1_row);
   stack_->addWidget(p1);
 
@@ -184,6 +189,8 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   vm_count_lbl_ = make_val_lbl("0 volumes", p2);
   vm_vol_lbl_ = make_val_lbl("—", p2);
   vm_surfs_lbl_ = make_val_lbl("—", p2);
+  vm_tris_lbl_ = make_val_lbl("0", p2);
+  vm_tets_lbl_ = make_val_lbl("0", p2);
   auto* matm_row = new QHBoxLayout();
   vm_mat_combo_ = new QComboBox(p2);
   vm_mat_combo_->setEditable(true);
@@ -216,6 +223,8 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   f2->addRow(make_key_lbl("Bulk Material:", p2), matm_row);
   f2->addRow(make_key_lbl("Total Volume:", p2), vm_vol_lbl_);
   f2->addRow(make_key_lbl("Adj Surfaces:", p2), vm_surfs_lbl_);
+  f2->addRow(make_key_lbl("Triangles:", p2), vm_tris_lbl_);
+  f2->addRow(make_key_lbl("Tetrahedra:", p2), vm_tets_lbl_);
   f2->addRow(vm_mesh_key_, meshm_row);
   stack_->addWidget(p2);
 
@@ -295,7 +304,6 @@ void PropertiesPanel::set_workbench(WorkbenchMode mode) {
   mode_ = mode;
   const bool is_fem = (mode_ == WorkbenchMode::Fem);
   sum_units_lbl_->setText(is_fem ? "cm (FEM)" : "cm (DAGMC)");
-  sum_row3_key_->setText(is_fem ? "Tetrahedra:" : "Triangles:");
   sum_row4_key_->setText(is_fem ? "Blocks / Sidesets:" : "Unassigned Mats:");
   sum_row5_key_->setText(is_fem ? "Sizing / Nodesets:" : "Mesh Overrides:");
   v1_dagmc_tag_key_->setVisible(!is_fem);
@@ -340,12 +348,9 @@ void PropertiesPanel::set_project_summary(const ProjectSnapshot& snap) {
   }
   sum_vols_lbl_->setText(QString::number(snap.volumes.size()));
   sum_surfs_lbl_->setText(QString::number(snap.surfaces.size()));
+  sum_tris_lbl_->setText(QString::number(snap.triangle_count));
+  sum_tets_lbl_->setText(QString::number(snap.tet_count));
   if (mode_ == WorkbenchMode::Fem) {
-    if (snap.tet_count > 0 || snap.triangle_count == 0) {
-      sum_tris_lbl_->setText(QString::number(snap.tet_count));
-    } else {
-      sum_tris_lbl_->setText(QString("0 (%1 tris)").arg(snap.triangle_count));
-    }
     const std::size_t blk_cnt =
         !snap.fem_blocks.empty() ? snap.fem_blocks.size() : snap.volumes.size();
     sum_unassigned_lbl_->setText(
@@ -357,7 +362,6 @@ void PropertiesPanel::set_project_summary(const ProjectSnapshot& snap) {
         QString("%1 / %2").arg(sizing_cnt).arg(snap.nodesets.size()));
     return;
   }
-  sum_tris_lbl_->setText(QString::number(snap.triangle_count));
   std::size_t un = 0;
   for (const auto& v : snap.volumes) {
     if (v.material.empty()) ++un;
@@ -450,6 +454,8 @@ void PropertiesPanel::set_selection(
       v1_bbox_lbl_->setText("—");
     }
     v1_surfs_lbl_->setText(QString::number(adjacent_surfaces));
+    v1_tris_lbl_->setText(QString::number(v.triangle_count));
+    v1_tets_lbl_->setText(QString::number(v.tet_count));
     if (auto it = overrides.find(v.id); it != overrides.end()) {
       v1_min_sb_->setValue(it->second.min_size);
       v1_max_sb_->setValue(it->second.max_size);
@@ -462,12 +468,17 @@ void PropertiesPanel::set_selection(
   }
 
   double total_vol = 0.0;
-  for (const auto& v : selected_volumes) total_vol += v.volume;
+  std::size_t total_tris = 0, total_tets = 0;
+  for (const auto& v : selected_volumes) {
+    total_vol += v.volume; total_tris += v.triangle_count; total_tets += v.tet_count;
+  }
   title_lbl_->setText(
       QString("Inspector — %1 Volumes Selected").arg(selected_volumes.size()));
   vm_count_lbl_->setText(QString("%1 volumes").arg(selected_volumes.size()));
   vm_vol_lbl_->setText(QString::number(total_vol, 'g', 6) + " (sum)");
   vm_surfs_lbl_->setText(QString::number(adjacent_surfaces));
+  vm_tris_lbl_->setText(QString::number(total_tris));
+  vm_tets_lbl_->setText(QString::number(total_tets));
   vm_min_sb_->setValue(0.0);
   vm_max_sb_->setValue(0.0);
   stack_->setCurrentIndex(2);

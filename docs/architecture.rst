@@ -15,12 +15,12 @@ MeshX enforces a strict one-way dependency DAG verified in CI by ``tools/check_r
 
 - ``meshx_core``: Persistent entity IDs, ``Result<T>``, math, BVH, units, progress/cancellation.
 - ``meshx_geom``: OCCT-first ``Model``, STEP/IGES/BREP XCAF import (preserving names, colors, units), ShapeFix healing, single-pass ``BOPAlgo_Builder`` (``GeneralFuse``) imprint/merge with shared-cell overlap detection, near-miss gap and split-contact diagnostics, and ``.meshx`` persistence.
-- ``meshx_facet``: Primary shared-edge watertight extraction, thin-wall-aware deflection & curvature sizing, Gmsh 2D/3D conformal backend (Delaunay 2D + HXT 3D with automatic safe fallback), local volume/surface/curve/region sizing, and geometric weld/T-junction fallback for STL/OFF/OBJ/PLY/MSH.
+- ``meshx_facet``: Primary shared-edge watertight extraction, thin-wall-aware deflection & curvature sizing, Gmsh 2D/3D conformal backend (Delaunay/Frontal 2D + HXT 3D with automatic fallback — emitting a warning before retrying ``MaxNumThreads2D=1`` on multi-threaded 2D open-edge races and falling back from HXT ``Algorithm3D=10`` to Frontal 3D ``Algorithm3D=4`` on PLC errors or any volume left with zero tetrahedra), local volume/surface/curve/region sizing, and geometric weld/T-junction fallback for STL/OFF/OBJ/PLY/MSH.
 - ``meshx_dagmc``: ``DagmcModel``, material/BC/graveyard groups, zero-MOAB native HDF5 ``/tstt`` + ``/meshx`` reader/writer, VTK/STL/MSH companion I/O.
 - ``meshx_fem``: ``FemMesh``, element blocks, sidesets, nodesets, ``TET4`` / ``TET10`` meshing, adaptive Jacobian refinement, and Exodus II (``.exo``), Gmsh (``.msh``), and ParaView (``.vtu``) writers.
 - ``meshx_verify``: Half-edge watertightness, signed-volume orientation, BVH ray-parity leak detection, faceted overlaps, CAD-vs-mesh volume deviation, FEM quality/Jacobian audits, and OpenMC subprocess validation.
 - ``meshx_render``: GPU vertex/index mesh buffers and OpenGL 3.3 viewport scene helpers (depends only on ``meshx_core``, ``meshx_geom``, and ``meshx_facet``).
-- ``meshx_api``: Single ``meshx::api::Project`` facade, YAML/JSON ``Recipe`` runner, Python CAD subprocess bridge, and ``libmeshx_c.so`` C ABI consumed by ``meshx`` CLI, ``python/meshx``, and ``meshx-gui``.
+- ``meshx_api``: Single ``meshx::api::Project`` facade, YAML/JSON ``Recipe`` runner, Python CAD/OpenMC subprocess bridge (with Conda/preferred-Python interpreter and Gmsh resolution), and ``libmeshx_c.so`` C ABI consumed by ``meshx`` CLI, ``python/meshx``, and ``meshx-gui``.
 
 Watertight by Construction
 --------------------------

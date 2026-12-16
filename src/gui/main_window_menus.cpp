@@ -377,6 +377,7 @@ void MainWindow::setup_menus_and_toolbar() {
   tools_menu->addAction("Clear Local Mesh Overrides", this, [this] { execute_command("meshsize clear", false); });
   tools_menu->addAction("Clear Measurement Ruler", this, [this] { viewport_->clear_measurement(); });
   tools_menu->addSeparator();
+  tools_menu->addAction("Python && Conda Environment Setup...", this, &MainWindow::on_conda_env_setup);
   tools_menu->addAction("Open Workspace in VS Code", this, &MainWindow::open_in_vscode);
 
   QMenu* win_menu = menuBar()->addMenu("&Window");

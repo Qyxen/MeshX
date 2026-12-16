@@ -3,6 +3,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDockWidget>
+#include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QStackedWidget>
@@ -17,6 +18,8 @@
 #include "meshx/gui/collapsible_card.hpp"
 #include "meshx/gui/fem_pipeline_panel.hpp"
 #include "meshx/gui/main_window.hpp"
+#include "meshx/gui/properties_panel.hpp"
+#include "meshx/gui/conda_env_dialog.hpp"
 
 #define PIPE_REQUIRE(cond)                                                     \
   do {                                                                         \
@@ -162,11 +165,66 @@ void test_dagmc_and_fem_pipeline_default_width() {
   fs::remove_all(cfg);
 }
 
+void test_conda_env_dialog() {
+  PIPE_REQUIRE(expected_conda_env_python("/opt/miniforge3/bin/conda", "meshx") ==
+               "/opt/miniforge3/envs/meshx/bin/python");
+  CondaEnvInstallSpec req;
+  req.conda_exe = "/opt/miniforge3/bin/mamba";
+  req.env_name = "meshx";
+  const QString base_sh = build_conda_install_script(req);
+  PIPE_REQUIRE(base_sh.contains("python=3.11") && base_sh.contains("cadquery"));
+  PIPE_REQUIRE(base_sh.contains("pip install --upgrade gmsh"));
+  PIPE_REQUIRE(!base_sh.contains("openmc") && !base_sh.contains("parastell"));
+
+  CondaEnvInstallSpec opt = req;
+  opt.opt_openmc = true;
+  opt.opt_paramak = true;
+  opt.opt_parastell = true;
+  const QString full_sh = build_conda_install_script(opt);
+  PIPE_REQUIRE(full_sh.contains("openmc") && full_sh.contains("paramak") &&
+               full_sh.contains("parastell.git") && full_sh.contains("pymoab"));
+
+  CondaEnvDialog dlg;
+  dlg.resize(600, 520);
+  (void)dlg.grab();
+  QApplication::processEvents();
+  PIPE_REQUIRE(dlg.width() <= 620 && dlg.height() <= 540);
+  if (auto* tlbl = dlg.findChild<QLabel*>("TargetPythonLabel")) {
+    PIPE_REQUIRE(tlbl->height() >= tlbl->fontMetrics().height());
+  }
+}
+
+void test_mesh_counts_reporting() {
+  PropertiesPanel props;
+  ProjectSnapshot snap;
+  snap.triangle_count = 420;
+  snap.tet_count = 1337;
+  props.set_workbench(WorkbenchMode::Dagmc);
+  props.set_project_summary(snap);
+  PIPE_REQUIRE(props.summary_triangles_text() == "420");
+  PIPE_REQUIRE(props.summary_tetrahedra_text() == "1337");
+  props.set_workbench(WorkbenchMode::Fem);
+  PIPE_REQUIRE(props.summary_triangles_text() == "420");
+  PIPE_REQUIRE(props.summary_tetrahedra_text() == "1337");
+
+  meshx::api::VolumeSummary v1, v2;
+  v1.id = 1; v1.name = "fw"; v1.volume = 10.0; v1.triangle_count = 120; v1.tet_count = 400;
+  v2.id = 2; v2.name = "br"; v2.volume = 20.0; v2.triangle_count = 300; v2.tet_count = 937;
+  props.set_selection({v1}, 6);
+  PIPE_REQUIRE(props.current_page_index() == 1);
+  PIPE_REQUIRE(props.volume_triangles_text() == "120" && props.volume_tetrahedra_text() == "400");
+  props.set_selection({v1, v2}, 11);
+  PIPE_REQUIRE(props.current_page_index() == 2);
+  PIPE_REQUIRE(props.multi_triangles_text() == "420" && props.multi_tetrahedra_text() == "1337");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   QApplication app(argc, argv);
   test_dagmc_and_fem_pipeline_default_width();
+  test_conda_env_dialog();
+  test_mesh_counts_reporting();
   std::cout << "test_pipeline_layout: all checks passed\n";
   return 0;
 }

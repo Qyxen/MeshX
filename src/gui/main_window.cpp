@@ -37,6 +37,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   setAcceptDrops(true);
 
   QSettings settings("meshx", "meshx-gui");
+  const QString saved_py = settings.value("pythonCadExecutable").toString().trimmed();
+  if (!saved_py.isEmpty()) project_.set_preferred_python(saved_py.toStdString());
   const ThemeMode initial_theme =
       (settings.value("theme", "light").toString() == "dark") ? ThemeMode::Dark : ThemeMode::Light;
   apply_application_theme(initial_theme);
@@ -160,15 +162,15 @@ void MainWindow::refresh_snapshot() {
   snapshot_.curve_mesh_sizes = project_.curve_mesh_sizes();
   snapshot_.sidesets = project_.sidesets();
   snapshot_.nodesets = project_.nodesets();
-  snapshot_.has_geometry = project_.has_geometry();
-  snapshot_.has_facets = project_.has_facets();
-  snapshot_.triangle_count =
-      snapshot_.has_facets ? project_.mesh_buffer().triangles.size() : 0;
+  snapshot_.has_geometry = project_.has_geometry(); snapshot_.has_facets = project_.has_facets();
+  snapshot_.triangle_count = snapshot_.has_facets ? project_.mesh_buffer().triangles.size() : 0;
   snapshot_.tet_count = snapshot_.has_facets ? project_.tetrahedra_count() : 0;
-  snapshot_.source_unit_name = std::string(unit_name(project_.source_unit()));
-  snapshot_.unit_scale = project_.unit_scale();
+  snapshot_.source_unit_name = std::string(unit_name(project_.source_unit())); snapshot_.unit_scale = project_.unit_scale();
   ++snapshot_.revision;
-  if (props_panel_) props_panel_->set_project_summary(snapshot_);
+  if (props_panel_) {
+    props_panel_->set_project_summary(snapshot_);
+    if (const auto& s = app_state_.selection(); s.surfaces.empty() && s.edges.empty() && !s.volumes.empty()) update_properties_panel(s.volumes);
+  }
   sync_fem_snapshot();
   sync_import_unit_ui();
   rebuild_override_chips();
@@ -402,6 +404,7 @@ void MainWindow::run_openmc_verify_cmd(std::size_t particles,
         if (!ok) {
           command_dock_->log_error(QString("OpenMC validation failed (%1 s): %2").arg(secs, 0, 'f', 2).arg(err));
           if (!from_console) command_dock_->echo_command(raw_cmd, false);
+          prompt_missing_tool_if_needed(err);
           return;
         }
         command_dock_->log_info(QString::fromStdString(holder->text_report));
@@ -446,7 +449,8 @@ void MainWindow::update_status_badges() {
     else if (!s.edges.empty()) sel_lbl_->setText(QString("  Sel: Edge #%1  ").arg(*s.edges.begin()));
     else sel_lbl_->setText(QString("  Sel: %1 vol(s)  ").arg(s.volumes.size()));
   }
-  if (tris_lbl_) tris_lbl_->setText(QString("  %1 tris  ").arg(snapshot_.triangle_count));
+  if (tris_lbl_) tris_lbl_->setText(snapshot_.tet_count > 0 ? QString("  %1 tris | %2 tets  ").arg(snapshot_.triangle_count).arg(snapshot_.tet_count)
+                                                            : QString("  %1 tris  ").arg(snapshot_.triangle_count));
   if (watertight_badge_) {
     if (watertight_state_ == 1) watertight_badge_->set_status("Watertight: Yes", "pass");
     else if (watertight_state_ == 0) watertight_badge_->set_status("Watertight: No", "error");

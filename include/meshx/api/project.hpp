@@ -25,6 +25,8 @@ struct VolumeSummary {
   Rgb color;
   double volume = 0.0;
   BBox bbox;
+  std::size_t triangle_count = 0;
+  std::size_t tet_count = 0;
 };
 
 struct SurfaceSummary {
@@ -171,6 +173,7 @@ struct FemMeshSpec {
   int gmsh_algorithm_2d = 6;
   int gmsh_algorithm_3d = 1;
   int gmsh_threads = 4;
+  int gmsh_timeout_sec = 0;
   bool curvature_sizing = true;
   double size_gradation = 1.0;
   bool optimize_mesh = true;
@@ -216,6 +219,12 @@ class Project {
   ~Project();
   Project(Project&&) noexcept;
   Project& operator=(Project&&) noexcept;
+
+  // Preferred Python interpreter (e.g. from GUI Preferences); feeds Python CAD, Gmsh, and OpenMC discovery.
+  void set_preferred_python(std::string_view python_executable);
+  std::string preferred_python() const;
+  void set_gmsh_timeout_sec(int timeout_sec);
+  int gmsh_timeout_sec() const;
 
   // Pipeline steps
   Status import_cad(std::string_view filepath, std::string_view source_unit = "");
@@ -409,6 +418,7 @@ struct Recipe {
   int gmsh_algorithm_2d = 5;
   int gmsh_algorithm_3d = 10;
   int gmsh_threads = 4;
+  int gmsh_timeout_sec = 0;
   bool volume_tets = false;
   std::size_t ray_samples = 1000;
   std::string output_h5m;
@@ -420,7 +430,7 @@ struct Recipe {
   std::string output_report_json;
 };
 
-bool is_gmsh_backend_available();
+bool is_gmsh_backend_available(std::string_view python_hint = "");
 bool is_openmc_validator_available(std::string_view python_hint = "");
 
 Result<Recipe> load_recipe_file(std::string_view filepath);
