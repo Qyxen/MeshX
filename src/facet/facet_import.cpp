@@ -73,7 +73,19 @@ struct RawMesh {
   std::vector<std::array<std::uint32_t, 3>> tris;
 };
 
-bool parse_stl_binary(const std::string& path, RawMesh& out) {
+bool looks_like_ascii_stl(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return false;
+  char hdr[512]{};
+  in.read(hdr, sizeof(hdr));
+  std::string s(hdr, static_cast<std::size_t>(in.gcount()));
+  for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  const std::size_t first = s.find_first_not_of(" \t\r\n");
+  return first != std::string::npos && s.compare(first, 5, "solid") == 0 &&
+         (s.find("facet") != std::string::npos || s.find("vertex") != std::string::npos);
+}
+
+bool parse_stl_binary(const std::string& path, RawMesh& out, bool& empty_stl) {
   std::ifstream in(path, std::ios::binary);
   if (!in) return false;
   in.seekg(0, std::ios::end);
@@ -83,24 +95,31 @@ bool parse_stl_binary(const std::string& path, RawMesh& out) {
 
   std::uint32_t n_tris = 0;
   in.read(reinterpret_cast<char*>(&n_tris), 4);
-  if (static_cast<std::streamoff>(84ULL + n_tris * 50ULL) != size) {
+  if (!in) return false;
+  if (n_tris == 0) {
+    empty_stl = true;
+    return false;
+  }
+  if (static_cast<std::streamoff>(84ULL + static_cast<std::uint64_t>(n_tris) * 50ULL) > size) {
     return false;
   }
 
   out.verts.reserve(n_tris * 3);
   out.tris.reserve(n_tris);
   for (std::uint32_t i = 0; i < n_tris; ++i) {
-    float buf[12];
+    float buf[12]{};
     std::uint16_t attr = 0;
-    in.read(reinterpret_cast<char*>(buf), 48);
-    in.read(reinterpret_cast<char*>(&attr), 2);
+    if (!in.read(reinterpret_cast<char*>(buf), 48) ||
+        !in.read(reinterpret_cast<char*>(&attr), 2)) {
+      return false;
+    }
     const std::uint32_t base = static_cast<std::uint32_t>(out.verts.size());
     out.verts.push_back({buf[3], buf[4], buf[5]});
     out.verts.push_back({buf[6], buf[7], buf[8]});
     out.verts.push_back({buf[9], buf[10], buf[11]});
     out.tris.push_back({base, base + 1, base + 2});
   }
-  return true;
+  return !out.tris.empty();
 }
 
 bool parse_stl_ascii(const std::string& path, RawMesh& out) {
@@ -113,9 +132,10 @@ bool parse_stl_ascii(const std::string& path, RawMesh& out) {
     std::istringstream iss(line);
     std::string tok;
     iss >> tok;
+    for (char& c : tok) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     if (tok == "vertex") {
       double x = 0, y = 0, z = 0;
-      if (iss >> x >> y >> z) {
+      if ((iss >> x >> y >> z) && std::isfinite(x) && std::isfinite(y) && std::isfinite(z)) {
         v[vi++] = {x, y, z};
         if (vi == 3) {
           const std::uint32_t base = static_cast<std::uint32_t>(out.verts.size());
@@ -126,6 +146,8 @@ bool parse_stl_ascii(const std::string& path, RawMesh& out) {
           vi = 0;
         }
       }
+    } else if (tok == "endloop" || tok == "endfacet") {
+      vi = 0;
     }
   }
   return !out.tris.empty();
@@ -376,8 +398,11 @@ Result<FacetModel> import_faceted_file(std::string_view filepath,
 
   RawMesh raw;
   bool ok = false;
+  bool empty_stl = false;
   if (ext == ".stl") {
-    ok = parse_stl_binary(path_str, raw) || parse_stl_ascii(path_str, raw);
+    ok = looks_like_ascii_stl(path_str)
+             ? (parse_stl_ascii(path_str, raw) || parse_stl_binary(path_str, raw, empty_stl))
+             : (parse_stl_binary(path_str, raw, empty_stl) || parse_stl_ascii(path_str, raw));
   } else if (ext == ".obj") {
     ok = parse_obj(path_str, raw);
   } else if (ext == ".off") {
@@ -392,8 +417,10 @@ Result<FacetModel> import_faceted_file(std::string_view filepath,
   }
 
   if (!ok || raw.tris.empty()) {
-    return Result<FacetModel>::err(ErrorCode::IoError,
-                                   "Failed to parse triangles from: " + path_str);
+    const std::string msg = empty_stl
+                                ? ("STL file contains 0 triangles (empty mesh): " + path_str)
+                                : ("Failed to parse triangles from: " + path_str);
+    return Result<FacetModel>::err(ErrorCode::IoError, msg);
   }
 
   const double scale = unit_scale_factor(opts.source_unit, opts.working_unit);
