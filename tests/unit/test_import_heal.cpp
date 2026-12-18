@@ -9,6 +9,7 @@
 #include <TopoDS_Compound.hxx>
 #include <gp_Pnt.hxx>
 
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -173,4 +174,45 @@ MESHX_TEST("Phase 3.9: Healer fixes inverted solids and removes duplicates") {
 MESHX_TEST("Phase 3 robustness: missing or corrupt files return clean Error") {
   MESHX_CHECK(import_cad("/nonexistent/file.step").is_err());
   MESHX_CHECK(import_brep_bytes("not valid brep data").is_err());
+
+  // 1. Empty 84-byte binary STL (0 triangles) reports a clear 0-triangle error.
+  const auto empty_stl = tmp_file("meshx_empty_0tri.stl");
+  {
+    std::ofstream out(empty_stl, std::ios::binary);
+    char hdr[84]{};
+    std::memcpy(hdr, "MESH", 4);
+    out.write(hdr, sizeof(hdr));
+  }
+  auto eres = import_faceted_file(empty_stl.string());
+  MESHX_CHECK((eres.is_err() && eres.error().message.find("0 triangles") != std::string::npos));
+  std::filesystem::remove(empty_stl);
+
+  // 2. Binary STL with trailing padding bytes and uppercase ASCII STL both parse.
+  const auto pad_stl = tmp_file("meshx_padded_bin.stl");
+  {
+    std::ofstream out(pad_stl, std::ios::binary);
+    char hdr[84]{};
+    const std::uint32_t n = 1;
+    std::memcpy(hdr + 80, &n, 4);
+    out.write(hdr, sizeof(hdr));
+    const float rec[12] = {0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0};
+    out.write(reinterpret_cast<const char*>(rec), sizeof(rec));
+    const std::uint16_t attr = 0;
+    out.write(reinterpret_cast<const char*>(&attr), 2);
+    out.write("PAD!", 4);
+  }
+  auto pres = import_faceted_file(pad_stl.string());
+  MESHX_CHECK((pres.is_ok() && pres.value().surfaces[0].tris.size() == 1));
+  std::filesystem::remove(pad_stl);
+
+  const auto asc_stl = tmp_file("meshx_upper_ascii.stl");
+  {
+    std::ofstream out(asc_stl);
+    out << "SOLID TEST\nFACET NORMAL 0 0 1\nOUTER LOOP\n"
+        << "VERTEX 0 0 0\nVERTEX 1 0 0\nVERTEX 0 1 0\n"
+        << "ENDLOOP\nENDFACET\nENDSOLID TEST\n";
+  }
+  auto ares = import_faceted_file(asc_stl.string());
+  MESHX_CHECK((ares.is_ok() && ares.value().surfaces[0].tris.size() == 1));
+  std::filesystem::remove(asc_stl);
 }
