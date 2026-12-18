@@ -77,7 +77,7 @@ void test_theme_and_icons() {
   for (IconId id : {IconId::AppLogo, IconId::Import, IconId::Export, IconId::Recipe, IconId::Script,
                     IconId::RunAll, IconId::Heal, IconId::Imprint, IconId::Materials, IconId::Boundary,
                     IconId::Graveyard, IconId::Facet, IconId::Verify, IconId::PickVolume, IconId::PickSurface,
-                    IconId::PickEdge, IconId::Measure, IconId::Shaded, IconId::Wireframe, IconId::XRay,
+                    IconId::PickEdge, IconId::Measure, IconId::ShadedEdges, IconId::ShadedTriangles, IconId::Shaded, IconId::Wireframe, IconId::XRay,
                     IconId::FitView, IconId::ViewIso, IconId::ViewFront, IconId::ViewRight, IconId::ViewTop,
                     IconId::Grid, IconId::Ortho, IconId::ClipPlane, IconId::EyeOn, IconId::EyeOff,
                     IconId::PaintBrush, IconId::Lasso, IconId::ZoneBox, IconId::ThemeToggle, IconId::Cancel,
@@ -358,8 +358,7 @@ void test_main_window_smoke() {
 
   // Verify dynamic clipping & floating section scrubber visibility
   auto* hud = win.viewport()->findChild<ViewportHud*>();
-  GUI_REQUIRE(hud != nullptr);
-  GUI_REQUIRE(hud->isHidden());
+  GUI_REQUIRE(hud != nullptr && hud->isHidden());
   win.execute_command("clip x 0.425", false);
   GUI_REQUIRE(win.viewport()->clip_axis() == ClipAxis::X && std::abs(win.viewport()->clip_position() - 0.425f) < 1e-4f && !hud->isHidden());
   win.execute_command("clip xy 0.5", false); GUI_REQUIRE(win.viewport()->clip_axis() == ClipAxis::Z);
@@ -370,11 +369,13 @@ void test_main_window_smoke() {
   win.execute_command("clip off", false);
   GUI_REQUIRE(hud->isHidden());
 
-  // Verify MainToolBar has Grid (default off), Ortho, Color By, Clip, Edges, Shaded, Wireframe, X-Ray, Edge icons
-  QAction *grid_act = nullptr, *ortho_act = nullptr;
+  // Verify MainToolBar has Grid, Ortho, Edges, Surface Triangles, Shaded, Wireframe, X-Ray, Edge icons
+  QAction *grid_act = nullptr, *ortho_act = nullptr, *edges_act = nullptr, *tri_act = nullptr;
   for (QAction* a : win.findChildren<QAction*>()) {
-    if (a->text() == "Grid") grid_act = a; else if (a->text() == "Ortho") ortho_act = a;
-  }
+    if (a->text() == "Grid") grid_act = a; else if (a->text() == "Ortho") ortho_act = a; else if (a->text() == "Edges") edges_act = a; else if (a->text() == "Surface Triangles") tri_act = a; }
+  GUI_REQUIRE(edges_act && edges_act->isChecked() && tri_act && !tri_act->isChecked());
+  tri_act->trigger(); GUI_REQUIRE(win.viewport()->render_mode() == RenderMode::ShadedTriangles && tri_act->isChecked() && !edges_act->isChecked());
+  edges_act->trigger(); GUI_REQUIRE(win.viewport()->render_mode() == RenderMode::ShadedEdges && edges_act->isChecked());
   QToolButton* edge_btn = nullptr;
   for (auto* b : win.findChildren<QToolButton*>()) if (b->accessibleName() == "Edge") edge_btn = b;
   GUI_REQUIRE(edge_btn != nullptr);

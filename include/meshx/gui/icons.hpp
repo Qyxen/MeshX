@@ -33,6 +33,7 @@ enum class IconId {
   Lasso,
   ZoneBox,
   ShadedEdges,
+  ShadedTriangles,
   Shaded,
   Wireframe,
   XRay,
