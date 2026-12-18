@@ -29,9 +29,10 @@ class ViewportLeftToolbar;
 
 enum class RenderMode {
   ShadedEdges = 0,
-  Shaded = 1,
-  Wireframe = 2,
-  XRay = 3,
+  ShadedTriangles = 1,
+  Shaded = 2,
+  Wireframe = 3,
+  XRay = 4,
 };
 
 enum class ClipAxis {
@@ -86,6 +87,7 @@ class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
   void fit_view();
   void focus_point(const Vec3& pt);
   void set_render_mode(RenderMode mode);
+  RenderMode render_mode() const { return render_mode_; }
   void set_color_by(ColorByMode mode);
   void set_clip_plane(ClipAxis axis, float normalized_pos);
   void flip_clip_plane();

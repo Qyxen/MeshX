@@ -393,18 +393,18 @@ void ViewportWidget::paintGL() {
     if (!tri_vertex_data_.empty()) {
       const GLsizei tri_verts = static_cast<GLsizei>(tri_vertex_data_.size() / 9);
       glBindVertexArray(tri_vao_);
-      const bool wire = (render_mode_ == RenderMode::Wireframe);
+      const bool wire = (render_mode_ == RenderMode::Wireframe), show_tris = (render_mode_ == RenderMode::ShadedTriangles), show_feat = (render_mode_ == RenderMode::ShadedEdges || show_tris || vol_wire);
       const bool xray = (render_mode_ == RenderMode::XRay) || (vol_wire && !wire);
       if (xray) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE); }
       if (!(wire && vol_wire)) {
-        if (render_mode_ == RenderMode::ShadedEdges && !vol_wire) { glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.5f, 1.5f); }
+        if (show_feat && !vol_wire) { glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.5f, 1.5f); }
         glPolygonMode(GL_FRONT_AND_BACK, wire ? GL_LINE : GL_FILL);
         shader_->setUniformValue("u_alpha", render_mode_ == RenderMode::XRay ? 0.32f : (vol_wire ? 0.24f : 1.0f));
         shader_->setUniformValue("u_unlit", 0);
         glDrawArrays(GL_TRIANGLES, 0, tri_verts);
         glDisable(GL_POLYGON_OFFSET_FILL);
       }
-      if (render_mode_ == RenderMode::ShadedEdges && !vol_wire) {
+      if (show_tris && !vol_wire) {
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
         glLineWidth(1.0f);
@@ -419,7 +419,7 @@ void ViewportWidget::paintGL() {
       if (xray) { glDepthMask(GL_TRUE); glDisable(GL_BLEND); }
       glBindVertexArray(0);
 
-      if ((render_mode_ == RenderMode::ShadedEdges || vol_wire) && !feat_edge_vertex_data_.empty()) {
+      if (show_feat && !feat_edge_vertex_data_.empty()) {
         glBindVertexArray(feat_edge_vao_);
         glLineWidth(1.4f);
         shader_->setUniformValue("u_use_override", 1);

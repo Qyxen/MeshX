@@ -309,6 +309,7 @@ class MainWindow : public QMainWindow {
   QAction* act_export_ = nullptr;
   QAction* act_fit_ = nullptr;
   QAction* act_edges_ = nullptr;
+  QAction* act_tri_edges_ = nullptr;
   QAction* act_shaded_ = nullptr;
   QAction* act_wire_ = nullptr;
   QAction* act_xray_ = nullptr;

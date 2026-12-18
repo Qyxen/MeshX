@@ -54,9 +54,12 @@ void MainWindow::setup_menus_and_toolbar() {
     viewport_->fit_view();
     command_dock_->echo_command("fit");
   });
-  act_edges_ = make_act("Edges", "", "Shaded with feature edges");
+  act_edges_ = make_act("Edges", "", "Shaded with volume & feature edges");
   act_edges_->setCheckable(true); act_edges_->setChecked(true);
   connect(act_edges_, &QAction::triggered, this, [this] { viewport_->set_render_mode(RenderMode::ShadedEdges); });
+  act_tri_edges_ = make_act("Surface Triangles", "", "Shaded with surface triangles");
+  act_tri_edges_->setCheckable(true);
+  connect(act_tri_edges_, &QAction::triggered, this, [this] { viewport_->set_render_mode(RenderMode::ShadedTriangles); });
   act_shaded_ = make_act("Shaded", "", "Smooth shaded display");
   act_shaded_->setCheckable(true);
   connect(act_shaded_, &QAction::triggered, this, [this] { viewport_->set_render_mode(RenderMode::Shaded); });
@@ -107,6 +110,7 @@ void MainWindow::setup_menus_and_toolbar() {
   tb->addSeparator();
   tb->addAction(act_fit_);
   tb->addAction(act_edges_);
+  tb->addAction(act_tri_edges_);
   tb->addAction(act_shaded_);
   tb->addAction(act_wire_);
   tb->addAction(act_xray_);
@@ -182,7 +186,8 @@ void MainWindow::setup_menus_and_toolbar() {
 
   auto sync_checked = [](QAction* a, bool on) { a->blockSignals(true); a->setChecked(on); a->blockSignals(false); };
   connect(viewport_, &ViewportWidget::render_mode_changed, this, [this, sync_checked](RenderMode m) {
-    sync_checked(act_edges_, m == RenderMode::ShadedEdges); sync_checked(act_shaded_, m == RenderMode::Shaded);
+    sync_checked(act_edges_, m == RenderMode::ShadedEdges); sync_checked(act_tri_edges_, m == RenderMode::ShadedTriangles);
+    sync_checked(act_shaded_, m == RenderMode::Shaded);
     sync_checked(act_wire_, m == RenderMode::Wireframe); sync_checked(act_xray_, m == RenderMode::XRay);
   });
   connect(viewport_, &ViewportWidget::color_by_changed, this, [this](ColorByMode m) {
@@ -323,6 +328,7 @@ void MainWindow::setup_menus_and_toolbar() {
   QMenu* view_menu = menuBar()->addMenu("&View");
   view_menu->addAction(act_fit_);
   view_menu->addAction(act_edges_);
+  view_menu->addAction(act_tri_edges_);
   view_menu->addAction(act_shaded_);
   view_menu->addAction(act_wire_);
   view_menu->addAction(act_xray_);
@@ -410,7 +416,7 @@ void MainWindow::refresh_icons() {
   setWindowIcon(make_icon(IconId::AppLogo, col, 32));
   const std::pair<QAction*, IconId> act_icons[] = {
       {act_import_, IconId::Import}, {act_open_proj_, IconId::Open}, {act_save_proj_, IconId::Save}, {act_save_proj_as_, IconId::Save}, {act_undo_, IconId::Undo}, {act_redo_, IconId::Redo}, {act_run_, IconId::RunAll}, {act_verify_, IconId::Verify},
-      {act_export_, IconId::Export}, {act_fit_, IconId::FitView}, {act_edges_, IconId::ShadedEdges}, {act_shaded_, IconId::Shaded}, {act_wire_, IconId::Wireframe}, {act_xray_, IconId::XRay}, {act_vol_edges_, IconId::VolumeEdges}, {act_poor_markers_, IconId::PoorMarkers}, {act_grid_, IconId::Grid},
+      {act_export_, IconId::Export}, {act_fit_, IconId::FitView}, {act_edges_, IconId::ShadedEdges}, {act_tri_edges_, IconId::ShadedTriangles}, {act_shaded_, IconId::Shaded}, {act_wire_, IconId::Wireframe}, {act_xray_, IconId::XRay}, {act_vol_edges_, IconId::VolumeEdges}, {act_poor_markers_, IconId::PoorMarkers}, {act_grid_, IconId::Grid},
       {act_ortho_, IconId::Ortho}, {act_theme_, IconId::ThemeToggle}, {act_cancel_, IconId::Cancel}, {act_fem_mesh_, IconId::FemMesh}, {act_fem_verify_, IconId::Verify}, {act_fem_export_, IconId::Export}, {act_delete_, IconId::Trash},
   };
   for (const auto& [a, id] : act_icons) if (a) a->setIcon(make_icon(id, col, 26));

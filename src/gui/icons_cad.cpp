@@ -39,6 +39,41 @@ bool paint_cad_icon(QPainter& p, IconId id, const IconPalette& pal) {
       draw_iso_edges(p, pal.ink, 1.45, 12.0, 12.0, 7.6, 4.3);
       return true;
     }
+    case IconId::ShadedTriangles: {
+      QRadialGradient rg(9.4, 8.8, 11.2);
+      if (pal.disabled) {
+        rg.setColorAt(0.0, with_alpha(pal.ink, 55));
+        rg.setColorAt(1.0, with_alpha(pal.ink, 105));
+      } else if (pal.dark_bg) {
+        rg.setColorAt(0.0, QColor(186, 230, 253));
+        rg.setColorAt(0.5, pal.blue);
+        rg.setColorAt(1.0, QColor(30, 58, 138));
+      } else {
+        rg.setColorAt(0.0, QColor(219, 234, 254));
+        rg.setColorAt(0.55, QColor(96, 165, 250));
+        rg.setColorAt(1.0, QColor(37, 99, 235));
+      }
+      QPainterPath clip;
+      clip.addEllipse(QPointF(12.0, 12.0), 7.8, 7.8);
+      p.save();
+      p.setClipPath(clip);
+      p.setBrush(rg);
+      p.setPen(Qt::NoPen);
+      p.drawEllipse(QPointF(12.0, 12.0), 7.8, 7.8);
+      const QPointF p0(12.0, 9.0), p1(8.9, 13.8), p2(15.1, 13.8);
+      const QPointF top(12.0, 4.2), bot(12.0, 19.8);
+      const QPointF ul(5.25, 8.1), ur(18.75, 8.1), bl(5.25, 15.9), br(18.75, 15.9);
+      p.setPen(QPen(with_alpha(pal.ink, pal.disabled ? 140 : 210), 1.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.drawPolygon(QPolygonF({p0, p1, p2}));
+      p.drawLine(p0, top); p.drawLine(p0, ul); p.drawLine(p0, ur);
+      p.drawLine(p1, ul);  p.drawLine(p1, bl); p.drawLine(p1, bot);
+      p.drawLine(p2, ur);  p.drawLine(p2, br); p.drawLine(p2, bot);
+      p.restore();
+      p.setBrush(Qt::NoBrush);
+      p.setPen(QPen(pal.ink, 1.35));
+      p.drawEllipse(QPointF(12.0, 12.0), 7.8, 7.8);
+      return true;
+    }
     case IconId::Shaded: {
       QRadialGradient rg(9.4, 8.8, 11.2);
       if (pal.disabled) {
