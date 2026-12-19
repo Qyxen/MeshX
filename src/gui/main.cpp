@@ -8,6 +8,8 @@ int main(int argc, char** argv) {
   QSurfaceFormat fmt;
   fmt.setVersion(3, 3);
   fmt.setProfile(QSurfaceFormat::CoreProfile);
+  fmt.setDepthBufferSize(24);
+  fmt.setStencilBufferSize(8);
   fmt.setSamples(4);
   QSurfaceFormat::setDefaultFormat(fmt);
 

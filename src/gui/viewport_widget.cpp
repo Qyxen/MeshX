@@ -310,6 +310,16 @@ void ViewportWidget::resizeGL(int w, int h) { if (gl_ready_) glViewport(0, 0, w,
 void ViewportWidget::paintGL() {
   const bool can_gl = gl_ready_ && context() && context()->isValid();
   if (can_gl) {
+    // QPainter (Qt 6.10 OpenGL2 engine) can leave GL_BLEND=GL_CONSTANT_COLOR enabled after text draws.
+    glDisable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glBlendEquation(GL_FUNC_ADD);
+    glDisable(GL_CULL_FACE); glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST);
+    glDisable(GL_POLYGON_OFFSET_FILL); glDisable(GL_CLIP_DISTANCE0);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDepthMask(GL_TRUE); glDepthFunc(GL_LESS);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     upload_buffers();
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
   }
