@@ -272,11 +272,10 @@ class MainWindow : public QMainWindow {
   QToolButton* btn_pick_edge_ = nullptr;
   QToolButton* btn_pick_meas_ = nullptr;
   QToolButton* btn_color_by_ = nullptr;
-  QToolButton* btn_clip_ = nullptr;
   QActionGroup* color_by_group_ = nullptr;
   QActionGroup* bg_menu_group_ = nullptr;
-  QActionGroup* clip_group_ = nullptr;
   QActionGroup* measure_plane_group_ = nullptr;
+  ClipAxis last_clip_axis_ = ClipAxis::Z;
 
   std::array<CollapsibleCard*, 7> step_cards_{};
   SegmentedControl* facet_preset_seg_ = nullptr;
@@ -315,6 +314,7 @@ class MainWindow : public QMainWindow {
   QAction* act_xray_ = nullptr;
   QAction* act_vol_edges_ = nullptr;
   QAction* act_poor_markers_ = nullptr;
+  QAction* act_clip_ = nullptr;
   QAction* act_grid_ = nullptr;
   QAction* act_ortho_ = nullptr;
   QAction* act_theme_ = nullptr;

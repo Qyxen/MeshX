@@ -2,6 +2,8 @@
 #pragma once
 
 #include <QButtonGroup>
+#include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QFrame>
 #include <QLabel>
 #include <QSlider>
@@ -16,19 +18,23 @@ class ViewportHud : public QFrame {
   explicit ViewportHud(QWidget* parent = nullptr);
 
   void set_dark_theme(bool dark);
-  void set_clip_state(int axis_idx, int slider_val, double world_coord_cm = 0.0);
+  void set_clip_state(int axis_idx, int slider_val, double world_coord_cm,
+                      double min_coord_cm, double max_coord_cm, bool flipped);
 
  signals:
+  void clip_axis_selected(int axis_idx);
   void clip_pos_changed(float normalized_pos);
   void clip_flipped();
   void clip_closed();
 
  private:
-  QLabel* clip_axis_lbl_ = nullptr;
+  QComboBox* clip_axis_cb_ = nullptr;
   QSlider* clip_slider_ = nullptr;
-  QLabel* clip_coord_lbl_ = nullptr;
+  QDoubleSpinBox* clip_coord_sb_ = nullptr;
   QToolButton* clip_flip_btn_ = nullptr;
   QToolButton* clip_close_btn_ = nullptr;
+  double clip_min_cm_ = 0.0;
+  double clip_max_cm_ = 1.0;
 };
 
 // Icon-only vertical toolbar docked on the left edge of the 3D viewport (GUI-4.5).

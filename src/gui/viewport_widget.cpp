@@ -29,6 +29,9 @@ ViewportWidget::ViewportWidget(QWidget* parent) : QOpenGLWidget(parent) {
   hover_timer_.start();
 
   hud_ = new ViewportHud(this);
+  connect(hud_, &ViewportHud::clip_axis_selected, this, [this](int axis_idx) {
+    set_clip_plane(static_cast<ClipAxis>(axis_idx), clip_pos_);
+  });
   connect(hud_, &ViewportHud::clip_pos_changed, this, [this](float pos) {
     set_clip_plane(clip_axis_, pos);
   });
@@ -55,7 +58,8 @@ ViewportWidget::~ViewportWidget() {
 void ViewportWidget::layout_hud() {
   if (hud_) {
     hud_->adjustSize();
-    hud_->move(std::max(10, (width() - hud_->width()) / 2), 10);
+    const int min_x = (left_tb_ && !left_tb_->isHidden()) ? (left_tb_->geometry().right() + 10) : 10;
+    hud_->move(std::max(min_x, (width() - hud_->width()) / 2), 10);
   }
 }
 
@@ -68,7 +72,11 @@ void ViewportWidget::set_mesh(const api::MeshBuffer& mesh) {
   cached_mesh_ = mesh;
   mesh_bvh_ = build_mesh_bvh(cached_mesh_);
   rebuild_mesh_vertices();
-  layout_hud();
+  if (clip_axis_ != ClipAxis::None) {
+    set_clip_plane(clip_axis_, clip_pos_);
+  } else {
+    layout_hud();
+  }
   fit_view();
   update();
 }
@@ -95,7 +103,11 @@ void ViewportWidget::set_scene(const api::MeshBuffer& mesh,
   num_volumes_ = volumes.size();
   num_surfaces_ = surfaces.size();
   rebuild_mesh_vertices();
-  layout_hud();
+  if (clip_axis_ != ClipAxis::None) {
+    set_clip_plane(clip_axis_, clip_pos_);
+  } else {
+    layout_hud();
+  }
   if (fit_camera || was_empty) fit_view();
   update();
 }
@@ -167,28 +179,6 @@ void ViewportWidget::focus_point(const Vec3& pt) {
 void ViewportWidget::set_render_mode(RenderMode mode) { render_mode_ = mode; update(); emit render_mode_changed(mode); }
 void ViewportWidget::set_color_by(ColorByMode mode) { color_by_ = mode; recolor_mesh_vertices(); update(); emit color_by_changed(mode); }
 
-double ViewportWidget::active_clip_world_coord() const {
-  if (mesh_bbox_.empty()) return 0.0;
-  if (clip_axis_ == ClipAxis::X) return mesh_bbox_.lo.x + clip_pos_ * (mesh_bbox_.hi.x - mesh_bbox_.lo.x);
-  if (clip_axis_ == ClipAxis::Y) return mesh_bbox_.lo.y + clip_pos_ * (mesh_bbox_.hi.y - mesh_bbox_.lo.y);
-  if (clip_axis_ == ClipAxis::Z) return mesh_bbox_.lo.z + clip_pos_ * (mesh_bbox_.hi.z - mesh_bbox_.lo.z);
-  if (clip_axis_ == ClipAxis::View) return (clip_pos_ - 0.5) * mesh_bbox_.diagonal();
-  return 0.0;
-}
-
-void ViewportWidget::set_clip_plane(ClipAxis axis, float normalized_pos) {
-  clip_axis_ = axis;
-  clip_pos_ = std::clamp(normalized_pos, 0.0f, 1.0f);
-  clip_gizmo_dirty_ = true;
-  tet_slice_dirty_ = true;
-  hud_->set_clip_state(static_cast<int>(axis), static_cast<int>(std::lround(clip_pos_ * 1000.0f)),
-                       active_clip_world_coord());
-  layout_hud();
-  update();
-  emit clip_axis_changed(axis);
-}
-
-void ViewportWidget::flip_clip_plane() { clip_flipped_ = !clip_flipped_; tet_slice_dirty_ = true; update(); }
 void ViewportWidget::set_show_grid(bool show) { show_grid_ = show; update(); emit grid_toggled(show); }
 
 void ViewportWidget::set_graveyard_preview(bool enabled, double margin_fraction, double thickness) {

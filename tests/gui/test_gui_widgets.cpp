@@ -368,7 +368,6 @@ void test_main_window_smoke() {
   GUI_REQUIRE(win.viewport()->clip_axis() == ClipAxis::View && std::abs(win.viewport()->clip_position() - 0.35f) < 1e-4f);
   win.execute_command("clip off", false);
   GUI_REQUIRE(hud->isHidden());
-
   // Verify MainToolBar has Grid, Ortho, Edges, Surface Triangles, Shaded, Wireframe, X-Ray, Edge icons
   QAction *grid_act = nullptr, *ortho_act = nullptr, *edges_act = nullptr, *tri_act = nullptr;
   for (QAction* a : win.findChildren<QAction*>()) {
