@@ -3,13 +3,17 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDockWidget>
+#include <QDoubleSpinBox>
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSlider>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QToolBar>
+#include <QToolButton>
 
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
@@ -20,6 +24,7 @@
 #include "meshx/gui/main_window.hpp"
 #include "meshx/gui/properties_panel.hpp"
 #include "meshx/gui/conda_env_dialog.hpp"
+#include "meshx/gui/viewport_hud.hpp"
 
 #define PIPE_REQUIRE(cond)                                                     \
   do {                                                                         \
@@ -218,6 +223,96 @@ void test_mesh_counts_reporting() {
   PIPE_REQUIRE(props.multi_triangles_text() == "420" && props.multi_tetrahedra_text() == "1337");
 }
 
+meshx::api::MeshBuffer make_box_mesh(double x0, double x1, double y0, double y1, double z0, double z1) {
+  meshx::api::MeshBuffer mb;
+  mb.nodes = {
+      {x0, y0, z0}, {x1, y1, z0}, {x1, y0, z1},
+      {x0, y1, z1},
+  };
+  mb.triangles = {{0, 1, 2}, {0, 3, 1}};
+  mb.tri_volume_ids = {1, 1};
+  return mb;
+}
+
+void test_clip_hud_controls() {
+  MainWindow win;
+  auto* vp = win.viewport();
+  auto* hud = vp->findChild<ViewportHud*>();
+  PIPE_REQUIRE(hud != nullptr);
+  auto* axis = hud->findChild<QComboBox*>("clipAxis");
+  auto* slider = hud->findChild<QSlider*>("clipPosition");
+  auto* coord = hud->findChild<QDoubleSpinBox*>("clipCoordinate");
+  auto* flip = hud->findChild<QToolButton*>("clipFlip");
+  auto* off = hud->findChild<QToolButton*>("clipOff");
+  PIPE_REQUIRE(axis && slider && coord && flip && off);
+
+  // Idle flip is ignored and empty-bbox clipping disables numeric/slider inputs cleanly.
+  vp->flip_clip_plane();
+  PIPE_REQUIRE(!flip->isChecked());
+  vp->set_clip_plane(ClipAxis::X, 0.5f);
+  PIPE_REQUIRE(!hud->isHidden() && !slider->isEnabled() && !coord->isEnabled());
+
+  // Non-empty bbox [-10, 30] x [-5, 15] x [0, 100]: typing off-grid cm preserves exact float pos.
+  meshx::api::VolumeSummary vol;
+  vol.id = 1;
+  vol.name = "box";
+  vol.material = "steel";
+  vol.volume = 80000.0;
+  vp->set_scene(make_box_mesh(-10.0, 30.0, -5.0, 15.0, 0.0, 100.0), {vol}, {}, false);
+  PIPE_REQUIRE(slider->isEnabled() && coord->isEnabled());
+  PIPE_REQUIRE(std::abs(coord->minimum() - (-10.0)) < 1e-6 && std::abs(coord->maximum() - 30.0) < 1e-6);
+  PIPE_REQUIRE(std::abs(coord->value() - 10.0) < 1e-3);
+
+  coord->setValue(3.125);  // (3.125 - (-10)) / 40 = 0.328125 (between slider ticks 328 and 329)
+  PIPE_REQUIRE(std::abs(vp->clip_position() - 0.328125f) < 1e-5f);
+  PIPE_REQUIRE(std::abs(coord->value() - 3.125) < 1e-4);
+
+  slider->setValue(750);
+  PIPE_REQUIRE(std::abs(vp->clip_position() - 0.75f) < 1e-4f);
+  PIPE_REQUIRE(std::abs(coord->value() - 20.0) < 1e-2);
+
+  axis->setCurrentIndex(axis->findData(static_cast<int>(ClipAxis::Z)));
+  PIPE_REQUIRE(vp->clip_axis() == ClipAxis::Z);
+  PIPE_REQUIRE(std::abs(coord->maximum() - 100.0) < 1e-6 && std::abs(coord->value() - 75.0) < 1e-2);
+
+  // Replacing scene updates active HUD bounds immediately.
+  vp->set_scene(make_box_mesh(-10.0, 30.0, -5.0, 15.0, 0.0, 200.0), {vol}, {}, false);
+  PIPE_REQUIRE(std::abs(coord->maximum() - 200.0) < 1e-6 && std::abs(coord->value() - 150.0) < 1e-1);
+
+  flip->click();
+  PIPE_REQUIRE(flip->isChecked());
+  flip->click();
+  PIPE_REQUIRE(!flip->isChecked());
+
+  off->click();
+  PIPE_REQUIRE(vp->clip_axis() == ClipAxis::None && hud->isHidden());
+
+  // Toolbar clip icon toggles directly without a dropdown menu and remembers last HUD axis.
+  auto* tb = win.findChild<QToolBar*>("MainToolBar");
+  PIPE_REQUIRE(tb != nullptr);
+  QAction* clip_act = nullptr;
+  for (QAction* a : tb->actions()) {
+    if (a->text() == "Section Clip") {
+      clip_act = a;
+      break;
+    }
+  }
+  PIPE_REQUIRE(clip_act != nullptr);
+  auto* clip_btn = qobject_cast<QToolButton*>(tb->widgetForAction(clip_act));
+  PIPE_REQUIRE(clip_btn != nullptr && clip_btn->menu() == nullptr);
+  PIPE_REQUIRE(!clip_act->isChecked());
+  clip_act->trigger();
+  PIPE_REQUIRE(clip_act->isChecked() && vp->clip_axis() == ClipAxis::Z && !hud->isHidden());
+  axis->setCurrentIndex(axis->findData(static_cast<int>(ClipAxis::X)));
+  PIPE_REQUIRE(vp->clip_axis() == ClipAxis::X);
+  off->click();
+  PIPE_REQUIRE(!clip_act->isChecked() && vp->clip_axis() == ClipAxis::None && hud->isHidden());
+  clip_act->trigger();
+  PIPE_REQUIRE(clip_act->isChecked() && vp->clip_axis() == ClipAxis::X && !hud->isHidden());
+  clip_act->trigger();
+  PIPE_REQUIRE(!clip_act->isChecked() && vp->clip_axis() == ClipAxis::None && hud->isHidden());
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -225,6 +320,7 @@ int main(int argc, char** argv) {
   test_dagmc_and_fem_pipeline_default_width();
   test_conda_env_dialog();
   test_mesh_counts_reporting();
+  test_clip_hud_controls();
   std::cout << "test_pipeline_layout: all checks passed\n";
   return 0;
 }

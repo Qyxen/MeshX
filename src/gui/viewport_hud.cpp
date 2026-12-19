@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "meshx/gui/viewport_hud.hpp"
 
+#include <algorithm>
+
+#include <QDoubleSpinBox>
 #include <QHBoxLayout>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
 
 #include "meshx/gui/design_tokens.hpp"
@@ -13,35 +17,72 @@ namespace meshx::gui {
 ViewportHud::ViewportHud(QWidget* parent) : QFrame(parent) {
   setObjectName("ViewportHud");
   auto* clip_lay = new QHBoxLayout(this);
-  clip_lay->setContentsMargins(8, 4, 8, 4);
-  clip_lay->setSpacing(8);
+  clip_lay->setContentsMargins(10, 5, 10, 5);
+  clip_lay->setSpacing(6);
 
-  clip_axis_lbl_ = new QLabel("Section:", this);
-  clip_axis_lbl_->setProperty("role", "muted");
+  auto* section_lbl = new QLabel("Section", this);
+  section_lbl->setProperty("role", "muted");
+  clip_axis_cb_ = new QComboBox(this);
+  clip_axis_cb_->setObjectName("clipAxis");
+  clip_axis_cb_->addItem("XY", 3);
+  clip_axis_cb_->addItem("YZ", 1);
+  clip_axis_cb_->addItem("ZX", 2);
+  clip_axis_cb_->addItem("View", 4);
+  clip_axis_cb_->setToolTip("Choose the section plane orientation");
+  clip_axis_cb_->setAccessibleName("Section plane orientation");
+  clip_axis_cb_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  clip_axis_cb_->setMinimumContentsLength(4);
+
   clip_slider_ = new QSlider(Qt::Horizontal, this);
+  clip_slider_->setObjectName("clipPosition");
   clip_slider_->setRange(0, 1000);
   clip_slider_->setValue(500);
   clip_slider_->setTracking(true);
-  clip_slider_->setMinimumWidth(180);
-  clip_coord_lbl_ = new QLabel("0.00 cm", this);
-  clip_coord_lbl_->setProperty("role", "mono");
+  clip_slider_->setMinimumWidth(130);
+  clip_slider_->setToolTip("Drag the section plane; hold Alt and drag in the viewport for direct manipulation");
+  clip_slider_->setAccessibleName("Section plane position");
+
+  clip_coord_sb_ = new QDoubleSpinBox(this);
+  clip_coord_sb_->setObjectName("clipCoordinate");
+  clip_coord_sb_->setDecimals(3);
+  clip_coord_sb_->setRange(0.0, 1.0);
+  clip_coord_sb_->setSingleStep(0.01);
+  clip_coord_sb_->setKeyboardTracking(false);
+  clip_coord_sb_->setSuffix(" cm");
+  clip_coord_sb_->setFixedWidth(104);
+  clip_coord_sb_->setToolTip("Type the section plane position in centimeters");
+  clip_coord_sb_->setAccessibleName("Section plane position in centimeters");
+
   clip_flip_btn_ = new QToolButton(this);
+  clip_flip_btn_->setObjectName("clipFlip");
   clip_flip_btn_->setText("Flip");
-  clip_flip_btn_->setToolTip("Flip clipping plane normal direction");
-  clip_flip_btn_->setFixedHeight(22);
+  clip_flip_btn_->setCheckable(true);
+  clip_flip_btn_->setToolTip("Reverse which side of the section plane is kept");
+  clip_flip_btn_->setAccessibleName("Reverse kept section side");
   clip_close_btn_ = new QToolButton(this);
+  clip_close_btn_->setObjectName("clipOff");
   clip_close_btn_->setText("Off");
   clip_close_btn_->setToolTip("Disable section clipping");
-  clip_close_btn_->setFixedHeight(22);
+  clip_close_btn_->setAccessibleName("Disable section clipping");
 
-  clip_lay->addWidget(clip_axis_lbl_);
+  clip_lay->addWidget(section_lbl);
+  clip_lay->addWidget(clip_axis_cb_);
   clip_lay->addWidget(clip_slider_, 1);
-  clip_lay->addWidget(clip_coord_lbl_);
+  clip_lay->addWidget(clip_coord_sb_);
   clip_lay->addWidget(clip_flip_btn_);
   clip_lay->addWidget(clip_close_btn_);
 
+  connect(clip_axis_cb_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int idx) {
+    if (idx >= 0) emit clip_axis_selected(clip_axis_cb_->itemData(idx).toInt());
+  });
   connect(clip_slider_, &QSlider::valueChanged, this, [this](int val) {
     emit clip_pos_changed(val / 1000.0f);
+  });
+  connect(clip_coord_sb_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double cm) {
+    const double span = clip_max_cm_ - clip_min_cm_;
+    if (span <= 0.0) return;
+    const float normalized = std::clamp(static_cast<float>((cm - clip_min_cm_) / span), 0.0f, 1.0f);
+    emit clip_pos_changed(normalized);
   });
   connect(clip_flip_btn_, &QToolButton::clicked, this, &ViewportHud::clip_flipped);
   connect(clip_close_btn_, &QToolButton::clicked, this, &ViewportHud::clip_closed);
@@ -58,14 +99,32 @@ void ViewportHud::set_dark_theme(bool dark) {
                     .arg(t.bg_surface, t.border_strong));
 }
 
-void ViewportHud::set_clip_state(int axis_idx, int slider_val, double world_coord_cm) {
-  static const char* kAxisNames[] = {"Off", "YZ", "ZX", "XY", "View"};
-  const char* ax = (axis_idx >= 0 && axis_idx <= 4) ? kAxisNames[axis_idx] : "Section";
-  clip_axis_lbl_->setText(QString("Section (%1):").arg(ax));
-  clip_slider_->blockSignals(true);
-  clip_slider_->setValue(slider_val);
-  clip_slider_->blockSignals(false);
-  clip_coord_lbl_->setText(QString("%1 cm").arg(world_coord_cm, 0, 'f', 2));
+void ViewportHud::set_clip_state(int axis_idx, int slider_val, double world_coord_cm,
+                                 double min_coord_cm, double max_coord_cm, bool flipped) {
+  if (axis_idx != 0) {
+    const int axis_item = clip_axis_cb_->findData(axis_idx);
+    if (axis_item >= 0 && axis_item != clip_axis_cb_->currentIndex()) {
+      const QSignalBlocker blocker(clip_axis_cb_);
+      clip_axis_cb_->setCurrentIndex(axis_item);
+    }
+  }
+  const double lo = std::min(min_coord_cm, max_coord_cm);
+  const double hi = std::max(min_coord_cm, max_coord_cm);
+  const bool has_span = (hi - lo) > 1e-9;
+  clip_min_cm_ = has_span ? lo : 0.0;
+  clip_max_cm_ = has_span ? hi : 0.0;
+  {
+    const QSignalBlocker slider_blocker(clip_slider_);
+    const QSignalBlocker coord_blocker(clip_coord_sb_);
+    const QSignalBlocker flip_blocker(clip_flip_btn_);
+    clip_slider_->setEnabled(has_span);
+    clip_coord_sb_->setEnabled(has_span);
+    clip_slider_->setValue(slider_val);
+    clip_coord_sb_->setRange(clip_min_cm_, clip_max_cm_);
+    clip_coord_sb_->setSingleStep(has_span ? std::max((clip_max_cm_ - clip_min_cm_) / 100.0, 0.001) : 0.001);
+    clip_coord_sb_->setValue(has_span ? world_coord_cm : 0.0);
+    clip_flip_btn_->setChecked(flipped);
+  }
   setVisible(axis_idx != 0);
   adjustSize();
 }

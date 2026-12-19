@@ -75,6 +75,11 @@ void MainWindow::setup_menus_and_toolbar() {
   act_poor_markers_ = make_act("Poor Tet Indicators", "", "Show or hide poor-quality tetrahedron indicators in the 3D view");
   act_poor_markers_->setCheckable(true); act_poor_markers_->setChecked(true);
   connect(act_poor_markers_, &QAction::toggled, this, [this](bool on) { viewport_->set_show_poor_tet_markers(on); });
+  act_clip_ = make_act("Section Clip", "", "Toggle section clip plane");
+  act_clip_->setCheckable(true);
+  connect(act_clip_, &QAction::toggled, this, [this](bool on) {
+    viewport_->set_clip_plane(on ? last_clip_axis_ : ClipAxis::None, viewport_->clip_position());
+  });
   act_grid_ = make_act("Grid", "", "Toggle ground reference grid (G)");
   act_grid_->setCheckable(true);
   connect(act_grid_, &QAction::toggled, this, [this](bool on) { viewport_->set_show_grid(on); command_dock_->echo_command(on ? "grid on" : "grid off"); });
@@ -152,34 +157,7 @@ void MainWindow::setup_menus_and_toolbar() {
   }
   btn_color_by_->setMenu(color_menu);
 
-  btn_clip_ = make_tb_menu_btn("Clip", "Clip: Off");
-  btn_clip_->setCheckable(true);
-  auto* clip_menu = new QMenu(btn_clip_);
-  clip_group_ = new QActionGroup(clip_menu);
-  clip_group_->setExclusive(true);
-  const struct { const char* label; ClipAxis axis; } kClipAxes[] = {
-      {"Off", ClipAxis::None},
-      {"XY Plane", ClipAxis::Z},
-      {"YZ Plane", ClipAxis::X},
-      {"ZX Plane", ClipAxis::Y},
-      {"View Plane", ClipAxis::View},
-  };
-  for (const auto& ca : kClipAxes) {
-    QAction* a = clip_menu->addAction(ca.label);
-    a->setCheckable(true);
-    a->setData(static_cast<int>(ca.axis));
-    if (ca.axis == ClipAxis::None) a->setChecked(true);
-    clip_group_->addAction(a);
-    connect(a, &QAction::triggered, this, [this, axis = ca.axis] {
-      viewport_->set_clip_plane(axis, viewport_->clip_position());
-    });
-  }
-  clip_menu->addSeparator();
-  clip_menu->addAction("Flip Clip Direction", this, [this] {
-    viewport_->flip_clip_plane();
-  });
-  btn_clip_->setMenu(clip_menu);
-
+  tb->addAction(act_clip_);
   tb->addAction(act_grid_);
   tb->addAction(act_ortho_);
   tb->addSeparator();
@@ -198,14 +176,13 @@ void MainWindow::setup_menus_and_toolbar() {
     }
   });
   connect(viewport_, &ViewportWidget::clip_axis_changed, this, [this](ClipAxis ax) {
-    btn_clip_->blockSignals(true);
-    btn_clip_->setChecked(ax != ClipAxis::None);
-    btn_clip_->blockSignals(false);
-    for (QAction* a : clip_group_->actions()) {
-      const bool match = (a->data().toInt() == static_cast<int>(ax));
-      a->blockSignals(true); a->setChecked(match); a->blockSignals(false);
-      if (match) btn_clip_->setToolTip("Section Clip: " + a->text());
-    }
+    if (ax != ClipAxis::None) last_clip_axis_ = ax;
+    act_clip_->blockSignals(true);
+    act_clip_->setChecked(ax != ClipAxis::None);
+    act_clip_->blockSignals(false);
+    static const char* kAxisNames[] = {"Off", "YZ Plane", "ZX Plane", "XY Plane", "View Plane"};
+    const int idx = std::clamp(static_cast<int>(ax), 0, 4);
+    act_clip_->setToolTip(QString("Section Clip: %1").arg(kAxisNames[idx]));
   });
   connect(viewport_, &ViewportWidget::volume_edges_toggled, this, [this, sync_checked](bool on) { sync_checked(act_vol_edges_, on); });
   connect(viewport_, &ViewportWidget::poor_tet_markers_toggled, this, [this, sync_checked](bool on) { sync_checked(act_poor_markers_, on); });
@@ -335,6 +312,7 @@ void MainWindow::setup_menus_and_toolbar() {
   view_menu->addAction(act_vol_edges_);
   view_menu->addAction(act_poor_markers_);
   view_menu->addSeparator();
+  view_menu->addAction(act_clip_);
   view_menu->addAction(act_grid_);
   view_menu->addAction(act_ortho_);
   view_menu->addSeparator();
@@ -416,12 +394,11 @@ void MainWindow::refresh_icons() {
   setWindowIcon(make_icon(IconId::AppLogo, col, 32));
   const std::pair<QAction*, IconId> act_icons[] = {
       {act_import_, IconId::Import}, {act_open_proj_, IconId::Open}, {act_save_proj_, IconId::Save}, {act_save_proj_as_, IconId::Save}, {act_undo_, IconId::Undo}, {act_redo_, IconId::Redo}, {act_run_, IconId::RunAll}, {act_verify_, IconId::Verify},
-      {act_export_, IconId::Export}, {act_fit_, IconId::FitView}, {act_edges_, IconId::ShadedEdges}, {act_tri_edges_, IconId::ShadedTriangles}, {act_shaded_, IconId::Shaded}, {act_wire_, IconId::Wireframe}, {act_xray_, IconId::XRay}, {act_vol_edges_, IconId::VolumeEdges}, {act_poor_markers_, IconId::PoorMarkers}, {act_grid_, IconId::Grid},
+      {act_export_, IconId::Export}, {act_fit_, IconId::FitView}, {act_edges_, IconId::ShadedEdges}, {act_tri_edges_, IconId::ShadedTriangles}, {act_shaded_, IconId::Shaded}, {act_wire_, IconId::Wireframe}, {act_xray_, IconId::XRay}, {act_vol_edges_, IconId::VolumeEdges}, {act_poor_markers_, IconId::PoorMarkers}, {act_clip_, IconId::ClipPlane}, {act_grid_, IconId::Grid},
       {act_ortho_, IconId::Ortho}, {act_theme_, IconId::ThemeToggle}, {act_cancel_, IconId::Cancel}, {act_fem_mesh_, IconId::FemMesh}, {act_fem_verify_, IconId::Verify}, {act_fem_export_, IconId::Export}, {act_delete_, IconId::Trash},
   };
   for (const auto& [a, id] : act_icons) if (a) a->setIcon(make_icon(id, col, 26));
   if (btn_color_by_) btn_color_by_->setIcon(make_icon(IconId::ColorBy, col, 26));
-  if (btn_clip_) btn_clip_->setIcon(make_icon(IconId::ClipPlane, col, 26));
   if (btn_pick_mouse_) btn_pick_mouse_->setIcon(make_icon(IconId::MouseCursor, col, 26));
   if (btn_pick_vol_) btn_pick_vol_->setIcon(make_icon(IconId::PickVolume, col, 26));
   if (btn_pick_surf_) btn_pick_surf_->setIcon(make_icon(IconId::PickSurface, col, 26));
