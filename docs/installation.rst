@@ -62,8 +62,21 @@ System prerequisites on Ubuntu 24.04:
      cmake ninja-build g++ \
      libocct-foundation-dev libocct-modeling-data-dev \
      libocct-modeling-algorithms-dev libocct-data-exchange-dev \
-     libocct-ocaf-dev libhdf5-dev catch2 nlohmann-json3-dev \
+     libocct-ocaf-dev libhdf5-dev libnetcdf-dev catch2 nlohmann-json3-dev \
      qt6-base-dev libgl1-mesa-dev libglu1-mesa-dev gmsh
+
+.. note::
+
+   If you have an active Conda environment that ships its own compiler
+   (``g++``) without ``occt`` (for example ``openmc-env``), deactivate it
+   before running ``cmake --preset`` so CMake uses ``/usr/bin/g++`` and
+   finds system ``/usr/lib/x86_64-linux-gnu/cmake/opencascade/``:
+
+   .. code-block:: bash
+
+      conda deactivate
+      rm -rf build/gui   # only needed if a previous configure cached Conda's compiler
+      cmake --preset gui && cmake --build --preset gui -j"$(nproc)"
 
 Configure, build, and test using presets in ``CMakePresets.json``:
 
@@ -104,13 +117,14 @@ Available CMake options:
 3. Python Package (``pip install``) & Optional Integrations
 ------------------------------------------------------------
 
-Install ``meshx`` (compiles and bundles ``libmeshx_c.so`` and the ``meshx`` CLI
-via ``scikit-build-core`` against your system or Conda OpenCASCADE and HDF5
-development libraries):
+Install ``meshx`` from a local checkout or GitHub. The PEP 517 backend
+(``tools/pep517_backend.py``) supports both full C++ source builds via
+``scikit-build-core`` and lightweight Python-only installs against an existing
+``libmeshx_c.so`` (from the ``.deb`` package or a ``build/<preset>`` directory):
 
 .. code-block:: bash
 
-   # Install from a local checkout
+   # Build and bundle libmeshx_c.so + meshx CLI from source
    pip install .
 
    # Or directly from GitHub
@@ -118,6 +132,23 @@ development libraries):
 
    # Editable developer install with optional CAD/NumPy extras
    pip install -e ".[all]"
+
+   # Install only the Python package into an existing Conda/venv (e.g. openmc-dev)
+   # reusing /usr/lib/libmeshx_c.so or build/<preset>/libmeshx_c.so
+   pip install --no-deps --no-build-isolation -e .
+
+   # Or force pure-Python mode even when OCCT -dev headers are installed
+   MESHX_PURE_PYTHON=1 pip install --no-build-isolation -e .
+
+.. note::
+
+   When ``pip install`` compiles from source while a Conda environment without
+   ``occt`` is active (such as ``openmc-env``), the build backend automatically
+   uses ``/usr/bin/gcc`` and ``/usr/bin/g++`` with
+   ``-DCMAKE_IGNORE_PREFIX_PATH=$CONDA_PREFIX`` so system OpenCASCADE, HDF5,
+   and NetCDF libraries are linked cleanly without Conda toolchain conflicts.
+   If ``occt`` *is* installed inside the active Conda environment, Conda's
+   own toolchain and libraries are used instead.
 
 Optional extras in ``pyproject.toml``:
 
@@ -142,6 +173,7 @@ To run external DAGMC, ParaStell, and OpenMC transport verification locally, you
 Environment variable overrides recognized at runtime:
 
 - ``MESHX_LIB`` — explicit path to ``libmeshx_c.so``
+- ``MESHX_PURE_PYTHON`` — set to ``1`` to force a pure-Python wheel/editable install reusing an existing ``libmeshx_c.so`` (``0`` forces CMake compilation)
 - ``MESHX_CAD_PYTHON`` / ``MESHX_PYTHON`` — Python executable used by the GUI/CLI to execute ``.py`` CAD scripts
 - ``MESHX_OPENMC_PYTHON`` — Python executable with ``openmc`` installed for ``verify_openmc``
 - ``MESHX_GMSH_BIN`` — explicit path to the ``gmsh`` binary

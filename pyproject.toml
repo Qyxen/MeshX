@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 [build-system]
 requires = ["scikit-build-core>=0.9"]
-build-backend = "scikit_build_core.build"
+backend-path = ["tools"]
+build-backend = "pep517_backend"
 
 [project]
 name = "meshx"
